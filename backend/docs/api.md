@@ -186,3 +186,14 @@ After map matching, the Routing job may post back edge speeds so the backend can
 ## Admin
 
 `POST /v1/admin/closures`, `DELETE /v1/admin/closures/{id}`, `GET /v1/admin/queue` (pending reports, highest score first), `POST /v1/admin/reports/{id}/review` `{ "decision": "publish" | "reject" }`.
+
+## Changes since the first draft (Dec 30)
+
+`docs/openapi.yaml` describes every route exactly as built; where this page and that file differ, the OpenAPI file wins.
+
+- `GET /v1/warnings` adds `status` (`ok` | `warnings_unavailable`) and `lastSuccessAt`. When the last MMS read failed, or none ran in the last 20 minutes, `source` is null, `status` is `warnings_unavailable` and `warnings` lists the last warnings known to be in force. The app must show "warnings unavailable", never "no warnings", in that case.
+- `GET /v1/closures.geojson` adds `generatedAt`; features carry `type` (`admin` | `closure` | `flood`), `until` (the closure's own end, or the report's expiry) and `count` for merged areas. Only reports that passed the routing evidence check are included.
+- `POST /v1/devices` returns `{ ok, topics, inSync }`; `POST /v1/probes` returns `202 { ok, kept, dropped }` and accepts `end: true` on the last batch of a drive; `POST /v1/internal/segment-speeds` needs `distinctTrips` (at least 3) and an optional `at: { lat, lng, bearing }` per speed, and returns `{ ok, stored, skipped, rescored }`. `GET /v1/internal/probes` takes `limit` 1 to 500.
+- Status codes: `405 method_not_allowed`, `500 internal_error`; a per-type report cooldown is `429 report_cooldown`, other limits `429 rate_limited`, both with `Retry-After`.
+- Fixed speed cameras stay hidden from the map, route list, CAP feed and push until three established accounts confirm them.
+- `HEAD` is answered like `GET`.
