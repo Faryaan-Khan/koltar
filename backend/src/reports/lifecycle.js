@@ -100,7 +100,8 @@ export function wasShown(report) {
  * An active report of the same type (and subtype, for cameras) within 150 m
  * and the same direction of travel. Headings are compared only for one-sided types and only when both
  * are known, as effective headings: a police report on the other carriageway
- * matches one made by a driver going the other way. Returns the closest match or null.
+ * matches one made by a driver going the other way, and a closure in both
+ * directions (no effective heading) matches a one-way closure either way. Returns the closest match or null.
  *
  * `at` is the new report's time. A report from the offline queue matches a
  * report still active now that it could have seen: one that had not ended by
@@ -235,9 +236,9 @@ export function unconfirmedView(report) {
 
 /**
  * JSON shape of GET /v1/reports: no account id, client id or trust.
- * `side` is added for the types that take one (police, accident): `heading`
- * stays the reporter's direction of travel, and with `other_side` the report
- * applies to heading + 180. `until` is added for closures; `status` with { withStatus: true } for the
+ * `side` is added for the types that take one (police, accident, closure):
+ * `heading` stays the reporter's direction of travel, with `other_side` the
+ * report applies to heading + 180, and a closure with `both` applies to both. `until` is added for closures; `status` with { withStatus: true } for the
  * reporter's own POST response, together with `awaitingConfirmations` for
  * types that are shown only once confirmed (fixed cameras).
  */

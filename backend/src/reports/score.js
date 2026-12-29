@@ -83,7 +83,10 @@ export function effectiveWeight(trusts) {
   return established + Math.min(NEW_ACCOUNT_CAP, young);
 }
 
-/** Same direction of travel, by effective heading (a report on the other carriageway is turned round). */
+/**
+ * Same direction of travel, by effective heading (a report on the other carriageway is turned
+ * round). A closure in both directions has no effective heading and goes with either.
+ */
 function sameDirection(def, a, b) {
   const ha = effectiveHeading(a);
   const hb = effectiveHeading(b);

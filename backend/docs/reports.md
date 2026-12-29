@@ -46,15 +46,19 @@ The app sends a report on the first tap; the driver may then pick the subtype fr
 
 ## Side of the road
 
-`police` and `accident` take `side` (`sides` in `types.js`): `my_side`, the default, or `other_side`, for something the driver sees on the opposite carriageway of a dual road such as the M1. Other types refuse it with `invalid_side`, so an app bug that sends a side for a jam shows up at once instead of being dropped.
+`police`, `accident` and `closure` take `side` (`sides` in `types.js`): `my_side`, the default, or `other_side`, for something the driver sees on the opposite carriageway of a dual road such as the M1. A closure can also be `both`, for a road shut in both directions (on a single carriageway such as Royal Road in Curepipe this is the usual case). Other types refuse `side` with `invalid_side`, and `both` on police or an accident is `invalid_side` too, so an app bug that sends a side for a jam shows up at once instead of being dropped.
 
-The stored `heading` stays the reporter's own direction of travel. `effectiveHeading(report)` turns it round (heading + 180, mod 360) for `other_side`, and every direction check uses it:
+The stored `heading` stays the reporter's own direction of travel. `effectiveHeading(report)` turns it round (heading + 180, mod 360) for `other_side`, and returns `null` for `both`, like a report with no heading. Every direction check uses it, and `null` matches any direction:
 
-- `findDuplicate`: an `other_side` police report from a northbound driver merges with a `my_side` report from a southbound one, and not with a `my_side` report from another northbound driver.
-- Corroboration in `assess` (nearby reports in the same direction within 60°).
-- `reportsAlongRoute` in `src/alerts/route.js`, so the report is listed and voiced only on routes going the way it applies to.
+- `findDuplicate`: an `other_side` police report from a northbound driver merges with a `my_side` report from a southbound one, and not with a `my_side` report from another northbound driver. A both-way closure takes in a one-way closure report within 150 m from either direction, and a one-way report merges into a both-way closure the same way. Two one-way closures in opposite directions stay two reports.
+- Corroboration in `assess` (nearby reports in the same direction within 60°): a both-way closure backs one-way closures in either direction and is backed by them; a one-way closure is not backed by one in the other direction.
+- `reportsAlongRoute` in `src/alerts/route.js`, so the report is listed and voiced only on routes going the way it applies to; a both-way closure on routes either way.
 
-`publicView` shows `side` for these two types (with `heading` as reported); the app compares `heading` + 180 with the driver's direction when `side` is `other_side`.
+A change of side with `PATCH`, `both` included, follows the rule above: allowed until another account has confirmed the report, refused with `edit_window_closed` after that, since the effective heading changes.
+
+`publicView` shows `side` for these three types (with `heading` as reported); the app compares `heading` + 180 with the driver's direction when `side` is `other_side`, and shows a `both` closure whatever the direction. A both-way closure reads "Road closed in both directions" / "Route fermée dans les deux sens" (`sideLabels` in `types.js`, followed by the `until` time when there is one); a one-way closure keeps "Road closed", because the map and the route already show which way.
+
+Routing does not use `side`. The box each closure puts into `GET /v1/closures.geojson` (60 m either side of the point) already covers both carriageways and does not depend on the heading, so a one-way and a both-way closure at the same point exclude the same area. The CAP feed and push do not use the direction either: push goes to the geohash cells around the point, and the CAP area is the point's area, so only the text changes.
 
 ## Account trust
 
@@ -120,7 +124,7 @@ Re-run `assess` whenever a vote arrives, a duplicate merges, a nearby report of 
 | accident | 90 min | yes |
 | hazard | 2 h | yes |
 | flood | 3 h | no |
-| closure | 6 h or `until` (max 7 days) | yes |
+| closure | 6 h or `until` (max 7 days) | yes, unless `side` is `both` |
 | traffic_light | 12 h | no |
 | camera, fixed | 30 days, shown after 3 confirmations | yes |
 | camera, mobile | 2 h | yes |

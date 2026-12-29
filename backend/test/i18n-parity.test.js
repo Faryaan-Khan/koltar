@@ -27,6 +27,7 @@ function collect() {
   for (const [type, def] of Object.entries(REPORT_TYPES)) {
     add(`REPORT_TYPES.${type}.label`, def.label);
     for (const [sub, label] of Object.entries(def.subLabels)) add(`REPORT_TYPES.${type}.subLabels.${sub}`, label);
+    for (const [side, label] of Object.entries(def.sideLabels ?? {})) add(`REPORT_TYPES.${type}.sideLabels.${side}`, label);
   }
   for (const [key, level] of Object.entries({ ...CYCLONE_LEVELS, ...RAIN_LEVELS })) {
     for (const field of ['name', 'headline', 'advice']) add(`levels.${key}.${field}`, level[field]);
@@ -46,9 +47,12 @@ function collect() {
   }
   reports.push({ type: 'closure', subtype: 'closed', createdAt: NOW, until: Date.parse('2026-12-30T18:00:00+04:00') });
   reports.push({ type: 'closure', subtype: 'closed', createdAt: NOW, until: Date.parse('2027-01-02T07:30:00+04:00') });
+  for (const subtype of ['closed', null]) reports.push({ type: 'closure', subtype, side: 'both', createdAt: NOW });
+  reports.push({ type: 'closure', subtype: 'closed', side: 'both', createdAt: NOW, until: Date.parse('2026-12-30T18:00:00+04:00') });
+  reports.push({ type: 'closure', subtype: 'closed', side: 'both', createdAt: NOW, until: Date.parse('2027-01-02T07:30:00+04:00') });
   reports.push({ type: 'unknown', subtype: 'x', createdAt: NOW });
   for (const r of reports) {
-    const where = `${r.type}/${r.subtype}${r.until ? ' until' : ''}`;
+    const where = `${r.type}/${r.subtype}${r.side ? ` ${r.side}` : ''}${r.until ? ' until' : ''}`;
     const text = reportText(r);
     add(`reportText ${where}`, text);
     for (const [n, confirmations] of [0, 1, 4].entries()) {

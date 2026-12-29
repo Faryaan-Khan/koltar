@@ -97,7 +97,7 @@ Published, unexpired reports in the box (max box 0.5° × 0.5°). Cached 15 s.
 }
 ```
 `heading` is the direction of travel of the reporter (degrees, 0 = north), so the app can show only reports on the driver's side of a dual carriageway. It is `null` when unknown.
-`police` and `accident` reports also carry `side`: `my_side` (the reporter's own carriageway, the default) or `other_side`. With `other_side` the report applies to traffic going the other way, so the direction it applies to is `heading` + 180 (mod 360); compare that, not `heading`, with the driver's direction. Other types have no `side` field.
+`police`, `accident` and `closure` reports also carry `side`: `my_side` (the reporter's own carriageway, the default) or `other_side`, and for closures `both`. With `other_side` the report applies to traffic going the other way, so the direction it applies to is `heading` + 180 (mod 360); compare that, not `heading`, with the driver's direction. A `both` closure applies to every direction: show it whatever the driver's heading. Other types have no `side` field.
 Closures also carry `"until"`: the end time the reporter gave, or `null` when none was given (the report then ends with its life).
 Fixed cameras appear here only once confirmed by three established accounts. Until then the open list never includes them; their reporter sees them in the `POST` response.
 
@@ -184,14 +184,14 @@ Reports made with no signal: the app keeps the report in its queue with the fix 
 
 `subtype` may be left out or `null` (see Report types); it can be set within 60 s with `PATCH /v1/reports/{id}`.
 
-`side` is for `police` and `accident` only: `my_side` (default) or `other_side`, for police or an accident the driver sees on the opposite carriageway. Leave it out or send `null` for other types; any other value, or a `side` on another type, is `400` `invalid_side`. The server keeps `heading` as the driver's own direction and treats an `other_side` report as applying to `heading` + 180: that is the direction used to merge duplicates (an `other_side` police report merges with a `my_side` one from a driver on that carriageway), to count corroborating reports, and to match the route in `POST /v1/reports/along-route`.
+`side` is for `police`, `accident` and `closure` only: `my_side` (default) or `other_side`, for something the driver sees on the opposite carriageway, and for `closure` also `both`, for a road closed in both directions. Leave it out or send `null` for other types; any other value, `both` on police or an accident, or a `side` on another type, is `400` `invalid_side`. A `both` closure has no direction: it merges with closure reports at the same place from either direction, is listed on routes either way and reads "Road closed in both directions" / "Route fermée dans les deux sens". It closes the same area for routing as a one-way closure, since the closure box covers both carriageways. The server keeps `heading` as the driver's own direction and treats an `other_side` report as applying to `heading` + 180: that is the direction used to merge duplicates (an `other_side` police report merges with a `my_side` one from a driver on that carriageway), to count corroborating reports, and to match the route in `POST /v1/reports/along-route`.
 
 `clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice: a retry with the same `clientId` returns the original answer, even after the report has ended.
 `until` is accepted only for `closure`: ISO 8601, in the future and at most 7 days ahead (longer works go through admin closures).
 Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending" }, "merged": false }`. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
 
 ### `PATCH /v1/reports/{id}`
-The app sends a report on the first tap and shows an Undo bar where the driver can pick the subtype (and, for police and accidents, the side). This route sets them.
+The app sends a report on the first tap and shows an Undo bar where the driver can pick the subtype (and, for police, accidents and closures, the side). This route sets them.
 ```json
 { "subtype": "standstill" }
 ```
@@ -286,7 +286,7 @@ retry-after: 118
 | `invalid_subtype` | 400 | `POST /v1/reports`: `subtype` given and not one of the type's (it may be left out or `null`). `PATCH /v1/reports/{id}`: `subtype` `null` or not one of the type's, or a body with neither `subtype` nor `side` |
 | `invalid_location` | 400 | `POST /v1/reports`: `lat`/`lng` missing or not a valid point |
 | `invalid_heading` | 400 | `POST /v1/reports`: `heading` not a number from 0 to 360 |
-| `invalid_side` | 400 | `POST /v1/reports` and `PATCH /v1/reports/{id}`: `side` given on a type other than `police` or `accident`, or not `my_side` or `other_side` |
+| `invalid_side` | 400 | `POST /v1/reports` and `PATCH /v1/reports/{id}`: `side` given on a type other than `police`, `accident` or `closure`, or not `my_side` or `other_side` (or `both`, for `closure`) |
 | `invalid_fix` | 400 | `POST /v1/reports` and votes: `fix` missing or malformed (`lat`, `lng`, `accuracyM`, `at` required) |
 | `invalid_client_id` | 400 | `POST /v1/reports`: `clientId` not 8–64 characters of `A–Z a–z 0–9 _ -` |
 | `invalid_until` | 400 | `POST /v1/reports`: `until` on a type other than `closure`, not a time, in the past or more than 7 days ahead. `POST /v1/admin/closures`: `until` missing, in the past or more than 90 days ahead |
@@ -343,4 +343,4 @@ retry-after: 118
 - Status codes: `405 method_not_allowed`, `500 internal_error`; a per-type report cooldown is `429 report_cooldown`, other limits `429 rate_limited`, both with `Retry-After`.
 - Fixed speed cameras stay hidden from the open map, route list, CAP feed and push until three established accounts confirm them (merged reports or `still_there` votes). Established accounts that send their driver token with `GET /v1/reports` see them before that, marked `unconfirmed`. A camera that ends before it is confirmed never appears in the CAP feed.
 - `HEAD` is answered like `GET`.
-- One-tap reports: `subtype` is optional for every type (stored as `null`), and `PATCH /v1/reports/{id}` sets it, or the side, within 60 s of arrival. `police` and `accident` take `side` (`my_side` | `other_side`). Every `429` body carries `retryAt`.
+- One-tap reports: `subtype` is optional for every type (stored as `null`), and `PATCH /v1/reports/{id}` sets it, or the side, within 60 s of arrival. `police` and `accident` take `side` (`my_side` | `other_side`), and `closure` takes `my_side` | `other_side` | `both`. Every `429` body carries `retryAt`.

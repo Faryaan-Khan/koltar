@@ -147,14 +147,15 @@ export const MAX_BUFFER_M = 500;
 // same road), prefer the first pass among matches this close to the best one.
 const SAME_PLACE_M = 10;
 
-const isDirectional = (r) => r.heading != null && Number.isFinite(r.heading) && !UNDIRECTED.has(r.type);
+const isDirectional = (r) => Number.isFinite(effectiveHeading(r)) && !UNDIRECTED.has(r.type);
 
 /**
  * Reports within `bufferM` of the route, nearest-first along it.
  * A report with a heading (other than floods and traffic lights) only matches a
  * segment going the same way, within 60°, so a jam on the other carriageway is
  * left out. The heading compared is the effective one: a report with
- * `side: 'other_side'` (police, accident) applies to heading + 180.
+ * `side: 'other_side'` (police, accident, closure) applies to heading + 180,
+ * and a closure with `side: 'both'` has none, so it matches either way.
  *
  * @param points   route as [{ lat, lng }] (decodePolyline6)
  * @param reports  public reports

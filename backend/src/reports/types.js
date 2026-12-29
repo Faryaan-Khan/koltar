@@ -25,10 +25,15 @@ const DAY = 24 * HOUR;
  * has the type's lifeMs, never needs confirmations and never closes the road
  * (a flood with no subtype is a warning, since only `impassable` reroutes).
  *
- * sides: values of `side` the type takes. A driver can report police or an
- *   accident on the other carriageway (`other_side`); the report then applies
- *   to the opposite direction (effectiveHeading). Default `my_side`. Other
- *   types refuse `side` (invalid_side).
+ * sides: values of `side` the type takes. A driver can report police, an
+ *   accident or a closure on the other carriageway (`other_side`); the report
+ *   then applies to the opposite direction (effectiveHeading). A closure can
+ *   also be `both`: the road is shut in both directions, so the report has no
+ *   direction at all. Default `my_side`. Other types refuse `side`
+ *   (invalid_side).
+ *
+ * sideLabels: text for a side where it changes the wording (a closure in both
+ *   directions), used by reportText in place of the subtype's label.
  *
  * nullAs: the subtype a null subtype behaves as (see kindOf). Types with one
  *   subtype behave as that one; a camera behaves as `mobile`, since only a
@@ -121,9 +126,13 @@ export const REPORT_TYPES = Object.freeze({
     affectsRouting: true,
     routingSubtypes: Object.freeze(['closed']),
     nullAs: 'closed',
+    sides: Object.freeze(['my_side', 'other_side', 'both']),
     label: t('Road closure', 'Fermeture de route'),
     subLabels: Object.freeze({
       closed: t('Road closed', 'Route fermée'),
+    }),
+    sideLabels: Object.freeze({
+      both: t('Road closed in both directions', 'Route fermée dans les deux sens'),
     }),
   }),
   traffic_light: Object.freeze({
@@ -199,7 +208,7 @@ export function affectsRouting(report) {
   return Boolean(def && def.routingSubtypes.includes(kindOf(report)));
 }
 
-/** Does this type take `side` (police, accident)? */
+/** Does this type take `side` (police, accident, closure)? */
 export const hasSide = (type) => Boolean(REPORT_TYPES[type]?.sides);
 
 /** Is `side` one the type takes? */
@@ -207,10 +216,13 @@ export const isSideOf = (type, side) => Boolean(REPORT_TYPES[type]?.sides?.inclu
 
 /**
  * Direction of travel the report applies to: the reporter's heading, turned
- * round for a report on the other carriageway. null when the heading is unknown.
+ * round for a report on the other carriageway. null when the heading is
+ * unknown, or for a closure in both directions, which applies to every
+ * direction: direction checks (duplicates, corroboration, along-route) treat
+ * null as matching any heading.
  */
 export function effectiveHeading(report) {
-  if (report?.heading == null) return null;
+  if (report?.heading == null || report.side === 'both') return null;
   return report.side === 'other_side' ? (report.heading + 180) % 360 : report.heading;
 }
 
@@ -263,7 +275,7 @@ export function validateReportInput(body, now) {
     heading = heading % 360;
   }
 
-  // Police and accidents default to the reporter's own side; other types take no side.
+  // Police, accidents and closures default to the reporter's own side; other types take no side.
   let side = body.side ?? null;
   if (side !== null && !isSideOf(body.type, side)) return { ok: false, error: 'invalid_side' };
   if (hasSide(body.type)) side ??= 'my_side';
@@ -327,11 +339,13 @@ function untilText(until, from) {
 /**
  * Bilingual one-line description of a report, e.g. { en: 'Heavy traffic jam', fr: 'Embouteillage important' };
  * the type's own label when the subtype is null ({ en: 'Traffic jam', fr: 'Embouteillage' }).
+ * A side with its own label replaces both ({ en: 'Road closed in both directions', ... }); a
+ * one-way closure reads "Road closed", since the map and the route already say which way.
  */
 export function reportText(report) {
   const def = REPORT_TYPES[report.type];
   if (!def) return { en: 'Road report', fr: 'Signalement routier' };
-  const base = def.subLabels[report.subtype] ?? def.label;
+  const base = def.sideLabels?.[report.side] ?? def.subLabels[report.subtype] ?? def.label;
   if (report.type === 'closure' && report.until) {
     const u = untilText(report.until, report.createdAt ?? report.until);
     return { en: `${base.en} until ${u.en}`, fr: `${base.fr} ${u.date ? 'jusqu’au' : 'jusqu’à'} ${u.fr}` };

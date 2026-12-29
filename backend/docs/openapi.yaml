@@ -166,7 +166,7 @@ paths:
               minProperties: 1
               properties:
                 subtype: { type: string, description: One of the type's subtypes; cannot be set back to null }
-                side: { type: [string, 'null'], enum: [my_side, other_side, null], description: police and accident only; null means my_side }
+                side: { type: [string, 'null'], enum: [my_side, other_side, both, null], description: police, accident and closure only (both for closures only); null means my_side }
       responses:
         '200':
           description: The report as the reporter sees it. changed is false when it already had these values.
@@ -677,8 +677,8 @@ components:
         heading: { type: [number, 'null'], minimum: 0, maximum: 360 }
         side:
           type: [string, 'null']
-          enum: [my_side, other_side, null]
-          description: police and accident only (default my_side); other_side applies the report to heading + 180. On other types it must be absent or null (invalid_side).
+          enum: [my_side, other_side, both, null]
+          description: police, accident and closure only (default my_side); other_side applies the report to heading + 180; both (closures only) applies it to both directions. On other types it must be absent or null (invalid_side).
         fix: { $ref: '#/components/schemas/Fix' }
         clientId: { type: string, pattern: '^[A-Za-z0-9_-]{8,64}$' }
         until: { $ref: '#/components/schemas/TimeOrNull', description: Closures only, at most 7 days ahead }
@@ -694,8 +694,8 @@ components:
         heading: { type: [number, 'null'], description: The reporter's direction of travel }
         side:
           type: string
-          enum: [my_side, other_side]
-          description: police and accident only. With other_side the report applies to heading + 180.
+          enum: [my_side, other_side, both]
+          description: police, accident and closure only. With other_side the report applies to heading + 180; a closure with both applies to both directions.
         createdAt: { $ref: '#/components/schemas/Time' }
         expiresAt: { $ref: '#/components/schemas/Time' }
         until: { $ref: '#/components/schemas/TimeOrNull', description: Closures only }
