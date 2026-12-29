@@ -1,10 +1,11 @@
 package mu.koltar.route
 
 import com.stadiamaps.ferrostar.core.CustomRouteProvider
-import com.stadiamaps.ferrostar.core.InvalidStatusCodeException
+import com.stadiamaps.ferrostar.core.FerrostarCoreException
 import com.stadiamaps.ferrostar.core.NoResponseBodyException
 import com.stadiamaps.ferrostar.core.http.HttpClientProvider
 import java.util.concurrent.atomic.AtomicReference
+import mu.koltar.shared.RouteError
 import uniffi.ferrostar.Route
 import uniffi.ferrostar.RouteAdapter
 import uniffi.ferrostar.UserLocation
@@ -12,9 +13,19 @@ import uniffi.ferrostar.Waypoint
 import uniffi.ferrostar.WellKnownRouteProvider
 
 /**
+ * The routing gateway did not give a route. [error] is read from the answer's body, which the
+ * gateway passes through from Valhalla with a `reason` when it knows one.
+ */
+class RouteRefusedException(val statusCode: Int, val error: RouteError) :
+    FerrostarCoreException("Route request failed with status code $statusCode")
+
+/**
  * Valhalla routing through Ferrostar's request builder and response parser, with options that
  * can change between requests: each request (the preview and every reroute while driving) uses
- * the latest options, so newly reported closures are avoided without restarting navigation.
+ * the latest options, such as the language of the instructions.
+ *
+ * Ferrostar's own route adapter drops the body of a failed answer, so this provider makes the
+ * call itself and keeps the body to tell the driver why there is no route.
  */
 class KoltarRouteProvider(
     private val endpointUrl: String,
@@ -31,15 +42,12 @@ class KoltarRouteProvider(
         return RouteAdapter.fromWellKnownRouteProvider(provider).use { adapter ->
             val request = adapter.generateRequest(userLocation, waypoints)
             val response = http.call(request)
-            // Valhalla answers 400 when no path exists between the points (codes 442 and 171).
-            if (response.code == HTTP_BAD_REQUEST) return@use emptyList()
-            if (!response.isSuccessful) throw InvalidStatusCodeException(response.code)
+            if (!response.isSuccessful) {
+                val body = runCatching { response.bodyBytes()?.decodeToString() }.getOrNull().orEmpty()
+                throw RouteRefusedException(response.code, RouteError.parse(body) ?: RouteError.Other(null))
+            }
             val body = response.bodyBytes() ?: throw NoResponseBodyException()
             adapter.parseResponse(body)
         }
-    }
-
-    private companion object {
-        const val HTTP_BAD_REQUEST = 400
     }
 }

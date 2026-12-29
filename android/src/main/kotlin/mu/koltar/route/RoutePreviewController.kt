@@ -11,6 +11,7 @@ import mu.koltar.model.Island
 import mu.koltar.model.LatLng
 import mu.koltar.model.PlaceItem
 import mu.koltar.model.RouteChoice
+import mu.koltar.shared.RouteError
 
 /** What the route preview sheet shows. */
 sealed interface RoutePreviewState {
@@ -35,6 +36,13 @@ sealed interface RoutePreviewState {
 
     data class NotFound(val destination: PlaceItem) : RoutePreviewState
 
+    /**
+     * The routing gateway said why there is no route (every way crosses a closure, or a point is
+     * outside Mauritius and Rodrigues). [messageKey] is the shared string key to show.
+     */
+    data class Refused(val destination: PlaceItem, val messageKey: String) : RoutePreviewState
+
+    /** The request failed (no connection, timeout, server error); the driver can try again. */
     data class Failed(val destination: PlaceItem) : RoutePreviewState
 }
 
@@ -43,7 +51,8 @@ sealed interface RoutePreviewState {
  * are avoided by the routing gateway, so the app does not send them.
  *
  * [R] is the routing library's route, opaque here so the rules can be tested without the map
- * and navigation libraries.
+ * and navigation libraries. [routeErrorOf] reads the gateway's reason out of a failed request,
+ * or returns null when the request never got an answer.
  */
 class RoutePreviewController<R>(
     private val scope: CoroutineScope,
@@ -51,6 +60,7 @@ class RoutePreviewController<R>(
     private val fetchRoutes: suspend (origin: LatLng, destination: LatLng) -> List<R>,
     private val summarize: (index: Int, route: R) -> RouteChoice,
     private val maxRoutes: Int = 3,
+    private val routeErrorOf: (Exception) -> RouteError? = { null },
 ) {
     private val _state = MutableStateFlow<RoutePreviewState>(RoutePreviewState.Idle)
     val state: StateFlow<RoutePreviewState> = _state.asStateFlow()
@@ -99,7 +109,7 @@ class RoutePreviewController<R>(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.value = RoutePreviewState.Failed(destination)
+            _state.value = failureState(destination, routeErrorOf(e))
             return
         }.take(maxRoutes)
         if (found.isEmpty()) {
@@ -112,5 +122,23 @@ class RoutePreviewController<R>(
             routes = found.mapIndexed { i, r -> summarize(i, r) },
             selected = 0,
         )
+    }
+
+    private fun failureState(destination: PlaceItem, error: RouteError?): RoutePreviewState = when (error) {
+        null -> RoutePreviewState.Failed(destination)
+        RouteError.DifferentIslands -> RoutePreviewState.NoRoadLink(destination)
+        is RouteError.BlockedByClosure -> RoutePreviewState.Refused(destination, error.stringKey)
+        RouteError.OutsideCoverage -> RoutePreviewState.Refused(destination, RouteError.OutsideCoverage.stringKey)
+        // Valhalla's own "no path" answers, when the gateway adds no reason.
+        is RouteError.Other -> if (error.errorCode?.let { it in NO_PATH_CODES } == true) {
+            RoutePreviewState.NotFound(destination)
+        } else {
+            RoutePreviewState.Failed(destination)
+        }
+    }
+
+    private companion object {
+        /** 442: no path between the points; 171: no road near a point. */
+        val NO_PATH_CODES = setOf(442, 171)
     }
 }

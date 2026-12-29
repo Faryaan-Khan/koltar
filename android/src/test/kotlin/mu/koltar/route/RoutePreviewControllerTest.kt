@@ -11,6 +11,7 @@ import mu.koltar.model.Island
 import mu.koltar.model.LatLng
 import mu.koltar.model.PlaceItem
 import mu.koltar.model.RouteChoice
+import mu.koltar.shared.RouteError
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoutePreviewControllerTest {
@@ -78,5 +79,34 @@ class RoutePreviewControllerTest {
 
         controller.clear()
         assertEquals(RoutePreviewState.Idle, controller.state.value)
+    }
+
+    private class Refused(val error: RouteError) : Exception()
+
+    @Test
+    fun `the gateway's reason picks the message`() = runTest {
+        var answer: () -> List<Int> = { emptyList() }
+        val controller = RoutePreviewController<Int>(
+            scope = backgroundScope,
+            islandOf = ::island,
+            fetchRoutes = { _, _ -> answer() },
+            summarize = ::summary,
+            routeErrorOf = { (it as? Refused)?.error },
+        )
+        fun stateFor(error: RouteError): RoutePreviewState {
+            answer = { throw Refused(error) }
+            controller.preview(portLouis, mahebourg)
+            runCurrent()
+            return controller.state.value
+        }
+
+        assertEquals(
+            RoutePreviewState.Refused(mahebourg, "route.blocked_by_closure"),
+            stateFor(RouteError.BlockedByClosure(listOf("c_1"))),
+        )
+        assertEquals(RoutePreviewState.Refused(mahebourg, "route.outside_coverage"), stateFor(RouteError.OutsideCoverage))
+        assertEquals(RoutePreviewState.NoRoadLink(mahebourg), stateFor(RouteError.DifferentIslands))
+        assertEquals(RoutePreviewState.NotFound(mahebourg), stateFor(RouteError.Other(442)))
+        assertEquals(RoutePreviewState.Failed(mahebourg), stateFor(RouteError.Other(null)))
     }
 }

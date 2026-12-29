@@ -21,6 +21,7 @@ import mu.koltar.model.LatLng
 import mu.koltar.model.PlaceItem
 import mu.koltar.route.RoutePreviewController
 import mu.koltar.route.RoutePreviewState
+import mu.koltar.route.RouteRefusedException
 import mu.koltar.route.RouteSummaries
 import mu.koltar.search.SearchController
 import uniffi.ferrostar.GeographicCoordinate
@@ -72,6 +73,7 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
             }
         },
         summarize = RouteSummaries::summarize,
+        routeErrorOf = { (it as? RouteRefusedException)?.error },
     )
 
     private val _closures = MutableStateFlow<List<ClosureZone>>(emptyList())
