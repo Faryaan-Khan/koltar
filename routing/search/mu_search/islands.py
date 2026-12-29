@@ -20,6 +20,26 @@ class BBox:
         """Photon's bbox parameter: minLon,minLat,maxLon,maxLat."""
         return f"{self.min_lon},{self.min_lat},{self.max_lon},{self.max_lat}"
 
+    @classmethod
+    def from_photon_param(cls, text: str) -> "BBox":
+        """Read Photon's bbox order, minLon,minLat,maxLon,maxLat. Raises ValueError."""
+        parts = text.split(",")
+        if len(parts) != 4:
+            raise ValueError("bbox must be minLon,minLat,maxLon,maxLat")
+        min_lon, min_lat, max_lon, max_lat = (float(p) for p in parts)
+        if not all(math.isfinite(v) for v in (min_lon, min_lat, max_lon, max_lat)):
+            raise ValueError("bbox values must be numbers")
+        if not (-180 <= min_lon < max_lon <= 180 and -90 <= min_lat < max_lat <= 90):
+            raise ValueError("bbox must be minLon,minLat,maxLon,maxLat with min below max")
+        return cls(min_lon=min_lon, min_lat=min_lat, max_lon=max_lon, max_lat=max_lat)
+
+    def intersection(self, other: "BBox") -> "BBox | None":
+        min_lon, min_lat = max(self.min_lon, other.min_lon), max(self.min_lat, other.min_lat)
+        max_lon, max_lat = min(self.max_lon, other.max_lon), min(self.max_lat, other.max_lat)
+        if min_lon >= max_lon or min_lat >= max_lat:
+            return None
+        return BBox(min_lon=min_lon, min_lat=min_lat, max_lon=max_lon, max_lat=max_lat)
+
 
 # Generous boxes that include the offshore islets (Round Island and Serpent Island
 # to the north, Île aux Cerfs to the east; the lagoon islets around Rodrigues).

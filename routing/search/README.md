@@ -127,6 +127,7 @@ Details:
 - Matching ignores accents, case and punctuation: "ebene" finds "Ebène", "riviere du rempart" finds "Rivière du Rempart". "St" and "Ste" match "Saint" and "Sainte".
 - Both the English and French alias of a local name match in either language; `lang` picks which one is shown (`name`). The OSM name is kept in `osm_name`.
 - `island=mu|rod` is sent to Photon as a bounding box and checked again on every result. Results outside both islands are always dropped.
+- Parameters are Photon's own, so the gateway also answers at Photon's path: `/api?q=&lang=&limit=&bbox=&lat=&lon=` and `/reverse?lat=&lon=&lang=`. `bbox` is `minLon,minLat,maxLon,maxLat`, as in Photon; it is passed on and checked on every result, local names included. With `island` the overlap of both boxes is used. A box with min above max, or one that misses both islands (for example a box sent as lat,lon), is refused.
 - `lang` other than `en`/`fr` falls back to `en` (`fr-FR` counts as `fr`). `limit` is clamped to 1 to 20. `q` needs 2 characters or more.
 - If Photon is down, search still answers from local names; with no local match it raises `PhotonUnavailable`. Reverse needs Photon.
 - Reverse outside both islands returns an empty collection without asking Photon.

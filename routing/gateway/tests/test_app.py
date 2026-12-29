@@ -227,6 +227,12 @@ class SearchTest(GatewayCase):
             for key in ("name", "osm_type", "osm_id", "osm_key", "osm_value", "city", "district", "island", "source"):
                 self.assertIn(key, f["properties"])
 
+    def test_search_at_photon_path_with_bbox(self):
+        status, _, payload = self.request("GET", "/api?q=caudan&lang=fr&limit=8&bbox=56.5,-20.6,63.6,-19.6&lat=-20.16&lon=57.50")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["features"][0]["properties"]["source"], "local")
+        self.assertEqual(self.request("GET", "/api?q=caudan&bbox=63.6,-20.6,56.5,-19.6")[0], 400)
+
     def test_search_bad_params(self):
         self.assertEqual(self.request("GET", "/search?q=a")[0], 400)
         self.assertEqual(self.request("GET", "/search?q=caudan&island=reunion")[0], 400)
