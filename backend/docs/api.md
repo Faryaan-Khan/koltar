@@ -65,9 +65,11 @@ The first tap on a report button sends `POST /v1/reports` with the `type` and no
 | `sub_haz_pothole` | Pothole | `hazard`, `subtype: "pothole"` |
 | `sub_haz_vehicle` | Vehicle stopped | `hazard`, `subtype: "stopped_vehicle"` |
 | `sub_haz_animal` | Animal | `hazard`, `subtype: "animal"` |
-| second hazard row, no key yet | Fog, Slippery road, Lane blocked | `hazard`, `subtype: "fog"`, `"slippery"`, `"blocked_lane"` |
+| `sub_haz_fog` | Fog | `hazard`, `subtype: "fog"` |
+| `sub_haz_slippery` | Slippery road | `hazard`, `subtype: "slippery"` |
+| `sub_haz_lane` | Lane blocked | `hazard`, `subtype: "blocked_lane"` |
 | `cl_to_pl`, `cl_to_cp` | Towards Port Louis, Towards Curepipe (the places ahead of and behind the driver) | `closure`, `side: "my_side"` for the place the driver is heading towards, `side: "other_side"` for the place behind; the app works this out from the driver's direction |
-| `cl_both` | Both directions | `closure`, `side: "both"` |
+| `cl_both` | Both directions | `closure`, `side: "both"`; the confirmation line (`cl_both_sent`) matches the server text "Road closed in both directions" / "Route fermée dans les deux sens" |
 
 - Police has one subtype, `visible`, which is also what no subtype behaves as. "My side" and "Other side" are the `side`, never a subtype, so the app leaves `subtype` out (or sends `visible`).
 - For an accident, `minor` and `major` are the subtype and "Other side" is the `side`; the two are independent.
