@@ -77,6 +77,34 @@ enum RouteGeometry {
         return line.last
     }
 
+    /// The first `fraction` (0...1) of the line by length, ending at an interpolated point.
+    /// Used to draw the route along the road as it is revealed.
+    static func prefix(of line: [Coordinate], fraction: Double) -> [Coordinate] {
+        guard line.count > 1 else { return line }
+        let fraction = min(max(fraction, 0), 1)
+        if fraction >= 1 { return line }
+        let segments = zip(line, line.dropFirst()).map { distance($0, $1) }
+        let total = segments.reduce(0, +)
+        guard total > 0 else { return line }
+        var remaining = fraction * total
+        var result = [line[0]]
+        for (index, length) in segments.enumerated() {
+            if remaining <= length {
+                let t = length == 0 ? 0 : remaining / length
+                let a = line[index]
+                let b = line[index + 1]
+                result.append(Coordinate(
+                    latitude: a.latitude + (b.latitude - a.latitude) * t,
+                    longitude: a.longitude + (b.longitude - a.longitude) * t
+                ))
+                return result
+            }
+            remaining -= length
+            result.append(line[index + 1])
+        }
+        return line
+    }
+
     /// South-west and north-east corners around all the lines.
     static func bounds(of lines: [[Coordinate]]) -> (southWest: Coordinate, northEast: Coordinate)? {
         let all = lines.flatMap { $0 }

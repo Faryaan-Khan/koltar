@@ -36,6 +36,7 @@ final class RouteEngine: RouteFetching {
     @ObservationIgnored private var core: FerrostarCore?
     @ObservationIgnored private var subscriptions = Set<AnyCancellable>()
     @ObservationIgnored private let speech: SpokenInstructionObserver
+    @ObservationIgnored private let synthesizer: VoiceSynthesizer
     @ObservationIgnored private let session = RouteRequestSession()
     /// Reads a failed route answer and returns the string key that explains it.
     @ObservationIgnored private let explainRejection: @MainActor (Data) -> String
@@ -49,10 +50,9 @@ final class RouteEngine: RouteFetching {
         self.config = config
         self.locationProvider = locationProvider
         self.explainRejection = explainRejection
-        speech = SpokenInstructionObserver(
-            synthesizer: VoiceSynthesizer(language: language),
-            isMuted: false
-        )
+        let synthesizer = VoiceSynthesizer(language: language)
+        self.synthesizer = synthesizer
+        speech = SpokenInstructionObserver(synthesizer: synthesizer, isMuted: false)
     }
 
     // MARK: Routes
@@ -129,6 +129,18 @@ final class RouteEngine: RouteFetching {
         isMuted = speech.isMuted
     }
 
+    /// Turn instructions are spoken only in Voice on; Alerts only and Mute keep them silent.
+    func setSoundMode(_ mode: SoundMode) {
+        let muted = !mode.speaksTurns
+        if speech.isMuted != muted { speech.toggleMute() }
+        isMuted = speech.isMuted
+    }
+
+    /// The voice speaks the app language.
+    func setLanguage(_ language: KoltarLanguage) {
+        synthesizer.setLanguage(language)
+    }
+
     // MARK: Helpers
 
     private static var navigationConfig: SwiftNavigationControllerConfig {
@@ -191,9 +203,13 @@ final class RouteBox {
 /// Speaks Ferrostar's instructions with a voice in the app language, whatever the phone language.
 final class VoiceSynthesizer: SpeechSynthesizer {
     private let synthesizer = AVSpeechSynthesizer()
-    private let voice: AVSpeechSynthesisVoice?
+    private var voice: AVSpeechSynthesisVoice?
 
     init(language: KoltarLanguage) {
+        voice = AVSpeechSynthesisVoice(language: language.voiceLanguage)
+    }
+
+    func setLanguage(_ language: KoltarLanguage) {
         voice = AVSpeechSynthesisVoice(language: language.voiceLanguage)
     }
 

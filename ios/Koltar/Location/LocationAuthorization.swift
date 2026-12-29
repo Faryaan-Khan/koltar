@@ -55,6 +55,12 @@ final class LocationAuthorization: NSObject {
         guard status == .allowed, let location = manager.location else { return nil }
         return Coordinate(location.coordinate)
     }
+
+    /// When iOS last had a position for the phone.
+    var lastFixDate: Date? {
+        guard status == .allowed else { return nil }
+        return manager.location?.timestamp
+    }
 }
 
 extension LocationAuthorization: CLLocationManagerDelegate {

@@ -32,6 +32,21 @@ struct KoltarRouteLayers: StyleLayerCollection {
     var origin: Coordinate?
     var destination: Coordinate?
     var showsLabels = true
+    /// How much of the chosen route is drawn (0...1), while it is revealed along the road.
+    var reveal: Double = 1
+    /// Opacity of the alternatives, which fade in after the chosen route.
+    var alternatesOpacity: Double = 1
+
+    /// Every layer id this collection can add, for the busy-map check.
+    static func layerIDs(for routes: [RouteDrawing]) -> Set<String> {
+        var ids: Set<String> = ["\(idPrefix)-origin", "\(idPrefix)-destination", "\(idPrefix)-destination-centre"]
+        for route in routes {
+            for part in ["edge", "hit", "casing", "centre", "label"] {
+                ids.insert("\(idPrefix)-\(route.id)-\(part)")
+            }
+        }
+        return ids
+    }
 
     /// Layers a tap can land on to pick a route.
     static func tappableLayerIDs(for routes: [RouteDrawing]) -> Set<String> {
@@ -43,16 +58,21 @@ struct KoltarRouteLayers: StyleLayerCollection {
         let alternates = routes.filter { $0.id != selectedID }
         let chosen = routes.first { $0.id == selectedID }
 
-        for route in alternates {
-            result += alternateLayers(route)
+        if alternatesOpacity > 0 {
+            for route in alternates {
+                result += alternateLayers(route)
+            }
         }
         if let chosen {
             result += chosenLayers(chosen)
         }
         if showsLabels {
-            // Chosen label last so it sits on top where labels meet.
+            // Chosen label last so it sits on top where labels meet; alternative labels show
+            // once their lines have faded in, the chosen one once its line is drawn.
             for (index, route) in (alternates + [chosen].compactMap { $0 }).enumerated() {
-                result += labelLayer(route, selected: route.id == selectedID, fractionIndex: index)
+                let selected = route.id == selectedID
+                guard selected ? reveal >= 1 : alternatesOpacity >= 0.5 else { continue }
+                result += labelLayer(route, selected: selected, fractionIndex: index)
             }
         }
         result += markerLayers()
@@ -61,8 +81,9 @@ struct KoltarRouteLayers: StyleLayerCollection {
 
     // MARK: Lines
 
-    private func source(for route: RouteDrawing) -> ShapeSource {
-        let line = MLNPolylineFeature(coordinates: route.coordinates.map(\.clCoordinate))
+    private func source(for route: RouteDrawing, fraction: Double = 1) -> ShapeSource {
+        let coordinates = fraction >= 1 ? route.coordinates : RouteGeometry.prefix(of: route.coordinates, fraction: fraction)
+        let line = MLNPolylineFeature(coordinates: coordinates.map(\.clCoordinate))
         line.attributes = [Self.routeAttribute: route.id]
         return ShapeSource(identifier: "\(Self.idPrefix)-\(route.id)-source") { line }
     }
@@ -75,21 +96,23 @@ struct KoltarRouteLayers: StyleLayerCollection {
                 .lineCap(.round)
                 .lineJoin(.round)
                 .lineColor(KoltarColor.alternativeEdge)
+                .lineOpacity(Float(alternatesOpacity))
                 .lineWidth(interpolatedBy: .zoomLevel, curveType: .linear, parameters: nil,
-                           stops: NSExpression(forConstantValue: [10: 6, 18: 18]))
+                           stops: NSExpression(forConstantValue: [10: 6, 14: 10, 18: 20]))
                 .renderBelow(.symbols),
             LineStyleLayer(identifier: "\(base)-hit", source: source)
                 .lineCap(.round)
                 .lineJoin(.round)
                 .lineColor(KoltarColor.alternativeRoute)
+                .lineOpacity(Float(alternatesOpacity))
                 .lineWidth(interpolatedBy: .zoomLevel, curveType: .linear, parameters: nil,
-                           stops: NSExpression(forConstantValue: [10: 4, 18: 14]))
+                           stops: NSExpression(forConstantValue: [10: 4, 14: 7, 18: 16]))
                 .renderBelow(.symbols),
         ]
     }
 
     private func chosenLayers(_ route: RouteDrawing) -> [StyleLayerDefinition] {
-        let source = source(for: route)
+        let source = source(for: route, fraction: reveal)
         let base = "\(Self.idPrefix)-\(route.id)"
         let strip: [Int: Double] = scale == .overview ? [10: 5, 14: 8, 18: 20] : [10: 8, 14: 16, 18: 34]
         let centre: [Int: Double] = scale == .overview ? [10: 1.5, 14: 2.5, 18: 4] : [10: 2, 14: 2.5, 18: 5]
@@ -181,21 +204,23 @@ struct KoltarRouteLayers: StyleLayerCollection {
     }
 }
 
-/// Renders a route's time label: dark with white text when chosen, white with grey text otherwise.
+/// Renders a route's time label: koltar-900 with white text when chosen, white with
+/// koltar-900 text and a koltar-300 outline otherwise. 15 pt bold, tabular figures.
 enum RouteLabelImage {
     static func make(text: String, selected: Bool) -> UIImage {
-        let font = UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)
-        let textColor = selected ? UIColor.white : UIColor(hex: 0x4B535C)
+        let font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .bold)
+        let ink = KoltarPalette.koltar900.uiColor(dark: false)
+        let textColor = selected ? KoltarPalette.white.uiColor(dark: false) : ink
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
         let textSize = (text as NSString).size(withAttributes: attributes)
         let size = CGSize(width: ceil(textSize.width) + 20, height: ceil(textSize.height) + 12)
         return UIGraphicsImageRenderer(size: size).image { _ in
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
-            let shape = UIBezierPath(roundedRect: rect, cornerRadius: 8)
-            (selected ? UIColor(hex: 0x1B1E22) : UIColor.white).setFill()
+            let shape = UIBezierPath(roundedRect: rect, cornerRadius: rect.height / 2)
+            (selected ? ink : KoltarPalette.white.uiColor(dark: false)).setFill()
             shape.fill()
             if !selected {
-                UIColor(hex: 0x8C959E).setStroke()
+                KoltarPalette.koltar300.uiColor(dark: false).setStroke()
                 shape.lineWidth = 1.5
                 shape.stroke()
             }
@@ -211,13 +236,13 @@ extension MapUserAnnotationStyle {
     /// Koltar's puck: dark body, white edge, yellow heading arrow, no coloured halo.
     static var koltar: MapUserAnnotationStyle {
         MapUserAnnotationStyle(
-            approximateHaloBorderColor: .white,
+            approximateHaloBorderColor: KoltarPalette.white.uiColor(dark: false),
             approximateHaloBorderWidth: 2,
-            approximateHaloFillColor: KoltarColor.koltar900,
+            approximateHaloFillColor: KoltarPalette.koltar900.uiColor(dark: false),
             approximateHaloOpacity: 0.08,
-            haloFillColor: .white,
-            puckArrowFillColor: KoltarColor.paintYellow,
-            puckFillColor: KoltarColor.koltar900,
+            haloFillColor: KoltarPalette.white.uiColor(dark: false),
+            puckArrowFillColor: KoltarPalette.paintYellow.uiColor(dark: false),
+            puckFillColor: KoltarPalette.koltar900.uiColor(dark: false),
             puckShadowColor: .black,
             puckShadowOpacity: 0.25
         )
