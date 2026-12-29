@@ -1,0 +1,6 @@
+[
+  {"id": "sample-jumbo-phoenix", "names": {"en": "Jumbo Phoenix", "fr": "Jumbo Phoenix"}, "aliases": ["jumbo", "phoenix mall"], "lat": -20.28, "lng": 57.50, "kind": "shopping"},
+  {"id": "sample-caudan-waterfront", "names": {"en": "Caudan Waterfront", "fr": "Le Caudan Waterfront"}, "aliases": ["caudan", "le caudan"], "lat": -20.16, "lng": 57.50, "kind": "shopping"},
+  {"id": "sample-pont-fer", "names": {"en": "Pont Fer roundabout", "fr": "Rond-point de Pont Fer"}, "aliases": ["pont fer"], "lat": -20.26, "lng": 57.48, "kind": "junction"},
+  {"id": "sample-airport", "names": {"en": "SSR International Airport", "fr": "Aéroport international SSR"}, "aliases": ["airport", "aeroport", "plaisance"], "lat": -20.43, "lng": 57.68, "kind": "airport"}
+]

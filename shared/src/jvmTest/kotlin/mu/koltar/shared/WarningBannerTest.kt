@@ -1,90 +1,91 @@
 package mu.koltar.shared
 
-import mu.koltar.shared.api.WarningDto
-import mu.koltar.shared.api.WarningKind
-import mu.koltar.shared.api.WarningsPage
+import mu.koltar.shared.geo.GeoPoint
 import mu.koltar.shared.i18n.AppLanguage
+import mu.koltar.shared.i18n.LocalizedText
+import mu.koltar.shared.warnings.BannerState
+import mu.koltar.shared.warnings.Warning
+import mu.koltar.shared.warnings.WarningArea
 import mu.koltar.shared.warnings.WarningBanner
+import mu.koltar.shared.warnings.WarningLevel
+import mu.koltar.shared.warnings.WarningsSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class WarningBannerTest {
     private val now = 1_800_000_000_000L
-    private val hour = 3_600_000L
 
-    private fun cyclone(cls: Int?, id: String = "cyc$cls", issued: Long = now - hour, expires: Long? = null) =
-        WarningDto(id, WarningKind.CYCLONE, cls, "Cyclone warning class $cls", "Avis de cyclone de classe $cls", issued, expires)
+    private fun w(
+        id: String,
+        level: WarningLevel,
+        area: WarningArea = WarningArea.MAURITIUS,
+        issued: Long = now - 1_000,
+        expires: Long? = null,
+        headline: LocalizedText = LocalizedText("Headline $id", "Titre $id"),
+    ) = Warning(id, level, area, headline, null, issued, expires, null, null, null)
 
-    private val heavyRain = WarningDto("hr", WarningKind.HEAVY_RAIN, null, "Heavy rain warning", "Avis de fortes pluies", now - hour)
-    private val torrential = WarningDto("tr", WarningKind.TORRENTIAL_RAIN, null, "Torrential rain warning", "Avis de pluies torrentielles", now - hour)
+    private fun pick(vararg ws: Warning, area: WarningArea? = WarningArea.MAURITIUS) =
+        WarningBanner.pick(ws.toList(), area, AppLanguage.EN, now)
 
-    private fun pickId(vararg w: WarningDto, lang: AppLanguage = AppLanguage.EN) =
-        WarningBanner.pick(WarningsPage(w.toList()), lang, now)?.id
-
-    @Test fun higherCycloneClassWins() {
-        assertEquals("cyc4", pickId(cyclone(2), cyclone(4), cyclone(3), cyclone(1)))
-        assertEquals("cyc3", pickId(cyclone(1), cyclone(3), cyclone(2)))
+    @Test fun cycloneClassesOutrankRainAndTerminationComesLast() {
+        val all = listOf(
+            w("t", WarningLevel.CYCLONE_TERMINATION), w("h", WarningLevel.RAIN_HEAVY),
+            w("r", WarningLevel.RAIN_TORRENTIAL), w("c1", WarningLevel.CYCLONE_CLASS_1),
+            w("c2", WarningLevel.CYCLONE_CLASS_2), w("c3", WarningLevel.CYCLONE_CLASS_3),
+            w("c4", WarningLevel.CYCLONE_CLASS_4),
+        )
+        val order = mutableListOf<String>()
+        val left = all.toMutableList()
+        while (left.isNotEmpty()) {
+            val best = WarningBanner.pick(left, null, AppLanguage.EN, now)!!
+            order += best.id
+            left.removeAll { it.id == best.id }
+        }
+        assertEquals(listOf("c4", "c3", "c2", "c1", "r", "h", "t"), order)
     }
 
-    @Test fun anyCycloneOutranksRain() {
-        assertEquals("cyc1", pickId(torrential, heavyRain, cyclone(1)))
+    @Test fun onlyTheDriversIslandCounts() {
+        val rodrigues = w("rod", WarningLevel.CYCLONE_CLASS_3, WarningArea.RODRIGUES)
+        val mauritius = w("mu", WarningLevel.RAIN_HEAVY)
+        assertEquals("mu", pick(rodrigues, mauritius)!!.id)
+        assertEquals("rod", pick(rodrigues, mauritius, area = WarningArea.RODRIGUES)!!.id)
+        assertEquals("rod", pick(rodrigues, mauritius, area = null)!!.id)
+        assertEquals(WarningArea.RODRIGUES, WarningArea.of(GeoPoint(-19.68, 63.42)))
+        assertNull(WarningArea.of(GeoPoint(3.14, 101.69)))
     }
 
-    @Test fun torrentialRainOutranksHeavyRain() {
-        assertEquals("tr", pickId(heavyRain, torrential))
-        assertEquals("hr", pickId(heavyRain))
+    @Test fun expiredWarningsAreDropped() {
+        assertNull(pick(w("old", WarningLevel.CYCLONE_CLASS_2, expires = now - 1)))
+        assertEquals("ok", pick(w("ok", WarningLevel.CYCLONE_CLASS_2, expires = now + 1))!!.id)
     }
 
-    @Test fun expiredWarningsAreIgnored() {
-        val ended = cyclone(3, expires = now - 1)
-        assertEquals("tr", pickId(ended, torrential))
-        // Expiry is exclusive: at the expiry instant the warning is over.
-        assertNull(pickId(cyclone(2, expires = now)))
-        assertEquals("cyc2", pickId(cyclone(2, expires = now + 1)))
+    @Test fun newestWinsBetweenEqualLevels() {
+        val older = w("older", WarningLevel.RAIN_HEAVY, issued = now - 10_000)
+        val newer = w("newer", WarningLevel.RAIN_HEAVY, issued = now - 5_000)
+        assertEquals("newer", pick(older, newer)!!.id)
     }
 
-    @Test fun nothingToShow() {
-        assertNull(pickId())
-        assertNull(WarningBanner.pick(emptyList(), AppLanguage.FR, now))
+    @Test fun titleUsesTheAppLanguageWithFallback() {
+        val warning = w("x", WarningLevel.RAIN_TORRENTIAL, headline = LocalizedText("Torrential rain", ""))
+        assertEquals("Torrential rain", WarningBanner.pick(listOf(warning), null, AppLanguage.FR, now)!!.title)
+        assertEquals("Titre y", WarningBanner.pick(listOf(w("y", WarningLevel.RAIN_HEAVY)), null, AppLanguage.FR, now)!!.title)
     }
 
-    @Test fun titleFollowsAppLanguage() {
-        val page = WarningsPage(listOf(cyclone(2)))
-        assertEquals("Cyclone warning class 2", WarningBanner.pick(page, AppLanguage.EN, now)!!.title)
-        assertEquals("Avis de cyclone de classe 2", WarningBanner.pick(page, AppLanguage.FR, now)!!.title)
+    @Test fun stateSaysUnavailableClearOrShow() {
+        val unavailable = WarningsSnapshot(false, null, null, emptyList(), 0)
+        assertEquals(BannerState.Unavailable, WarningBanner.state(unavailable, WarningArea.MAURITIUS, AppLanguage.EN, now))
+        val clear = WarningsSnapshot(true, "mms-cap", null, listOf(w("rod", WarningLevel.RAIN_HEAVY, WarningArea.RODRIGUES)), 0)
+        assertEquals(BannerState.Clear, WarningBanner.state(clear, WarningArea.MAURITIUS, AppLanguage.EN, now))
+        val show = WarningBanner.state(clear, WarningArea.RODRIGUES, AppLanguage.EN, now)
+        assertEquals("rod", (show as BannerState.Show).warning.id)
     }
 
-    @Test fun blankTitleFallsBackToOtherLanguage() {
-        val onlyEnglish = heavyRain.copy(titleFr = "  ")
-        assertEquals("Heavy rain warning", WarningBanner.pick(listOf(onlyEnglish), AppLanguage.FR, now)!!.title)
-    }
-
-    @Test fun cycloneWithoutClassStillBeatsRain() {
-        val banner = WarningBanner.pick(listOf(torrential, cyclone(null, id = "cyc?")), AppLanguage.EN, now)!!
-        assertEquals("cyc?", banner.id)
-        assertNull(banner.cycloneClass)
-        assertEquals(3, banner.severity)
-        assertEquals("cyc2", pickId(cyclone(null, id = "cyc?"), cyclone(2)))
-    }
-
-    @Test fun outOfRangeClassIsClamped() {
-        assertEquals(6, WarningBanner.severity(cyclone(9)))
-        assertEquals(3, WarningBanner.severity(cyclone(0)))
-    }
-
-    @Test fun latestIssueWinsBetweenEqualWarnings() {
-        val older = cyclone(2, id = "old", issued = now - 5 * hour)
-        val newer = cyclone(2, id = "new", issued = now - hour)
-        assertEquals("new", pickId(older, newer))
-    }
-
-    @Test fun bannerKeepsTimesAndKind() {
-        val w = cyclone(3, expires = now + 6 * hour)
-        val banner = WarningBanner.pick(listOf(w), AppLanguage.EN, now)!!
-        assertEquals(WarningKind.CYCLONE, banner.kind)
-        assertEquals(3, banner.cycloneClass)
-        assertEquals(w.issuedAt, banner.issuedAtMs)
-        assertEquals(w.expiresAt, banner.expiresAtMs)
+    @Test fun levelsAreReadFromTheWire() {
+        assertEquals(WarningLevel.CYCLONE_CLASS_4, WarningLevel.fromWire("cyclone", "class_4"))
+        assertEquals(WarningLevel.CYCLONE_TERMINATION, WarningLevel.fromWire("cyclone", "termination"))
+        assertEquals(WarningLevel.RAIN_HEAVY, WarningLevel.fromWire("rain", "heavy"))
+        assertNull(WarningLevel.fromWire("rain", "class_1"))
+        assertNull(WarningLevel.fromWire("swell", "high"))
     }
 }
