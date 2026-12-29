@@ -52,7 +52,7 @@ class ReportQueueTest {
         enqueue(subtype, at, heading, fix(at))
 
     /** Records what was sent and answers from a script (default: accept). */
-    private class ScriptedSender(var answer: (NewReport) -> SendOutcome = { SendOutcome.Accepted }) : ReportSender {
+    private class ScriptedSender(var answer: (NewReport) -> SendOutcome = { SendOutcome.Accepted() }) : ReportSender {
         val sent = mutableListOf<String>()
         override suspend fun send(report: NewReport): SendOutcome {
             sent += report.clientId
@@ -139,7 +139,7 @@ class ReportQueueTest {
         assertEquals(listOf("id-1"), sender.sent)
 
         now += 5_000
-        sender.answer = { SendOutcome.Accepted }
+        sender.answer = { SendOutcome.Accepted() }
         q.flush(sender)
         assertEquals(listOf("id-1", "id-1"), sender.sent)
         assertTrue(q.pending().isEmpty())
@@ -181,7 +181,7 @@ class ReportQueueTest {
         q.add(ReportSubtype.POLICE_VISIBLE)
         now += 1_000
         q.add(ReportSubtype.HAZARD_OBJECT)
-        val sender = ScriptedSender { if (it.clientId == "id-2") SendOutcome.RetryLater() else SendOutcome.Accepted }
+        val sender = ScriptedSender { if (it.clientId == "id-2") SendOutcome.RetryLater() else SendOutcome.Accepted() }
         val result = q.flush(sender)
         assertEquals(listOf("id-1", "id-2"), sender.sent)
         assertEquals(1, result.accepted.size)
@@ -198,7 +198,7 @@ class ReportQueueTest {
         val slow = ReportSender {
             sent += it.clientId
             gate.await()
-            SendOutcome.Accepted
+            SendOutcome.Accepted()
         }
         val a = async { q.flush(slow) }
         val b = async { q.flush(slow) }

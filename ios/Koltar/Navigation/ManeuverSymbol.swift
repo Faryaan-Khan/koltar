@@ -3,12 +3,25 @@ import Foundation
 /// Picks the glyph for a manoeuvre. Mauritius drives on the left: roundabouts turn clockwise
 /// and a U-turn swings to the right. Takes the router's own names ("turn", "slightLeft").
 enum ManeuverSymbol {
-    static func icon(type: String?, modifier: String?, roundaboutDegrees: Double? = nil) -> KoltarIcon {
+    /// Manoeuvre types that enter, go round or leave a roundabout.
+    static let roundaboutTypes: Set<String> = ["roundabout", "rotary", "roundaboutTurn", "exitRoundabout", "exitRotary"]
+
+    static func isRoundabout(type: String?) -> Bool {
+        type.map { roundaboutTypes.contains($0) } ?? false
+    }
+
+    static func icon(
+        type: String?,
+        modifier: String?,
+        roundaboutDegrees: Double? = nil,
+        roundaboutExit: Int? = nil
+    ) -> KoltarIcon {
+        if isRoundabout(type: type) {
+            return RoundaboutExit.icon(forDegrees: roundaboutDegrees, exitNumber: roundaboutExit)
+        }
         switch type {
         case "arrive":
             return .arrive
-        case "roundabout", "rotary", "roundaboutTurn", "exitRoundabout", "exitRotary":
-            return RoundaboutExit.icon(forDegrees: roundaboutDegrees)
         case "fork":
             return modifier?.lowercased().contains("left") == true ? .keepLeft : .keepRight
         case "merge":

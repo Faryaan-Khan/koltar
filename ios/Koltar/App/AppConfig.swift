@@ -52,7 +52,7 @@ struct AppConfig: Equatable, Sendable {
     }
 
     /// Base of the online map packs, without pmtiles:// or a trailing slash; a pack is read
-    /// from `<tilesBase>/<id>.pmtiles`.
+    /// from `<tilesBase>/<file name>`, the file name coming from the tiles manifest.
     var tilesBase: String {
         var raw = tilesURL.absoluteString
         if raw.hasPrefix("pmtiles://") { raw.removeFirst("pmtiles://".count) }

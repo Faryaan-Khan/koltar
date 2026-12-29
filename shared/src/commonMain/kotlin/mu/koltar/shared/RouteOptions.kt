@@ -1,13 +1,23 @@
 package mu.koltar.shared
 
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import mu.koltar.shared.i18n.AppLanguage
 
-/** Valhalla costing models the app offers. [wireId] is Valhalla's own name for the model. */
+/**
+ * Valhalla costing models the app offers. [wireId] is Valhalla's own name for the model.
+ *
+ * Swift sees [AUTO] as `Costing.car`, since `auto` is a C keyword that the Objective-C header
+ * would otherwise rename; [RouteOptions.car], [RouteOptions.motorcycle] and [RouteOptions.bus]
+ * return the same values.
+ */
+@OptIn(ExperimentalObjCName::class)
 enum class Costing(val wireId: String) {
+    @ObjCName("car")
     AUTO("auto"),
     MOTORCYCLE("motorcycle"),
     BUS("bus");
@@ -40,6 +50,15 @@ val AppLanguage.valhallaLanguage: String
 object RouteOptions {
     const val UNITS = "kilometers"
     const val ALTERNATES = 2
+
+    /** [Costing.AUTO], under a name Swift can use as is. */
+    val car: Costing get() = Costing.AUTO
+
+    /** [Costing.MOTORCYCLE]. */
+    val motorcycle: Costing get() = Costing.MOTORCYCLE
+
+    /** [Costing.BUS]. */
+    val bus: Costing get() = Costing.BUS
 
     fun valhallaOptionsJson(language: AppLanguage, costing: Costing): String =
         valhallaOptions(language, costing).toString()

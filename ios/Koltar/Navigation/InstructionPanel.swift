@@ -58,9 +58,35 @@ struct InstructionPanel: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// What the glyph shows, so a change crossfades.
+    private enum GlyphContent: Hashable {
+        case icon(KoltarIcon)
+        case roundabout(degrees: Int)
+    }
+
+    private var glyphContent: GlyphContent {
+        if !arrived, let degrees = summary.roundaboutDegrees {
+            return .roundabout(degrees: Int(degrees.rounded()))
+        }
+        return .icon(arrived ? .arrive : summary.glyph)
+    }
+
+    /// Roundabouts are drawn for the exit's own angle when the router gives it; every other
+    /// manoeuvre, and a roundabout without the angle, uses the icon set.
+    @ViewBuilder
+    private var glyphImage: some View {
+        let size = compact ? glyphSize * 0.6 : glyphSize
+        switch glyphContent {
+        case let .roundabout(degrees):
+            RoundaboutGlyph(degrees: Double(degrees), size: size)
+        case let .icon(icon):
+            KoltarIconImage(icon: icon, size: size)
+        }
+    }
+
     private var glyph: some View {
-        KoltarIconImage(icon: arrived ? .arrive : summary.glyph, size: compact ? glyphSize * 0.6 : glyphSize)
-            .blurCrossfade(on: arrived ? .arrive : summary.glyph)
+        glyphImage
+            .blurCrossfade(on: glyphContent)
             .foregroundStyle(KoltarPalette.white.color)
     }
 

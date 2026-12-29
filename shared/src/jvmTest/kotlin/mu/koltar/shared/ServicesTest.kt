@@ -196,7 +196,7 @@ class ServicesTest {
         http.answer(201, "created")
         val e = expectError { koltar.reports.submit(newReport()) }
         assertEquals(KoltarException.BAD_RESPONSE, e.code)
-        assertEquals(SendOutcome.Accepted, e.toSendOutcome())
+        assertEquals(SendOutcome.Accepted(), e.toSendOutcome())
 
         http.answer(200, """{"reports":"none"}""")
         assertEquals(KoltarException.BAD_RESPONSE, expectError { koltar.reports.inArea(BoundingBox(57.3, -20.5, 57.8, -20.0)) }.code)
@@ -205,7 +205,7 @@ class ServicesTest {
     @Test fun senderMapsOutcomesForTheQueue() = runTest {
         val sender = koltar.reports.sender()
         http.answer(201, """{"ok":true,"report":$reportJson,"merged":false}""")
-        assertEquals(SendOutcome.Accepted, sender.send(newReport()))
+        assertTrue(sender.send(newReport()) is SendOutcome.Accepted)
         http.answer(400, """{"ok":false,"error":"too_far_from_fix","message":"x"}""")
         assertEquals(SendOutcome.Rejected("too_far_from_fix", 400), sender.send(newReport()))
         http.answer(401, """{"ok":false,"error":"unauthorized","message":"x"}""")

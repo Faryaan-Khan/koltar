@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import mu.koltar.shared.DriverCredentials
 import mu.koltar.shared.KoltarException
+import mu.koltar.shared.time.IsoTime
 
 /**
  * JSON over [HttpTransport], with the backend's error format turned into [KoltarException].
@@ -31,6 +32,9 @@ internal class ApiClient(
 
     suspend fun post(path: String, body: String, auth: Auth = Auth.NONE): JsonElement =
         call(HttpMethod.POST, path, body, auth)
+
+    suspend fun patch(path: String, body: String, auth: Auth = Auth.NONE): JsonElement =
+        call(HttpMethod.PATCH, path, body, auth)
 
     /**
      * Reads a 2xx answer with [read]. Anything [read] throws becomes `bad_response`, so callers
@@ -119,7 +123,8 @@ internal class ApiClient(
                 else -> KoltarException.BAD_RESPONSE
             }
             val message = dto?.message ?: "HTTP ${response.status}"
-            return KoltarException(code, message, response.status, retryAfter)
+            val retryAt = if (response.status == 429) IsoTime.parseOrNull(dto?.retryAt) else null
+            return KoltarException(code, message, response.status, retryAfter, retryAtMs = retryAt)
         }
     }
 }

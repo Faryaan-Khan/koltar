@@ -36,6 +36,25 @@ struct KoltarRouteLayers: StyleLayerCollection {
     var reveal: Double = 1
     /// Opacity of the alternatives, which fade in after the chosen route.
     var alternatesOpacity: Double = 1
+    /// The style layer the route lines go under (the style's `mu:insert-route-before`), so
+    /// road and place names stay on top. Without one they go under the first symbol layer.
+    var insertBefore: String?
+
+    /// Where the route lines go in the style's layer order.
+    static func lineReference(insertBefore: String?) -> LayerReferenceBelow {
+        insertBefore.map { LayerReferenceBelow.layer(layerId: $0) } ?? .symbols
+    }
+
+    /// Strip widths by zoom: 8 pt at zoom 14 in the route preview, 16 pt while driving.
+    static func stripWidths(scale: Scale) -> [Int: Double] {
+        scale == .overview ? [10: 5, 14: 8, 18: 20] : [10: 8, 14: 16, 18: 34]
+    }
+
+    /// The dark map's casing: 2 pt of koltar-200 each side of the strip. The light map has none.
+    static func casingWidths(scale: Scale, dark: Bool) -> [Int: Double]? {
+        guard dark else { return nil }
+        return stripWidths(scale: scale).mapValues { $0 + 2 * 2 }
+    }
 
     /// Every layer id this collection can add, for the busy-map check.
     static func layerIDs(for routes: [RouteDrawing]) -> Set<String> {
@@ -81,6 +100,8 @@ struct KoltarRouteLayers: StyleLayerCollection {
 
     // MARK: Lines
 
+    private var below: LayerReferenceBelow { Self.lineReference(insertBefore: insertBefore) }
+
     private func source(for route: RouteDrawing, fraction: Double = 1) -> ShapeSource {
         let coordinates = fraction >= 1 ? route.coordinates : RouteGeometry.prefix(of: route.coordinates, fraction: fraction)
         let line = MLNPolylineFeature(coordinates: coordinates.map(\.clCoordinate))
@@ -99,7 +120,7 @@ struct KoltarRouteLayers: StyleLayerCollection {
                 .lineOpacity(Float(alternatesOpacity))
                 .lineWidth(interpolatedBy: .zoomLevel, curveType: .linear, parameters: nil,
                            stops: NSExpression(forConstantValue: [10: 6, 14: 10, 18: 20]))
-                .renderBelow(.symbols),
+                .renderBelow(below),
             LineStyleLayer(identifier: "\(base)-hit", source: source)
                 .lineCap(.round)
                 .lineJoin(.round)
@@ -107,25 +128,26 @@ struct KoltarRouteLayers: StyleLayerCollection {
                 .lineOpacity(Float(alternatesOpacity))
                 .lineWidth(interpolatedBy: .zoomLevel, curveType: .linear, parameters: nil,
                            stops: NSExpression(forConstantValue: [10: 4, 14: 7, 18: 16]))
-                .renderBelow(.symbols),
+                .renderBelow(below),
         ]
     }
 
     private func chosenLayers(_ route: RouteDrawing) -> [StyleLayerDefinition] {
         let source = source(for: route, fraction: reveal)
         let base = "\(Self.idPrefix)-\(route.id)"
-        let strip: [Int: Double] = scale == .overview ? [10: 5, 14: 8, 18: 20] : [10: 8, 14: 16, 18: 34]
+        let strip = Self.stripWidths(scale: scale)
         let centre: [Int: Double] = scale == .overview ? [10: 1.5, 14: 2.5, 18: 4] : [10: 2, 14: 2.5, 18: 5]
         var layers: [StyleLayerDefinition] = []
-        if let casing = KoltarColor.routeCasing(dark: dark) {
+        if let casing = KoltarColor.routeCasing(dark: dark), let casingWidths = Self.casingWidths(scale: scale, dark: dark) {
+            // Drawn first, so it sits under the strip.
             layers.append(
                 LineStyleLayer(identifier: "\(base)-casing", source: source)
                     .lineCap(.round)
                     .lineJoin(.round)
                     .lineColor(casing)
                     .lineWidth(interpolatedBy: .zoomLevel, curveType: .linear, parameters: nil,
-                               stops: NSExpression(forConstantValue: strip.mapValues { $0 + 4 }))
-                    .renderBelow(.symbols)
+                               stops: NSExpression(forConstantValue: casingWidths))
+                    .renderBelow(below)
             )
         }
         layers.append(
@@ -135,7 +157,7 @@ struct KoltarRouteLayers: StyleLayerCollection {
                 .lineColor(KoltarColor.routeStrip(dark: dark))
                 .lineWidth(interpolatedBy: .zoomLevel, curveType: .linear, parameters: nil,
                            stops: NSExpression(forConstantValue: strip))
-                .renderBelow(.symbols)
+                .renderBelow(below)
         )
         // Dash 7 on, 7 off at the 2.5 pt centre line (9 and 9 while driving); the pattern is in line widths.
         let dash: Float = scale == .overview ? 2.8 : 3.6
@@ -147,7 +169,7 @@ struct KoltarRouteLayers: StyleLayerCollection {
                 .lineDashPattern([dash, dash])
                 .lineWidth(interpolatedBy: .zoomLevel, curveType: .linear, parameters: nil,
                            stops: NSExpression(forConstantValue: centre))
-                .renderBelow(.symbols)
+                .renderBelow(below)
         )
         return layers
     }

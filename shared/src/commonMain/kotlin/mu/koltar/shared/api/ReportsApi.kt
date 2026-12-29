@@ -6,8 +6,10 @@ import mu.koltar.shared.geo.GeoPoint
 import mu.koltar.shared.i18n.LocalizedText
 import mu.koltar.shared.reports.GpsFix
 import mu.koltar.shared.reports.Report
+import mu.koltar.shared.reports.ReportSide
 import mu.koltar.shared.reports.ReportStatus
 import mu.koltar.shared.reports.ReportSubtype
+import mu.koltar.shared.reports.ReportType
 import mu.koltar.shared.time.IsoTime
 
 /*
@@ -18,10 +20,11 @@ import mu.koltar.shared.time.IsoTime
  *   GET  /v1/reports?bbox=west,south,east,north        -> ReportsPageDto
  *   POST /v1/reports/along-route  AlongRouteRequest    -> ReportsPageDto (with distanceAlongM)
  *   POST /v1/reports              NewReport            -> SubmitResponseDto
+ *   PATCH /v1/reports/{id}        RefineRequest        -> RefineResponseDto (60 s after arrival)
  *   POST /v1/reports/{id}/votes   VoteRequest          -> ReportDto | {"ok":true,"removed":true}
  *   GET  /v1/warnings                                  -> WarningsPageDto
  *   GET  /v1/closures.geojson                          -> GeoJSON FeatureCollection of Polygons
- *   errors: {"ok":false,"error":"<code>","message":"<English>"}
+ *   errors: {"ok":false,"error":"<code>","message":"<English>"}, plus "retryAt" on 429
  */
 
 @Serializable
@@ -44,18 +47,25 @@ internal data class ReportDto(
     /** Set on fixed cameras still waiting for confirmations, sent only to established accounts. */
     val unconfirmed: Boolean = false,
     val confirmationsMissing: Int? = null,
+    /** Police and accidents: `my_side` or `other_side`. */
+    val side: String? = null,
+    /** When the server took the report, if the answer says. */
+    val receivedAt: String? = null,
 ) {
     /**
-     * Null when the type or subtype is unknown to this app version. Throws
-     * [IllegalArgumentException] for an unreadable time or a position out of range.
+     * Null when the type or subtype is unknown to this app version. A missing or null subtype
+     * is a one-tap report. Throws [IllegalArgumentException] for an unreadable time or a
+     * position out of range.
      */
     fun toReport(): Report? {
-        val subtype = ReportSubtype.fromWire(type, subtype) ?: return null
+        val reportType = ReportType.fromWireId(type) ?: return null
+        val chosen = subtype?.let { ReportSubtype.fromWire(type, it) ?: return null }
         val created = IsoTime.parse(createdAt)
-        val expires = expiresAt?.let(IsoTime::parse) ?: (created + subtype.lifetimeMinutes * 60_000L)
+        val expires = expiresAt?.let(IsoTime::parse) ?: (created + reportType.lifetimeMinutes(chosen) * 60_000L)
         return Report(
             id = id,
-            subtype = subtype,
+            type = reportType,
+            subtype = chosen,
             position = GeoPoint(lat, lng),
             createdAtMs = created,
             expiresAtMs = expires,
@@ -69,6 +79,8 @@ internal data class ReportDto(
             untilMs = IsoTime.parseOrNull(until),
             unconfirmed = unconfirmed,
             confirmationsMissing = confirmationsMissing,
+            side = if (reportType.sides.isEmpty()) null else ReportSide.fromWireId(side),
+            receivedAtMs = IsoTime.parseOrNull(receivedAt),
         )
     }
 }
@@ -88,11 +100,15 @@ data class FixDto(
     }
 }
 
-/** Body of `POST /v1/reports`. [clientId] is made on the device so a retried upload is not counted twice. */
+/**
+ * Body of `POST /v1/reports`. [clientId] is made on the device so a retried upload is not
+ * counted twice. [subtype] is null for a one-tap report; [side] is set only for police and
+ * accidents, and both are left out of the JSON when null.
+ */
 @Serializable
 data class NewReport(
     val type: String,
-    val subtype: String,
+    val subtype: String? = null,
     val lat: Double,
     val lng: Double,
     val heading: Double? = null,
@@ -100,10 +116,19 @@ data class NewReport(
     val clientId: String,
     /** Closures only: when the road opens again, ISO 8601. */
     val until: String? = null,
+    /** Police and accidents only: `my_side` or `other_side`. */
+    val side: String? = null,
 )
 
 @Serializable
 internal data class SubmitResponseDto(val ok: Boolean = true, val report: ReportDto, val merged: Boolean = false)
+
+/** Body of `PATCH /v1/reports/{id}`; a field left out (null) keeps its value. */
+@Serializable
+internal data class RefineRequest(val subtype: String? = null, val side: String? = null)
+
+@Serializable
+internal data class RefineResponseDto(val ok: Boolean = true, val report: ReportDto, val changed: Boolean = true)
 
 @Serializable
 internal data class AlongRouteRequest(val polyline6: String, val bufferM: Int)
@@ -134,7 +159,13 @@ internal data class WarningDto(
 )
 
 @Serializable
-internal data class ErrorDto(val ok: Boolean = false, val error: String? = null, val message: String? = null)
+internal data class ErrorDto(
+    val ok: Boolean = false,
+    val error: String? = null,
+    val message: String? = null,
+    /** On 429: when the block lifts, ISO 8601 in Mauritius Time. */
+    val retryAt: String? = null,
+)
 
 /** `GeoPoint` is `lat`/`lon` inside the app; the API spells the second one `lng`. */
 private val GeoPoint.lng: Double get() = lon

@@ -35,4 +35,11 @@ class RouteOptionsTest {
         assertEquals(Costing.AUTO, Costing.fromWireId("truck"))
         assertEquals(Costing.AUTO, Costing.fromWireId(null))
     }
+
+    @Test fun plainHelpersNameTheCostings() {
+        assertEquals(Costing.AUTO, RouteOptions.car)
+        assertEquals(Costing.MOTORCYCLE, RouteOptions.motorcycle)
+        assertEquals(Costing.BUS, RouteOptions.bus)
+        assertEquals("auto", RouteOptions.costingName(RouteOptions.car))
+    }
 }

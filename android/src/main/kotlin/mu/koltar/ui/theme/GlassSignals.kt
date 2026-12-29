@@ -18,9 +18,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import java.util.function.Consumer
 
-/** The phone's blur signals as Compose state, updated while the screen is shown. */
+/**
+ * The phone's blur signals as Compose state, updated while the screen is shown. [blurRequested]
+ * is the in-app blur setting or the build's debug flag.
+ */
 @Composable
-fun rememberGlassSignals(solidControls: Boolean): GlassSignals {
+fun rememberGlassSignals(solidControls: Boolean, blurRequested: Boolean): GlassSignals {
     val context = LocalContext.current
     var powerSave by remember { mutableStateOf(false) }
     var thermalSevere by remember { mutableStateOf(false) }
@@ -82,5 +85,6 @@ fun rememberGlassSignals(solidControls: Boolean): GlassSignals {
         thermalSevere = thermalSevere,
         contrastRaised = contrastRaised,
         solidControls = solidControls,
+        blurRequested = blurRequested,
     )
 }

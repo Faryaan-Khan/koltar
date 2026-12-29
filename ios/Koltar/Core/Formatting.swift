@@ -78,13 +78,49 @@ enum DurationText {
     }
 }
 
-/// Arrival clock time, in the user's 12- or 24-hour preference.
+/// Arrival clock time. A 24-hour locale gets two-digit hours ("00:25", "08:15"); a 12-hour
+/// locale gets its own hour and day-period symbols ("12:25 AM"). The pattern is fixed here, so
+/// the result depends only on the locale, the calendar and the time zone passed in.
 enum ArrivalText {
     static func time(after seconds: Double, from now: Date, locale: Locale, timeZone: TimeZone = .autoupdatingCurrent) -> String {
-        var style = Date.FormatStyle(date: .omitted, time: .shortened)
-        style.locale = locale
-        style.timeZone = timeZone
-        return now.addingTimeInterval(max(0, seconds)).formatted(style)
+        let date = now.addingTimeInterval(max(0, seconds))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        calendar.timeZone = timeZone
+        let format: Date.FormatString
+        switch locale.hourCycle {
+        case .zeroToTwentyThree, .oneToTwentyFour:
+            format = "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)"
+        case .zeroToEleven:
+            format = twelveHour(locale: locale, hourCycle: .zeroBased)
+        case .oneToTwelve:
+            format = twelveHour(locale: locale, hourCycle: .oneBased)
+        @unknown default:
+            format = "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)"
+        }
+        let style = Date.VerbatimFormatStyle(format: format, locale: locale, timeZone: timeZone, calendar: calendar)
+        return style.format(date)
+    }
+
+    /// Hour, minutes and the locale's day-period symbol, in the order the locale writes them.
+    private static func twelveHour(
+        locale: Locale,
+        hourCycle: Date.FormatStyle.Symbol.VerbatimHour.HourCycle
+    ) -> Date.FormatString {
+        let hour = Date.FormatStyle.Symbol.VerbatimHour.defaultDigits(clock: .twelveHour, hourCycle: hourCycle)
+        if dayPeriodFirst(locale: locale) {
+            return "\(dayPeriod: .standard(.abbreviated)) \(hour: hour):\(minute: .twoDigits)"
+        }
+        return "\(hour: hour):\(minute: .twoDigits) \(dayPeriod: .standard(.abbreviated))"
+    }
+
+    /// True when the locale writes the day period before the hour ("오전 9:05").
+    static func dayPeriodFirst(locale: Locale) -> Bool {
+        guard let pattern = DateFormatter.dateFormat(fromTemplate: "hma", options: 0, locale: locale),
+              let period = pattern.firstIndex(of: "a"),
+              let hour = pattern.firstIndex(where: { $0 == "h" || $0 == "K" })
+        else { return false }
+        return period < hour
     }
 
     static func string(after seconds: Double, from now: Date = .now, language: KoltarLanguage) -> String {

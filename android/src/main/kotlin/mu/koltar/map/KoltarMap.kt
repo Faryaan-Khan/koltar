@@ -18,6 +18,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import mu.koltar.Fix
 import mu.koltar.model.ClosureZone
+import mu.koltar.model.LatLng
 import mu.koltar.model.RouteChoice
 import mu.koltar.route.RoutePreviewState
 import mu.koltar.shared.i18n.AppLanguage
@@ -43,6 +44,7 @@ import org.maplibre.compose.expressions.value.IconRotationAlignment
 import org.maplibre.compose.expressions.value.LineCap
 import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.expressions.value.SymbolAnchor
+import org.maplibre.compose.layers.Anchor
 import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.FillLayer
 import org.maplibre.compose.layers.LineLayer
@@ -98,17 +100,34 @@ fun KoltarMap(
     modifier: Modifier = Modifier,
 ) {
     val colors = Koltar.colors
+    val styleJson = rememberMapStyleJson(colors.isDark, languageTag)
+    val baseStyle = remember(styleJson) { BaseStyle.Json(styleJson) }
+    val routeAnchor = rememberRouteAnchor(styleJson)
     MaplibreMap(
         modifier = modifier,
-        baseStyle = rememberMapStyle(colors.isDark, languageTag),
+        baseStyle = baseStyle,
         cameraState = cameraState,
         options = koltarMapOptions(textureView),
     ) {
-        ClosureAreas(closures)
-        if (preview is RoutePreviewState.Ready) {
-            PreviewRoutes(preview, colors, onSelectRoute)
+        // Closures and routes go over the roads and under the style's labels.
+        Anchor.At(routeAnchor) {
+            ClosureAreas(closures)
+            if (preview is RoutePreviewState.Ready) {
+                PreviewRoutes(preview, colors, onSelectRoute)
+            }
         }
+        if (preview is RoutePreviewState.Ready) Destination(preview.destination.position)
         if (fix != null) LocationPuck(fix)
+    }
+}
+
+/** Where the route layers go in this style, as [MapStyle.routePlacement] reads it. */
+@Composable
+fun rememberRouteAnchor(styleJson: String): Anchor = remember(styleJson) {
+    when (val placement = MapStyle.routePlacement(styleJson)) {
+        is RoutePlacement.Below -> Anchor.Below(placement.layerId)
+        is RoutePlacement.Above -> Anchor.Above(placement.layerId)
+        RoutePlacement.Top -> Anchor.Top
     }
 }
 
@@ -137,15 +156,10 @@ fun ClosureAreas(closures: List<ClosureZone>) {
 }
 
 /**
- * Routing's night style in dark mode and day style otherwise, filled in for this phone and
- * labelled in the app language. A new language loads the style again; the camera stays put.
+ * The night style in dark mode and the day style otherwise, filled in for this phone and
+ * labelled in the app language, as JSON for `BaseStyle.Json`. A new language loads the style
+ * again; the camera stays put.
  */
-@Composable
-fun rememberMapStyle(dark: Boolean, languageTag: String): BaseStyle {
-    val json = rememberMapStyleJson(dark, languageTag)
-    return remember(json) { BaseStyle.Json(json) }
-}
-
 @Composable
 fun rememberMapStyleJson(dark: Boolean, languageTag: String): String {
     val context = LocalContext.current
@@ -211,8 +225,13 @@ private fun PreviewRoutes(state: RoutePreviewState.Ready, colors: KoltarColors, 
         onClick = pick,
     )
     TarmacStrip(source = routes, idPrefix = "koltar-route", filterSelected = true, colors = colors, stripWidth = 8.dp, dash = 7f)
+}
 
-    val destination = rememberGeoJsonSource(GeoJsonData.JsonString(RouteGeoJson.point(state.destination.position)))
+/** The destination pin, over the labels: a koltar-900 disc with a white ring and a paint-yellow centre. */
+@Composable
+@MaplibreComposable
+private fun Destination(position: LatLng) {
+    val destination = rememberGeoJsonSource(GeoJsonData.JsonString(RouteGeoJson.point(position)))
     CircleLayer(
         id = "koltar-destination",
         source = destination,
@@ -229,9 +248,13 @@ private fun PreviewRoutes(state: RoutePreviewState.Ready, colors: KoltarColors, 
     )
 }
 
+/** Width of the dark theme's koltar-200 casing on each side of the route strip. */
+val DarkRouteCasingWidth = 2.dp
+
 /**
  * The route as a strip of tarmac with a dashed paint-yellow centre line, 2.5 wide. [dash] is
- * each dash and gap in dp: 7 on 7 in the preview, 9 on 9 while driving.
+ * each dash and gap in dp: 7 on 7 in the preview, 9 on 9 while driving. In the dark theme the
+ * koltar-600 strip has a 2 dp koltar-200 (#C9D0D7) casing under it, so it parts from dark roads.
  */
 @Composable
 @MaplibreComposable
@@ -252,7 +275,7 @@ fun TarmacStrip(
             source = source,
             filter = filter,
             color = const(colors.routeCasing),
-            width = const(stripWidth + 4.dp),
+            width = const(stripWidth + DarkRouteCasingWidth * 2),
             cap = const(LineCap.Round),
             join = const(LineJoin.Round),
         )

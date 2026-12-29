@@ -46,12 +46,27 @@ struct FormattingTests {
         #expect(DurationText.parts(seconds: seconds) == expected)
     }
 
-    @Test("Arrival time follows the locale's clock")
-    func arrival() {
+    @Test("Arrival time follows the locale's clock, with two-digit hours on a 24-hour clock")
+    func arrival() throws {
         let start = Date(timeIntervalSince1970: 0)
-        let utc = TimeZone(identifier: "UTC")!
-        #expect(ArrivalText.time(after: 1500, from: start, locale: Locale(identifier: "fr_FR"), timeZone: utc) == "00:25")
-        #expect(ArrivalText.time(after: 1500, from: start, locale: Locale(identifier: "en_GB"), timeZone: utc) == "00:25")
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        func arrival(_ seconds: Double, _ locale: Locale) -> String {
+            ArrivalText.time(after: seconds, from: start, locale: locale, timeZone: utc)
+        }
+        #expect(arrival(1500, Locale(identifier: "fr_FR")) == "00:25")
+        #expect(arrival(1500, Locale(identifier: "en_GB")) == "00:25")
+        #expect(arrival(8 * 3600 + 900, Locale(identifier: "fr_MU")) == "08:15")
+        #expect(arrival(1500, Locale(identifier: "en_US")) == "12:25 AM")
+        #expect(arrival(13 * 3600 + 300, Locale(identifier: "en_US")) == "1:05 PM")
+    }
+
+    @Test("A locale that carries the driver's 24-hour choice gets the 24-hour form")
+    func arrivalHourCycle() throws {
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        var components = Locale.Components(identifier: "en_US")
+        components.hourCycle = .zeroToTwentyThree
+        let locale = Locale(components: components)
+        #expect(ArrivalText.time(after: 1500, from: Date(timeIntervalSince1970: 0), locale: locale, timeZone: utc) == "00:25")
     }
 }
 

@@ -31,7 +31,8 @@ android {
         buildConfigField("String", "API_URL", "\"${endpoint("koltar.apiUrl", "https://api.koltar.invalid")}\"")
         buildConfigField("String", "ROUTING_URL", "\"${endpoint("koltar.routingUrl", "https://routing.koltar.invalid")}\"")
         buildConfigField("String", "SEARCH_URL", "\"${endpoint("koltar.searchUrl", "https://search.koltar.invalid")}\"")
-        // Folder on the tile server that holds mu.pmtiles and rod.pmtiles. Glyphs come from the
+        // Folder on the tile server that holds mauritius.pmtiles and rodrigues.pmtiles (the file
+        // names the tiles manifest gives for the packs mu and rod). Glyphs come from the
         // routing gateway (ROUTING_URL/fonts).
         buildConfigField("String", "TILES_URL", "\"${endpoint("koltar.tilesUrl", "https://tiles.koltar.invalid")}\"")
 
@@ -39,8 +40,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Debug flag for the glass blur over the map (-Pkoltar.glassBlur=true). Off by default:
+            // glass is drawn without blur until Haze over MapLibre has been measured on phones.
+            buildConfigField("boolean", "GLASS_BLUR", providers.gradleProperty("koltar.glassBlur").orElse("false").get().toBoolean().toString())
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("boolean", "GLASS_BLUR", "false")
         }
     }
 
@@ -330,6 +337,51 @@ abstract class ConvertDesignIcons : DefaultTask() {
     }
 }
 
+/**
+ * Copies the routing gateway answers captured by the Routing team (routing/test/fixtures/*.osrm.json)
+ * into a generated androidTest assets folder, so the route parsing tests read the real answers
+ * and no copy is kept in android/.
+ */
+abstract class CopyRouteFixtures : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val fixtures: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(fixtures)
+            into(outputDir.get().asFile)
+        }
+    }
+}
+
+/**
+ * The instrumented-test components of [variant]: deviceTests on newer plugins, androidTest on
+ * older ones. Looked up by name so the build reads the same on both.
+ */
+fun instrumentedTests(variant: com.android.build.api.variant.Variant): List<com.android.build.api.variant.Component> {
+    fun call(name: String): Any? = runCatching {
+        val method = variant.javaClass.getMethod(name)
+        method.isAccessible = true
+        method.invoke(variant)
+    }.getOrNull()
+    return when (val tests = call("getDeviceTests") ?: call("getAndroidTest")) {
+        is Map<*, *> -> tests.values.filterIsInstance<com.android.build.api.variant.Component>()
+        is Collection<*> -> tests.filterIsInstance<com.android.build.api.variant.Component>()
+        is com.android.build.api.variant.Component -> listOf(tests)
+        else -> emptyList()
+    }
+}
+
+val routeFixtures = layout.projectDirectory.dir("../routing/test/fixtures")
+
 // Inter 4.1, the official release on GitHub (SIL Open Font License 1.1).
 val downloadInter = tasks.register<DownloadVerifiedFile>("downloadInterFont") {
     url.set("https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip")
@@ -354,6 +406,15 @@ androidComponents {
             svgFiles.from(fileTree(layout.projectDirectory.dir("../design/icons")) { include("*.svg") })
         }
         variant.sources.res?.addGeneratedSourceDirectory(icons, ConvertDesignIcons::outputDir)
+
+        if (routeFixtures.asFile.isDirectory) {
+            val copyFixtures = tasks.register<CopyRouteFixtures>("copy${name}RouteFixtures") {
+                fixtures.from(fileTree(routeFixtures) { include("*.osrm.json") })
+            }
+            instrumentedTests(variant).forEach { test ->
+                test.sources.assets?.addGeneratedSourceDirectory(copyFixtures, CopyRouteFixtures::outputDir)
+            }
+        }
     }
 }
 

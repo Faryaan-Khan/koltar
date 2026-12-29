@@ -36,15 +36,15 @@ import dev.chrisbanes.haze.blur.hazeBlur
  * The glass levels of design/system/materials.md. The driving panel and other solid surfaces
  * use [SolidSurface] instead.
  */
-enum class GlassLevel(val token: GlassToken) {
+enum class GlassLevel(val token: GlassToken, val noBlur: NoBlurToken) {
     /** Icon-only map buttons over a calm map. Glyphs only, no text. */
-    Clear(DesignGlass.Clear),
+    Clear(DesignGlass.Clear, DesignGlass.ClearNoBlur),
 
     /** Search capsule, route top bar, snackbar, map buttons when the map is busy. */
-    Regular(DesignGlass.Regular),
+    Regular(DesignGlass.Regular, DesignGlass.RegularNoBlur),
 
     /** Open sheets, alerts, any glass over a busy map. */
-    Thick(DesignGlass.Thick);
+    Thick(DesignGlass.Thick, DesignGlass.ThickNoBlur);
 
     /** One level up, for a busy map under the control; thick is the top. */
     fun up(): GlassLevel = when (this) {
@@ -54,8 +54,8 @@ enum class GlassLevel(val token: GlassToken) {
 }
 
 /**
- * What the glass on screen can do now: blur the map through [hazeState], or draw every surface
- * as its solid twin ([GlassMode.Solid]).
+ * What the glass on screen can do now: blur the map through [hazeState], draw tinted glass
+ * without blur ([GlassMode.NoBlur]), or draw every surface as its solid twin ([GlassMode.Solid]).
  */
 @Immutable
 data class GlassEnvironment(val hazeState: HazeState?, val mode: GlassMode, val dark: Boolean) {
@@ -70,18 +70,26 @@ private const val PRESS_TINT_RISE = 0.08f
 /** The solid twin of every glass surface: white, koltar-700 in dark. */
 fun solidTwin(dark: Boolean): Color = if (dark) DesignColors.Koltar700 else DesignColors.White
 
-/** The tint laid over the blurred map for [level], raised for the length of a press. */
-fun glassTint(level: GlassLevel, dark: Boolean, pressed: Boolean): Color {
-    val tint = level.token.tint(dark)
+/**
+ * The fill of [level] in [mode]: the tint over the blurred map, the denser tint of glass without
+ * blur, or the solid twin. Glass tints rise for the length of a press.
+ */
+fun glassTint(level: GlassLevel, mode: GlassMode, dark: Boolean, pressed: Boolean): Color {
+    val tint = when (mode) {
+        GlassMode.Blur -> level.token.tint(dark)
+        GlassMode.NoBlur -> level.noBlur.tint(dark)
+        GlassMode.Solid -> return solidTwin(dark)
+    }
     return if (pressed) tint.copy(alpha = (tint.alpha + PRESS_TINT_RISE).coerceAtMost(1f)) else tint
 }
 
 /**
  * A control or sheet floating over the map as glass: the map behind it blurred (Haze, Android
  * 12 and later), lifted in colour by the level's saturation, tinted, with the edge highlight
- * and the soft shadow of materials.md. When the glass mode is solid it draws the solid twin in
- * the same shape, so nothing moves when the mode changes. [raised] steps the level up for a
- * busy map; the tint change crossfades over 200 ms.
+ * and the soft shadow of materials.md. Without blur, the Android default for now, it draws the
+ * level's denser tint with a white sheen from the top; when the glass mode is solid it draws the
+ * solid twin, all in the same shape, so nothing moves when the mode changes. [raised] steps the
+ * level up for a busy map; the tint change crossfades over 200 ms.
  */
 @Composable
 fun GlassSurface(
@@ -94,7 +102,12 @@ fun GlassSurface(
 ) {
     val env = LocalGlass.current
     val effective = if (raised) level.up() else level
-    val target = if (env.blurs) glassTint(effective, env.dark, pressed) else solidTwin(env.dark)
+    val drawn = when {
+        env.blurs -> GlassMode.Blur
+        env.mode == GlassMode.Solid -> GlassMode.Solid
+        else -> GlassMode.NoBlur
+    }
+    val target = glassTint(effective, drawn, env.dark, pressed)
     val tint by animateColorAsState(target, tween(DesignMotion.LevelChangeMs, easing = DesignMotion.EaseInOut), label = "glassTint")
     val base = modifier.glassShadow(shape, env.dark).clip(shape)
     val surface = if (env.blurs) {
@@ -114,10 +127,18 @@ fun GlassSurface(
             }
         }
         base.hazeBlur(input = HazeInput.Sources(env.hazeState!!), style = style)
+    } else if (drawn == GlassMode.NoBlur) {
+        base.background(tint).glassSheen(effective.noBlur, env.dark)
     } else {
         base.background(tint)
     }
     Box(surface.glassEdge(shape, env.dark), content = content)
+}
+
+/** Glass without blur: a white sheen from the top edge that fades out part way down. */
+fun Modifier.glassSheen(token: NoBlurToken, dark: Boolean): Modifier {
+    val sheen = token.sheen(dark)
+    return background(Brush.verticalGradient(0f to sheen, token.sheenEndAt to sheen.copy(alpha = 0f)))
 }
 
 /**

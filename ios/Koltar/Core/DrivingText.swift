@@ -39,14 +39,21 @@ enum RoundaboutExit {
         return (closest?.offset ?? 2) + 1
     }
 
-    static func icon(forDegrees degrees: Double?) -> KoltarIcon {
-        guard let degrees else { return .roundaboutExit3 }
-        switch exit(forDegrees: degrees) {
-        case 1: return .roundaboutExit1
-        case 2: return .roundaboutExit2
-        case 3: return .roundaboutExit3
-        case 4: return .roundaboutExit4
-        default: return .roundaboutExit5
+    /// The static glyph: from the angle round the ring when the router gives it, otherwise
+    /// from the exit number (counted clockwise from the entry), otherwise straight on.
+    static func icon(forDegrees degrees: Double?, exitNumber: Int? = nil) -> KoltarIcon {
+        if let degrees { return icon(forExit: exit(forDegrees: degrees)) }
+        if let exitNumber, exitNumber >= 1 { return icon(forExit: min(exitNumber, exitAngles.count)) }
+        return .roundaboutExit3
+    }
+
+    private static func icon(forExit exit: Int) -> KoltarIcon {
+        switch exit {
+        case 1: .roundaboutExit1
+        case 2: .roundaboutExit2
+        case 3: .roundaboutExit3
+        case 4: .roundaboutExit4
+        default: .roundaboutExit5
         }
     }
 }

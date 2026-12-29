@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import mu.koltar.shared.KoltarException
+import mu.koltar.shared.reports.Report
 import mu.koltar.shared.reports.ReportRefusal
 import mu.koltar.shared.reports.ReportSubtype
 import mu.koltar.shared.reports.ReportType
@@ -105,6 +106,9 @@ val ReportType.nameKey: String get() = "report.$wireId"
 /** Name of a type and subtype pair (`report.jam.heavy`), the same name the icons use. */
 val ReportSubtype.nameKey: String get() = "report.${type.wireId}.$wireId"
 
+/** Name of a report as shown: `report.<type>.<subtype>`, or `report.<type>` when it has no subtype. */
+val Report.nameKey: String get() = subtype?.nameKey ?: type.nameKey
+
 /** Label of the type's button in the report menu. */
 val ReportType.labelKey: String get() = "report.type.$wireId"
 
@@ -148,4 +152,6 @@ val ReportRefusal.stringKey: String get() = when (this) {
     ReportRefusal.StaleFix -> "error.stale_fix"
     is ReportRefusal.PoorAccuracy -> "error.poor_accuracy"
     is ReportRefusal.TooFarFromFix -> "error.too_far_from_fix"
+    ReportRefusal.InvalidSubtype -> "error.invalid_subtype"
+    ReportRefusal.InvalidSide -> "error.invalid_side"
 }
