@@ -10,6 +10,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import mu.nav.core.geo.BoundingBox
 import mu.nav.core.reports.Report
+import mu.nav.core.reports.ReportSender
+import mu.nav.core.reports.SendOutcome
 
 /** Reports in a map area, as answered by `GET /v1/reports`. */
 data class ReportsSnapshot(
@@ -132,3 +134,16 @@ class ReportsClient(
         }
     }
 }
+
+/**
+ * How the offline queue should treat a submit result. A 2xx with an unreadable body still means
+ * the server stored the report, so it is not sent again.
+ */
+fun ApiResult<*>.toSendOutcome(): SendOutcome = when (this) {
+    is ApiResult.Ok, is ApiResult.BadBody -> SendOutcome.Accepted
+    is ApiResult.NetworkError -> SendOutcome.RetryLater()
+    is ApiResult.HttpError -> if (isPermanent) SendOutcome.Rejected(status) else SendOutcome.RetryLater(retryAfterMs)
+}
+
+/** Lets the offline queue send through this client. */
+fun ReportsClient.asReportSender(): ReportSender = ReportSender { submit(it).toSendOutcome() }

@@ -15,10 +15,13 @@ import mu.nav.core.api.NewReport
 import mu.nav.core.api.ReportsClient
 import mu.nav.core.api.VoteKind
 import mu.nav.core.api.WarningKind
+import mu.nav.core.api.asReportSender
 import mu.nav.core.api.encodePathSegment
+import mu.nav.core.api.toSendOutcome
 import mu.nav.core.geo.BoundingBox
 import mu.nav.core.geo.GeoPoint
 import mu.nav.core.reports.ReportType
+import mu.nav.core.reports.SendOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -273,5 +276,23 @@ class ReportsClientTest {
         assertTrue(client.fetchWarnings() is ApiResult.BadBody)
         http.answer(200, "{")
         assertTrue(client.fetchWarnings() is ApiResult.BadBody)
+    }
+
+    // --- queue adapter ---
+
+    @Test fun resultsMapToQueueOutcomes() {
+        assertEquals(SendOutcome.Accepted, ApiResult.Ok(1).toSendOutcome())
+        assertEquals(SendOutcome.Accepted, ApiResult.BadBody("x").toSendOutcome())
+        assertEquals(SendOutcome.RetryLater(), ApiResult.NetworkError("x").toSendOutcome())
+        assertEquals(SendOutcome.RetryLater(), ApiResult.HttpError(500).toSendOutcome())
+        assertEquals(SendOutcome.RetryLater(7_000), ApiResult.HttpError(429, retryAfterMs = 7_000).toSendOutcome())
+        assertEquals(SendOutcome.RetryLater(), ApiResult.HttpError(401).toSendOutcome())
+        assertEquals(SendOutcome.Rejected(422), ApiResult.HttpError(422).toSendOutcome())
+    }
+
+    @Test fun senderSubmitsThroughClient() = runTest {
+        http.answer(201, reportJson)
+        assertEquals(SendOutcome.Accepted, client.asReportSender().send(newReport))
+        assertEquals("https://api.test.mu/v1/reports", http.requests.single().url)
     }
 }
