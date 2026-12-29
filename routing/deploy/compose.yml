@@ -57,8 +57,12 @@ services:
       MAX_EXCLUDE_LENGTH_M: ${MAX_EXCLUDE_LENGTH_M:-200000}
       MAX_EXCLUDE_VERTICES: ${MAX_EXCLUDE_VERTICES:-5000}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      GLYPHS_DIR: /glyphs/fonts
     volumes:
       - routing-data:/data
+      # Label glyphs: the output folder of tiles/fonts/build_glyphs.sh (fonts/, glyphs.json and the
+      # offline pack koltar-glyphs-<version>.zip), or an unpacked release glyphs-<version>.
+      - ${GLYPHS_PATH:-../build/glyphs}:/glyphs:ro
     ports:
       - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-8080}:8080"
     deploy:

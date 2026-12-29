@@ -1,7 +1,7 @@
 """HTTP front of the routing server (docs/api.md).
 
 POST /route, GET /search (also at Photon's path, GET /api), GET /reverse, GET /health,
-GET /status.
+GET /status, GET /fonts/{fontstack}/{range}.pbf (map label glyphs).
 Standard library only: ``ThreadingHTTPServer`` with one handler class.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 import urllib.parse
 from datetime import UTC, datetime
@@ -18,7 +19,7 @@ from typing import Any
 from mu_search import BadRequest, LocalIndex, PhotonClient, PhotonUnavailable, SearchService, parse_search_params
 from mu_search.service import pick_lang
 
-from . import routing, upstream
+from . import glyphs, routing, upstream
 from .closures import ClosurePoller, ClosureStore
 from .config import Settings
 from .traffic import TrafficStatus, load_job
@@ -47,6 +48,9 @@ class Gateway:
         if traffic is None:
             traffic = TrafficStatus(load_job(settings.traffic_job, settings.valhalla_url), settings.traffic_status)
         self.traffic = traffic
+        self.glyphs = glyphs.GlyphStore(settings.glyphs_dir)
+        if settings.glyphs_dir and not os.path.isdir(settings.glyphs_dir):
+            log.warning("GLYPHS_DIR %s is not a folder; /fonts answers 404", settings.glyphs_dir)
         self.limits = routing.ExcludeLimits(settings.max_exclude_length_m, settings.max_exclude_vertices)
         self.poller: ClosurePoller | None = None
         if settings.backend_url:
@@ -80,11 +84,12 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         log.info("%s %s %d %.0fms", self.command, path, status, (time.monotonic() - self._started) * 1000)
 
-    def _send(self, status: int, body: bytes, content_type: str = "application/json", headers: dict[str, str] | None = None) -> None:
+    def _send(self, status: int, body: bytes, content_type: str = "application/json", headers: dict[str, str] | None = None,
+              cache_control: str = "no-store") -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         if self.gateway.settings.cors_origin:
             self.send_header("Access-Control-Allow-Origin", self.gateway.settings.cors_origin)
             self.send_header("Access-Control-Expose-Headers", "X-Closures-Applied")
@@ -138,6 +143,8 @@ class Handler(BaseHTTPRequestHandler):
             self._health()
         elif path == "/status":
             self._status()
+        elif path.startswith(glyphs.PREFIX):
+            self._glyphs(path)
         else:
             self._error(404, "not found")
 
@@ -201,6 +208,28 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, routing.localize(payload), headers)
                 return
         self._send(answer.status, answer.body, answer.content_type, headers)
+
+    def _glyphs(self, path: str) -> None:
+        try:
+            names, range_file = glyphs.parse(path)
+        except glyphs.BadGlyphRequest as exc:
+            self._error(400, str(exc))
+            return
+        found = self.gateway.glyphs.find(names, range_file)
+        if found is None:
+            self._error(404, "no glyphs for this font stack and range")
+            return
+        headers = {"ETag": found.etag}
+        if found.etag in [tag.strip() for tag in (self.headers.get("If-None-Match") or "").split(",")]:
+            self.send_response(304)
+            self.send_header("ETag", found.etag)
+            self.send_header("Cache-Control", glyphs.CACHE_CONTROL)
+            if self.gateway.settings.cors_origin:
+                self.send_header("Access-Control-Allow-Origin", self.gateway.settings.cors_origin)
+            self.end_headers()
+            self._access_log(304)
+            return
+        self._send(200, found.body, "application/x-protobuf", headers, cache_control=glyphs.CACHE_CONTROL)
 
     def _blocked_by(self, prepared: routing.PreparedRoute) -> list[str] | None:
         """Closure ids blocking the trip, or None when the trip fails even without closures."""

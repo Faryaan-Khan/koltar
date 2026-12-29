@@ -15,9 +15,14 @@ import argparse
 import json
 import os
 
-FONT_REGULAR = ["Noto Sans Regular"]
-FONT_MEDIUM = ["Noto Sans Medium"]
-FONT_ITALIC = ["Noto Sans Italic"]
+# Label fonts: the stacks tiles/fonts/build_glyphs.sh builds from Inter.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fonts", "fontstacks.json"),
+          encoding="utf-8") as _f:
+    FONT_STACKS = json.load(_f)["stacks"]
+FONT_REGULAR = [FONT_STACKS["regular"]]
+FONT_BOLD = [FONT_STACKS["bold"]]
+FONT_MEDIUM = [FONT_STACKS["medium"]]
+FONT_SEMIBOLD = [FONT_STACKS["semibold"]]
 
 ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>'
 
@@ -27,7 +32,9 @@ SOURCE = "base"
 DEFAULTS = {
     "tiles": "pmtiles://asset://map/mauritius.pmtiles",
     "sprite": "asset://map/sprite/mu",
-    "glyphs": "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
+    # {gateway} is filled in by the app with the routing gateway's address (or an asset:// folder
+    # holding the offline glyph pack); the gateway serves /fonts/{fontstack}/{range}.pbf.
+    "glyphs": "{gateway}/fonts/{fontstack}/{range}.pbf",
 }
 
 LANGUAGES = ("en", "fr")
@@ -386,12 +393,12 @@ def layers_for(src, p, lang):
     stages["labels"] = [
         {"id": "label-waterways", "type": "symbol", "source-layer": "water", "minzoom": 13,
          "filter": ["all", LINE, ["has", "name"]],
-         "layout": {"symbol-placement": "line", "text-field": label_name(lang), "text-font": FONT_ITALIC,
+         "layout": {"symbol-placement": "line", "text-field": label_name(lang), "text-font": FONT_MEDIUM,
                     "text-size": 11, "text-letter-spacing": 0.05},
          "paint": {"text-color": p["water_text"], "text-halo-color": p["halo"], "text-halo-width": 1}},
         {"id": "label-water", "type": "symbol", "source-layer": "water", "minzoom": 11,
          "filter": ["all", AREA, ["has", "name"], ["!=", ["get", "kind"], "reef"]],
-         "layout": {"text-field": label_name(lang), "text-font": FONT_ITALIC, "text-size": 12,
+         "layout": {"text-field": label_name(lang), "text-font": FONT_MEDIUM, "text-size": 12,
                     "text-max-width": 8},
          "paint": {"text-color": p["water_text"], "text-halo-color": p["halo"], "text-halo-width": 1}},
         {"id": "label-roads", "type": "symbol", "source-layer": "roads", "minzoom": 13,
@@ -405,7 +412,7 @@ def layers_for(src, p, lang):
                     ["match", ["get", "kind"], ["motorway", "trunk", "primary", "secondary", "tertiary"], True, False],
                     ["!=", ["get", "link"], True]],
          "layout": {"symbol-placement": "line", "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 8, 250, 14, 450],
-                    "text-field": ["get", "ref"], "text-font": FONT_MEDIUM, "text-size": 10,
+                    "text-field": ["get", "ref"], "text-font": FONT_BOLD, "text-size": 10,
                     "text-rotation-alignment": "viewport", "icon-rotation-alignment": "viewport",
                     "icon-image": ["match", ["slice", ["get", "ref"], 0, 1],
                                    "M", "shield-m", "A", "shield-a", "shield-b"],
@@ -415,7 +422,7 @@ def layers_for(src, p, lang):
                                   "M", p["shield_m_text"], "A", p["shield_a_text"], p["shield_b_text"]]}},
         {"id": "label-metro", "type": "symbol", "source-layer": "transit", "minzoom": 12,
          "filter": ["all", is_kind("light_rail"), ["has", "name"]],
-         "layout": {"symbol-placement": "line", "text-field": label_name(lang), "text-font": FONT_MEDIUM,
+         "layout": {"symbol-placement": "line", "text-field": label_name(lang), "text-font": FONT_BOLD,
                     "text-size": 11, "symbol-spacing": 500},
          "paint": {"text-color": p["metro"], "text-halo-color": p["halo"], "text-halo-width": 1.2}},
         {"id": "pois", "type": "circle", "source-layer": "pois", "minzoom": 12,
@@ -432,7 +439,7 @@ def layers_for(src, p, lang):
          "paint": {"text-color": p["text_soft"], "text-halo-color": p["halo"], "text-halo-width": 1.2}},
         {"id": "label-islands", "type": "symbol", "source-layer": "places", "minzoom": 8,
          "filter": ["all", is_kind("island", "islet")],
-         "layout": {"text-field": label_name(lang), "text-font": FONT_ITALIC,
+         "layout": {"text-field": label_name(lang), "text-font": FONT_MEDIUM,
                     "text-size": ["interpolate", ["linear"], ["zoom"], 8,
                                   ["match", ["get", "kind"], "island", 13, 10], 14,
                                   ["match", ["get", "kind"], "island", 18, 13]],
@@ -441,7 +448,7 @@ def layers_for(src, p, lang):
         {"id": "label-places", "type": "symbol", "source-layer": "places",
          "filter": ["!", is_kind("island", "islet")],
          "layout": {"text-field": label_name(lang),
-                    "text-font": ["match", ["get", "kind"], ["city", "town"], ["literal", FONT_MEDIUM],
+                    "text-font": ["match", ["get", "kind"], ["city", "town"], ["literal", FONT_BOLD],
                                   ["literal", FONT_REGULAR]],
                     "text-size": ["interpolate", ["linear"], ["zoom"],
                                   6, ["match", ["get", "kind"], "city", 13, "town", 11, 10],
