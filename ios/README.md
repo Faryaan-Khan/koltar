@@ -4,7 +4,7 @@ SwiftUI app for iOS 26 and later, with Liquid Glass controls over a MapLibre map
 Routing and turn-by-turn guidance come from [Ferrostar](https://github.com/stadiamaps/ferrostar)
 0.61.0 against Koltar's routing gateway (Valhalla); search, closures, route options and route
 error reasons come from the shared Kotlin module (`../shared`) as the `KoltarShared`
-XCFramework. The map styles and sprite come from the routing workspace (`../routing/tiles/style`).
+XCFramework. The map styles and sprite come from the routing workspace (`../routing/tiles/style-draft`).
 
 ## Build
 
@@ -63,7 +63,7 @@ speed. Search for Mahébourg, pick the route and press Start.
 ## Map tiles and style
 
 The app bundles `day.json` (light) and `night.json` (dark) and the `sprite` folder from
-`../routing/tiles/style`; `project.yml` references them in place, so a change there reaches
+`../routing/tiles/style-draft`; `project.yml` references them in place, so a change there reaches
 the app with the next build. Before MapLibre loads a style, `MapStyleProvider` rewrites it:
 
 - Sources `mu` (Mauritius) and `rod` (Rodrigues) read
