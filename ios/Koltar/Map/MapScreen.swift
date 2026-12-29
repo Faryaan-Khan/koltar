@@ -35,6 +35,10 @@ struct MapScreen: View {
 
     private var isDark: Bool { colorScheme == .dark }
 
+    private var styleKey: MapStyleProvider.Key {
+        MapStyleProvider.Key(appearance: isDark ? .dark : .light, language: model.language)
+    }
+
     var body: some View {
         ZStack {
             map
@@ -55,7 +59,9 @@ struct MapScreen: View {
                 }
             }
         }
-        .task(id: isDark) { loadStyle() }
+        // The app language is fixed while the app runs (iOS restarts it after a change in
+        // Settings), but the key keeps the style and its labels in step with it either way.
+        .task(id: styleKey) { loadStyle() }
         .onChange(of: model.preview?.phase) { _, _ in fitRoute() }
         .onChange(of: model.preview?.selectedIndex) { _, _ in fitRoute() }
         .onChange(of: bottomPanelHeight) { _, _ in fitRoute() }
@@ -114,11 +120,7 @@ struct MapScreen: View {
     }
 
     private func loadStyle() {
-        styleURL = try? MapStyleProvider.styleURL(
-            appearance: isDark ? .dark : .light,
-            language: model.language,
-            config: model.config
-        )
+        styleURL = try? MapStyleProvider.styleURL(for: styleKey, config: model.config)
     }
 
     // MARK: Overlays

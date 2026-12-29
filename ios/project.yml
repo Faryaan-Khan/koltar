@@ -38,6 +38,16 @@ targets:
       Release: Config/Koltar.xcconfig
     sources:
       - path: Koltar
+      # Day and night map styles and their sprite come from the routing workspace and are
+      # bundled as they are; MapStyleProvider points them at this build's tiles and glyphs.
+      - path: ../routing/tiles/style/day.json
+        buildPhase: resources
+      - path: ../routing/tiles/style/night.json
+        buildPhase: resources
+      # Folder reference: the bundle keeps sprite/mu.json, mu.png, mu@2x.json and mu@2x.png.
+      - path: ../routing/tiles/style/sprite
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: Koltar

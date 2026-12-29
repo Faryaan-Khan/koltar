@@ -85,26 +85,26 @@ struct RecentPlacesStoreTests {
 @Suite("Configuration and errors")
 struct ConfigTests {
     private var info: [String: Any] { [
-        "KoltarTilesURL": "https://tiles.example.org/mauritius.pmtiles",
+        "KoltarTilesURL": "https://tiles.example.org/packs/",
         "KoltarAPIURL": "https://api.example.org",
         "KoltarRoutingURL": "https://routing.example.org",
         "KoltarSearchURL": "https://search.example.org",
-        "KoltarGlyphsURL": "https://fonts.example.org/{fontstack}/{range}.pbf",
     ] }
 
     @Test("Endpoints are read from Info.plist values")
     func reads() throws {
         let config = try AppConfig(info: info)
         #expect(config.valhallaRouteEndpoint == "https://routing.example.org/route")
-        #expect(config.pmtilesSourceURL == "pmtiles://https://tiles.example.org/mauritius.pmtiles")
+        #expect(config.tilesBase == "https://tiles.example.org/packs")
+        #expect(config.glyphsURL == "https://routing.example.org/fonts/{fontstack}/{range}.pbf")
         #expect(!config.usesPlaceholders)
     }
 
-    @Test("A pmtiles:// URL is kept as it is")
+    @Test("A pmtiles:// prefix on the tiles URL is dropped from the base")
     func pmtilesScheme() throws {
         var values = info
-        values["KoltarTilesURL"] = "pmtiles://file:///tiles/mauritius.pmtiles"
-        #expect(try AppConfig(info: values).pmtilesSourceURL == "pmtiles://file:///tiles/mauritius.pmtiles")
+        values["KoltarTilesURL"] = "pmtiles://https://tiles.example.org"
+        #expect(try AppConfig(info: values).tilesBase == "https://tiles.example.org")
     }
 
     @Test("Missing or unexpanded build settings are rejected")
@@ -113,8 +113,8 @@ struct ConfigTests {
         values["KoltarRoutingURL"] = "$(ROUTING_URL)"
         #expect(throws: AppConfig.LoadError.missing("KoltarRoutingURL")) { try AppConfig(info: values) }
         values = info
-        values.removeValue(forKey: "KoltarGlyphsURL")
-        #expect(throws: AppConfig.LoadError.missing("KoltarGlyphsURL")) { try AppConfig(info: values) }
+        values.removeValue(forKey: "KoltarTilesURL")
+        #expect(throws: AppConfig.LoadError.missing("KoltarTilesURL")) { try AppConfig(info: values) }
     }
 
     @Test("The xcconfig placeholders are recognised")
@@ -138,47 +138,123 @@ struct ConfigTests {
 
 @Suite("Map style")
 struct MapStyleTests {
-    private let template = Data("""
-    {"version":8,"glyphs":"{GLYPHS_URL}","sources":{"base":{"type":"vector","url":"{TILES_URL}"}},
-     "layers":[{"id":"l","type":"symbol","source":"base","source-layer":"places",
-     "layout":{"text-field":["coalesce",["get","name:{LANG}"],["get","name"]]}}]}
+    /// The shape of the routing workspace's styles: two pack sources, label layers listed in
+    /// the metadata with one text expression per language.
+    private let style = Data("""
+    {"version":8,"glyphs":"https://example.org/{fontstack}/{range}.pbf","sprite":"asset://map/sprite/mu",
+     "metadata":{"mu:label-language":"en","mu:label-layers":["label-places-mu","label-places-rod"],
+      "mu:text-field":{"en":["coalesce",["get","name:en"],["get","name"]],
+                       "fr":["coalesce",["get","name:fr"],["get","name"]]}},
+     "sources":{"mu":{"type":"vector","url":"pmtiles://asset://map/mu.pmtiles"},
+                "rod":{"type":"vector","url":"pmtiles://asset://map/rod.pmtiles"},
+                "pins":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}},
+     "layers":[{"id":"land","type":"background"},
+               {"id":"label-places-mu","type":"symbol","source":"mu","source-layer":"places",
+                "layout":{"text-field":["get","name"],"text-size":14}},
+               {"id":"label-places-rod","type":"symbol","source":"rod","source-layer":"places"},
+               {"id":"road-shields","type":"symbol","source":"mu","source-layer":"roads",
+                "layout":{"text-field":["get","ref"]}}]}
     """.utf8)
 
-    @Test("Tiles, glyphs and label language are filled in")
-    func resolves() throws {
-        let data = try MapStyleProvider.resolve(
-            template: template,
-            pmtilesURL: "pmtiles://https://tiles.example.org/mu.pmtiles",
-            glyphsURL: "https://fonts.example.org/{fontstack}/{range}.pbf",
-            language: .fr
-        )
-        let text = try #require(String(data: data, encoding: .utf8))
-        #expect(text.contains("\"url\":\"pmtiles://https://tiles.example.org/mu.pmtiles\""))
-        #expect(text.contains("https://fonts.example.org/{fontstack}/{range}.pbf"))
-        #expect(text.contains("name:fr"))
-        #expect(!text.contains("{TILES_URL}") && !text.contains("{LANG}"))
+    private let endpoints = MapStyleProvider.Endpoints(
+        tilesBase: "https://tiles.example.org",
+        glyphs: "https://routing.example.org/fonts/{fontstack}/{range}.pbf",
+        sprite: "file:///app/Koltar.app/sprite/mu",
+        downloadedPacks: ["mu": URL(filePath: "/data/Application Support/maps/mu.pmtiles")]
+    )
+
+    private func object(_ data: Data) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
-    @Test("A URL that would break the JSON is refused")
+    private func layer(_ id: String, in style: [String: Any]) throws -> [String: Any] {
+        let layers = try #require(style["layers"] as? [[String: Any]])
+        return try #require(layers.first { $0["id"] as? String == id })
+    }
+
+    private func sourceURL(_ id: String, in style: [String: Any]) throws -> String? {
+        let sources = try #require(style["sources"] as? [String: Any])
+        return (sources[id] as? [String: Any])?["url"] as? String
+    }
+
+    @Test("A downloaded pack is read from the phone, the other one online")
+    func packs() throws {
+        let resolved = try object(MapStyleProvider.resolve(style: style, endpoints: endpoints, language: .en))
+        #expect(try sourceURL("mu", in: resolved) == "pmtiles://file:///data/Application%20Support/maps/mu.pmtiles")
+        #expect(try sourceURL("rod", in: resolved) == "pmtiles://https://tiles.example.org/rod.pmtiles")
+        #expect(try sourceURL("pins", in: resolved) == nil)
+    }
+
+    @Test("Glyphs come from the routing gateway and the sprite from the bundle")
+    func glyphsAndSprite() throws {
+        let resolved = try object(MapStyleProvider.resolve(style: style, endpoints: endpoints, language: .en))
+        #expect(resolved["glyphs"] as? String == "https://routing.example.org/fonts/{fontstack}/{range}.pbf")
+        #expect(resolved["sprite"] as? String == "file:///app/Koltar.app/sprite/mu")
+    }
+
+    @Test("Label layers take the expression for the app language, other layers stay as they are")
+    func labels() throws {
+        let data = try MapStyleProvider.resolve(style: style, endpoints: endpoints, language: .fr)
+        let resolved = try object(data)
+        let expected: [Any] = ["coalesce", ["get", "name:fr"], ["get", "name"]]
+        let french = try JSONSerialization.data(withJSONObject: expected)
+        for id in ["label-places-mu", "label-places-rod"] {
+            let layout = try #require(try layer(id, in: resolved)["layout"] as? [String: Any])
+            let field = try #require(layout["text-field"])
+            #expect(try JSONSerialization.data(withJSONObject: field) == french)
+        }
+        let placesLayout = try #require(try layer("label-places-mu", in: resolved)["layout"] as? [String: Any])
+        #expect(placesLayout["text-size"] as? Int == 14)
+        let shields = try #require(try layer("road-shields", in: resolved)["layout"] as? [String: Any])
+        #expect(shields["text-field"] as? [String] == ["get", "ref"])
+        let metadata = try #require(resolved["metadata"] as? [String: Any])
+        #expect(metadata["mu:label-language"] as? String == "fr")
+    }
+
+    @Test("Something that is not a style is refused")
     func rejectsBrokenJSON() {
-        #expect(throws: MapStyleProvider.StyleError.invalidTemplate) {
-            try MapStyleProvider.resolve(template: template, pmtilesURL: "pmtiles://x\"y", glyphsURL: "g", language: .en)
+        #expect(throws: MapStyleProvider.StyleError.invalidStyle) {
+            try MapStyleProvider.resolve(style: Data("[1,2".utf8), endpoints: endpoints, language: .en)
         }
     }
 
-    @Test("Both bundled styles resolve, with the base source and attribution", arguments: ["koltar-light", "koltar-dark"])
-    func bundledStyles(name: String) throws {
-        let url = try #require(Bundle.main.url(forResource: name, withExtension: "json"))
-        let data = try MapStyleProvider.resolve(
-            template: Data(contentsOf: url),
-            pmtilesURL: "pmtiles://https://tiles.example.org/mu.pmtiles",
-            glyphsURL: "https://fonts.example.org/{fontstack}/{range}.pbf",
-            language: .en
+    @Test("Both bundled styles load with the island packs, the sprite and French labels", arguments: [
+        MapStyleProvider.Appearance.light, .dark,
+    ])
+    func bundledStyles(appearance: MapStyleProvider.Appearance) throws {
+        let config = try AppConfig(info: [
+            "KoltarTilesURL": "https://tiles.example.org",
+            "KoltarAPIURL": "https://api.example.org",
+            "KoltarRoutingURL": "https://routing.example.org",
+            "KoltarSearchURL": "https://search.example.org",
+        ])
+        let directory = FileManager.default.temporaryDirectory.appending(path: "koltar-style-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = try MapStyleProvider.styleURL(
+            for: MapStyleProvider.Key(appearance: appearance, language: .fr),
+            config: config,
+            packs: [:],
+            directory: directory
         )
-        let style = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let sources = try #require(style["sources"] as? [String: Any])
-        let base = try #require(sources["base"] as? [String: Any])
-        #expect(base["url"] as? String == "pmtiles://https://tiles.example.org/mu.pmtiles")
-        #expect(base["attribution"] as? String == "© OpenStreetMap contributors")
+        let resolved = try object(Data(contentsOf: url))
+        #expect(try sourceURL("mu", in: resolved) == "pmtiles://https://tiles.example.org/mu.pmtiles")
+        #expect(try sourceURL("rod", in: resolved) == "pmtiles://https://tiles.example.org/rod.pmtiles")
+        #expect(resolved["glyphs"] as? String == "https://routing.example.org/fonts/{fontstack}/{range}.pbf")
+
+        let sprite = try #require(resolved["sprite"] as? String)
+        let spriteJSON = try #require(URL(string: sprite + ".json"))
+        #expect(spriteJSON.isFileURL)
+        #expect(FileManager.default.fileExists(atPath: spriteJSON.path(percentEncoded: false)))
+
+        let metadata = try #require(resolved["metadata"] as? [String: Any])
+        let labelLayers = try #require(metadata["mu:label-layers"] as? [String])
+        #expect(!labelLayers.isEmpty)
+        for id in labelLayers {
+            let layout = try #require(try layer(id, in: resolved)["layout"] as? [String: Any])
+            let field = try JSONSerialization.data(withJSONObject: try #require(layout["text-field"]))
+            #expect(String(decoding: field, as: UTF8.self).contains("name:fr"))
+        }
     }
 }
