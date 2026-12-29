@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mu-search"
+version = "0.1.0"
+description = "Place search for Mauritius and Rodrigues: Photon results merged with local place names"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+mu-search-resolve = "mu_search.resolve:main"
+
+[tool.setuptools]
+packages = ["mu_search"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

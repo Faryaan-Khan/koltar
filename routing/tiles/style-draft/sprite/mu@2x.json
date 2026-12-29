@@ -1,0 +1,91 @@
+{
+  "oneway-day": {
+    "height": 16,
+    "pixelRatio": 2,
+    "width": 24,
+    "x": 136,
+    "y": 4
+  },
+  "oneway-night": {
+    "height": 16,
+    "pixelRatio": 2,
+    "width": 24,
+    "x": 164,
+    "y": 4
+  },
+  "shield-a": {
+    "content": [
+      8,
+      6,
+      32,
+      26
+    ],
+    "height": 32,
+    "pixelRatio": 2,
+    "stretchX": [
+      [
+        10,
+        30
+      ]
+    ],
+    "stretchY": [
+      [
+        10,
+        22
+      ]
+    ],
+    "width": 40,
+    "x": 48,
+    "y": 4
+  },
+  "shield-b": {
+    "content": [
+      8,
+      6,
+      32,
+      26
+    ],
+    "height": 32,
+    "pixelRatio": 2,
+    "stretchX": [
+      [
+        10,
+        30
+      ]
+    ],
+    "stretchY": [
+      [
+        10,
+        22
+      ]
+    ],
+    "width": 40,
+    "x": 92,
+    "y": 4
+  },
+  "shield-m": {
+    "content": [
+      8,
+      6,
+      32,
+      26
+    ],
+    "height": 32,
+    "pixelRatio": 2,
+    "stretchX": [
+      [
+        10,
+        30
+      ]
+    ],
+    "stretchY": [
+      [
+        10,
+        22
+      ]
+    ],
+    "width": 40,
+    "x": 4,
+    "y": 4
+  }
+}
