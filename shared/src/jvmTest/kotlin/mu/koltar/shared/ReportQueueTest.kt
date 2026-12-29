@@ -231,29 +231,30 @@ class ReportQueueTest {
         assertTrue(q.pending().isEmpty())
     }
 
-    @Test fun reportWhoseFixGotTooOldIsDroppedUnsent() = runTest {
-        val q = queue()
+    @Test fun queuedReportOlderThanTheUploadWindowIsDroppedUnsent() = runTest {
+        val policy = ReportQueuePolicy(cooldownMs = ReportType.entries.associateWith { 0L })
+        val q = queue(policy.copy(maxUploadDelayMs = 3 * minute))
         q.add(ReportSubtype.CLOSURE_CLOSED)
-        now += 90_000
+        now += 2 * minute
         q.add(ReportSubtype.JAM_HEAVY)
-        now += 30_000 // the first fix is now 2 min old, the second 30 s
+        now += minute // the first fix is now 3 min old, the second 1 min
         val sender = ScriptedSender()
         val result = q.flush(sender)
         assertEquals(listOf("id-1"), result.expired.map { it.clientId })
         assertEquals(listOf("id-2"), sender.sent)
     }
 
-    @Test fun reportJustInsideTheFixAgeIsStillSent() = runTest {
+    @Test fun offlineReportIsStillSentHoursLater() = runTest {
         val q = queue()
-        q.add(ReportSubtype.JAM_HEAVY)
-        now += 2 * minute - 1
+        q.add(ReportSubtype.CLOSURE_CLOSED) // 6 h lifetime
+        now += 3 * 60 * minute
         val sender = ScriptedSender()
         q.flush(sender)
         assertEquals(listOf("id-1"), sender.sent)
     }
 
     @Test fun lifetimeStillAppliesWhenTheServerAllowsOlderFixes() = runTest {
-        val q = queue(ReportQueuePolicy(maxFixAgeMs = 24 * 60 * minute))
+        val q = queue()
         q.add(ReportSubtype.JAM_HEAVY) // 30 min lifetime
         q.add(ReportSubtype.CLOSURE_CLOSED) // 6 h lifetime
         now += 30 * minute

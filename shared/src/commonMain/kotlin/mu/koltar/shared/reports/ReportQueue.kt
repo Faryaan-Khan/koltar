@@ -106,8 +106,10 @@ data class ReportQueuePolicy(
     val cooldownMs: Map<ReportType, Long> = DEFAULT_COOLDOWNS,
     /** The report must lie within this distance of the GPS fix. */
     val maxDistanceFromFixMetres: Double = 500.0,
-    /** The fix must be younger than this when the server receives the report. */
+    /** The fix must be younger than this when the report button is pressed. */
     val maxFixAgeMs: Long = 2 * MINUTE_MS,
+    /** The server accepts a queued report up to this long after its fix was taken. */
+    val maxUploadDelayMs: Long = 24 * 60 * MINUTE_MS,
     /** Phone clocks drift; a fix further than this in the future is refused by the server. */
     val maxFixAheadMs: Long = 30_000L,
     val maxFixAccuracyMetres: Double = 100.0,
@@ -186,9 +188,10 @@ data class FlushResult(
  *
  * - Each report gets a `clientId` when it is made; the server treats a repeat of the same id as
  *   the same report, so a send whose answer was lost can safely be tried again.
- * - Each report carries the GPS fix taken when the button was pressed. The server only takes a
- *   fix younger than [ReportQueuePolicy.maxFixAgeMs], so a report still waiting after that is
- *   dropped as expired instead of being sent to certain refusal.
+ * - Each report carries the GPS fix taken when the button was pressed, which must be younger
+ *   than [ReportQueuePolicy.maxFixAgeMs] at that moment. The server dates the report by that fix
+ *   and accepts it up to [ReportQueuePolicy.maxUploadDelayMs] later, so a report still waiting
+ *   after that, or after its type's lifetime, is dropped as expired.
  * - Failed sends are retried with exponential backoff ([ReportQueuePolicy.retryDelayMs]).
  * - A report is removed once the server accepts it, rejects it for good (4xx), or it expires.
  * - A report is never sent twice at the same time, even when [flush] runs concurrently.
@@ -346,7 +349,7 @@ class ReportQueue(
     }
 
     private fun isExpired(item: QueuedReport, now: Long): Boolean {
-        if (now - item.fixAtMs >= policy.maxFixAgeMs) return true
+        if (now - item.fixAtMs >= policy.maxUploadDelayMs) return true
         val subtype = ReportSubtype.fromWire(item.report.type, item.report.subtype) ?: return true
         return now - item.createdAtMs >= subtype.lifetimeMinutes * ReportQueuePolicy.MINUTE_MS
     }
