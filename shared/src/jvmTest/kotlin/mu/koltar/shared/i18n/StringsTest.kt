@@ -185,4 +185,27 @@ class StringsTest {
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
     }
+
+    @Test fun generatedResourcesAreUpToDate() {
+        // Run ./gradlew :shared:generateStrings after editing the JSON files.
+        val android = File("../android/src/main/res/values/strings.xml").readText()
+        val androidFr = File("../android/src/main/res/values-fr/strings.xml").readText()
+        val ios = Json.parseToJsonElement(File("../ios/Koltar/Localizable.xcstrings").readText()).jsonObject
+        assertEquals(strings.keys.size, Regex("<string name=").findAll(android).count())
+        assertTrue("""<string name="route_faster_by">Faster by %1${'$'}s${"\u00a0"}min</string>""" in android)
+        assertTrue("""<string name="nav_roundabout_named">Au rond-point de %1${'$'}s, prenez la %2${'$'}s sortie</string>""" in androidFr)
+        assertTrue("""<string name="app_name">Koltar</string>""" in android)
+        val catalog = ios["strings"]!!.jsonObject
+        assertEquals(strings.keys.toSet(), catalog.keys)
+        val roundabout = catalog["nav.roundabout_named"]!!.jsonObject["localizations"]!!.jsonObject["fr"]!!
+            .jsonObject["stringUnit"]!!.jsonObject["value"]!!.toString()
+        assertEquals("\"Au rond-point de %1\$@, prenez la %2\$@ sortie\"", roundabout)
+        for (key in strings.keys) {
+            val en = catalog[key]!!.jsonObject["localizations"]!!.jsonObject["en"]!!.jsonObject["stringUnit"]!!
+                .jsonObject["value"]!!.toString()
+            if (Strings.placeholdersIn(strings.raw(key, AppLanguage.EN)!!).isEmpty()) {
+                assertEquals(key, Json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(strings.raw(key, AppLanguage.EN)!!)), en)
+            }
+        }
+    }
 }
