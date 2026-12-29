@@ -1,6 +1,8 @@
 package mu.koltar.shared
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +14,8 @@ import mu.koltar.shared.api.ApiClient
 import mu.koltar.shared.api.FixDto
 import mu.koltar.shared.api.NewReport
 import mu.koltar.shared.api.ReportDto
+import mu.koltar.shared.api.RefineRequest
+import mu.koltar.shared.api.RefineResponseDto
 import mu.koltar.shared.api.SubmitResponseDto
 import mu.koltar.shared.api.VoteKind
 import mu.koltar.shared.api.VoteRequest
@@ -19,8 +23,12 @@ import mu.koltar.shared.api.encodePathSegment
 import mu.koltar.shared.geo.BoundingBox
 import mu.koltar.shared.geo.GeoPoint
 import mu.koltar.shared.geo.Polyline6
+import mu.koltar.shared.reports.EpochClock
 import mu.koltar.shared.reports.GpsFix
 import mu.koltar.shared.reports.Report
+import mu.koltar.shared.reports.ReportSide
+import mu.koltar.shared.reports.ReportSubtype
+import mu.koltar.shared.reports.ReportType
 import mu.koltar.shared.reports.ReportSender
 import mu.koltar.shared.reports.SendOutcome
 import mu.koltar.shared.time.IsoTime
@@ -31,8 +39,22 @@ import mu.koltar.shared.time.IsoTime
  */
 data class ReportsSnapshot(val generatedAtMs: Long?, val reports: List<Report>, val skipped: Int)
 
-/** Answer to a new report. [merged] is true when it counted as a confirmation of [report]. */
-data class SubmitResult(val report: Report, val merged: Boolean)
+/**
+ * Answer to a new report. [merged] is true when it counted as a confirmation of [report]; that
+ * report belongs to another driver and cannot be refined, so [canRefine] is false.
+ * Otherwise [Report.receivedAtMs] is the server's arrival time when the answer gives it, or else
+ * the phone's time just before the request went out, which ends the refine window a little early
+ * rather than late.
+ */
+data class SubmitResult(val report: Report, val merged: Boolean) {
+    val canRefine: Boolean get() = !merged
+
+    /** True while the subtype and side may still be picked with [ReportsService.refine]. */
+    fun isRefinable(nowMs: Long): Boolean = canRefine && report.isRefinable(nowMs)
+}
+
+/** Answer to a refinement. [changed] is false when the report already had those values. */
+data class RefineResult(val report: Report, val changed: Boolean)
 
 /** Answer to a vote. */
 sealed interface VoteResult {
@@ -42,7 +64,10 @@ sealed interface VoteResult {
     data object Removed : VoteResult
 }
 
-class ReportsService internal constructor(private val api: ApiClient) {
+class ReportsService internal constructor(
+    private val api: ApiClient,
+    internal var clock: EpochClock = SystemClock,
+) {
 
     /**
      * `GET /v1/reports?bbox=west,south,east,north`. The server allows boxes up to 0.5° on each side.
@@ -64,15 +89,71 @@ class ReportsService internal constructor(private val api: ApiClient) {
         return api.decode(api.post("/v1/reports/along-route", body), ::readSnapshot)
     }
 
-    /** `POST /v1/reports`. Usually called through the offline queue via [sender]. */
+    /**
+     * `POST /v1/reports`. Usually called through the offline queue via [sender]. A report may
+     * go without a subtype (one tap) and get it within 60 s from [refine].
+     */
     @Throws(KoltarException::class, CancellationException::class)
     suspend fun submit(report: NewReport): SubmitResult {
         val body = ApiClient.json.encodeToString(NewReport.serializer(), report)
+        val sentAtMs = clock.nowMs()
         val answer = api.post("/v1/reports", body, ApiClient.Auth.DRIVER)
         return api.decode(answer) { el ->
             val dto = ApiClient.json.decodeFromJsonElement(SubmitResponseDto.serializer(), el)
             val r = dto.report.toReport() ?: throw IllegalArgumentException("unknown report type ${dto.report.type}")
-            SubmitResult(r, dto.merged)
+            SubmitResult(if (dto.merged) r.copy(receivedAtMs = null) else r.copy(receivedAtMs = r.receivedAtMs ?: sentAtMs), dto.merged)
+        }
+    }
+
+    /**
+     * `PATCH /v1/reports/{id}`: picks the subtype and/or the side of the driver's own report
+     * within 60 s of the server receiving it. A null argument keeps the current value; at least
+     * one must be given. Server refusals come as [KoltarException] with code
+     * `edit_window_closed` (too late, or a change of a camera's kind or of side after another
+     * driver confirmed it), `not_report_owner`, `report_not_active`, `invalid_side` or
+     * `invalid_subtype`. Sending the values the report already has is safe at any time and
+     * answers [RefineResult.changed] false.
+     */
+    @Throws(KoltarException::class, CancellationException::class)
+    suspend fun refine(reportId: String, subtype: ReportSubtype?, side: ReportSide?): RefineResult {
+        require(reportId.isNotBlank()) { "report id is blank" }
+        checkRefinement(subtype?.type, subtype, side)
+        return sendRefinement(reportId, subtype, side)
+    }
+
+    /**
+     * [refine] for a report from [submit]: also checks the subtype and side against the
+     * report's type, and refuses at once with `edit_window_closed` once
+     * [Report.refinableUntilMs] has passed on the phone clock.
+     */
+    @Throws(KoltarException::class, CancellationException::class)
+    suspend fun refine(report: Report, subtype: ReportSubtype?, side: ReportSide?): RefineResult {
+        checkRefinement(report.type, subtype, side)
+        val until = report.refinableUntilMs
+        val unchanged = (subtype == null || subtype == report.subtype) && (side == null || side == (report.side ?: ReportSide.MY_SIDE))
+        if (!unchanged && until != null && clock.nowMs() > until) {
+            throw KoltarException(EDIT_WINDOW_CLOSED, "edit window closed")
+        }
+        return sendRefinement(report.id, subtype, side)
+    }
+
+    private suspend fun sendRefinement(reportId: String, subtype: ReportSubtype?, side: ReportSide?): RefineResult {
+        val request = RefineRequest(subtype = subtype?.wireId, side = side?.wireId)
+        val body = ApiClient.json.encodeToString(RefineRequest.serializer(), request)
+        val answer = api.patch("/v1/reports/${encodePathSegment(reportId)}", body, ApiClient.Auth.DRIVER)
+        return api.decode(answer) { el ->
+            val dto = ApiClient.json.decodeFromJsonElement(RefineResponseDto.serializer(), el)
+            val r = dto.report.toReport() ?: throw IllegalArgumentException("unknown report type ${dto.report.type}")
+            RefineResult(r, dto.changed)
+        }
+    }
+
+    /** The local rules of [refine]: something to change, a subtype of [type], a side [type] takes. */
+    private fun checkRefinement(type: ReportType?, subtype: ReportSubtype?, side: ReportSide?) {
+        if (subtype == null && side == null) throw KoltarException(INVALID_SUBTYPE, "nothing to change")
+        if (type != null && !type.accepts(subtype)) throw KoltarException(INVALID_SUBTYPE, "not a ${type.wireId} subtype")
+        if (side != null && type != null && !type.accepts(side)) {
+            throw KoltarException(INVALID_SIDE, "${type.wireId} takes no ${side.wireId}")
         }
     }
 
@@ -94,8 +175,7 @@ class ReportsService internal constructor(private val api: ApiClient) {
     /** Lets the offline queue send through this service. */
     fun sender(): ReportSender = ReportSender { report ->
         try {
-            submit(report)
-            SendOutcome.Accepted
+            SendOutcome.Accepted(submit(report))
         } catch (e: KoltarException) {
             e.toSendOutcome()
         }
@@ -103,17 +183,27 @@ class ReportsService internal constructor(private val api: ApiClient) {
 
     companion object {
         const val DEFAULT_BUFFER_M = 60
+
+        const val EDIT_WINDOW_CLOSED = "edit_window_closed"
+        const val NOT_REPORT_OWNER = "not_report_owner"
+        const val REPORT_NOT_ACTIVE = "report_not_active"
+        const val INVALID_SIDE = "invalid_side"
+        const val INVALID_SUBTYPE = "invalid_subtype"
     }
 }
+
+/** The phone's wall clock. */
+@OptIn(ExperimentalTime::class)
+internal val SystemClock: EpochClock = EpochClock { Clock.System.now().toEpochMilliseconds() }
 
 /**
  * How the offline queue treats a failed send. A 2xx with an unreadable body still means the
  * server stored the report, so it is not sent again.
  */
 fun KoltarException.toSendOutcome(): SendOutcome = when {
-    serverAccepted -> SendOutcome.Accepted
+    serverAccepted -> SendOutcome.Accepted()
     isPermanent -> SendOutcome.Rejected(code, httpStatus)
-    else -> SendOutcome.RetryLater(retryAfterMs)
+    else -> SendOutcome.RetryLater(retryAfterMs, retryAtMs)
 }
 
 internal fun readSnapshot(root: JsonElement): ReportsSnapshot {

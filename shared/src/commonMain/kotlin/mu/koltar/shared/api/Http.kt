@@ -4,7 +4,7 @@ package mu.koltar.shared.api
  * The few HTTP pieces the services need. The default [HttpTransport] is [KtorTransport]
  * (OkHttp on Android, URLSession on iOS); tests pass a fake.
  */
-enum class HttpMethod { GET, POST }
+enum class HttpMethod { GET, POST, PATCH }
 
 data class HttpRequest(
     val method: HttpMethod,

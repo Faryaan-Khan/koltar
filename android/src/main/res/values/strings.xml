@@ -126,6 +126,9 @@
     <string name="report_hazard_animal">Animal on the road</string>
     <string name="report_hazard_oil">Oil on the road</string>
     <string name="report_hazard_roadworks">Roadworks</string>
+    <string name="report_hazard_fog">Fog on the road</string>
+    <string name="report_hazard_slippery">Slippery road</string>
+    <string name="report_hazard_blocked_lane">Lane blocked</string>
     <string name="report_flood">Flooded road</string>
     <string name="report_flood_passable">Flooded road, passable with care</string>
     <string name="report_flood_impassable">Flooded road, impassable</string>

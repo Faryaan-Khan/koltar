@@ -70,16 +70,34 @@ class ReportsService {
     suspend fun inArea(bbox: BoundingBox): ReportsSnapshot                    // GET /v1/reports
     suspend fun alongRoute(route: List<GeoPoint>, bufferM: Int): ReportsSnapshot  // polyline6; DEFAULT_BUFFER_M = 60
     suspend fun submit(report: NewReport): SubmitResult                       // usually through ReportQueue
+    // PATCH /v1/reports/{id}: pick the subtype and/or side within 60 s of the server receiving
+    // the report. Null keeps a value; at least one must be given.
+    suspend fun refine(reportId: String, subtype: ReportSubtype?, side: ReportSide?): RefineResult
+    // The same for a report from submit: also checks subtype and side against its type and the
+    // 60 s window on the phone clock before sending.
+    suspend fun refine(report: Report, subtype: ReportSubtype?, side: ReportSide?): RefineResult
     suspend fun vote(reportId: String, vote: VoteKind, fix: GpsFix): VoteResult
     fun sender(): ReportSender                                               // for ReportQueue.flush
 }
+
+data class SubmitResult(val report: Report, val merged: Boolean) {
+    val canRefine: Boolean              // false when merged into another driver's report
+    fun isRefinable(nowMs: Long): Boolean
+}
+data class RefineResult(val report: Report, val changed: Boolean)   // changed = false: same values again
 
 class WarningsService {
     suspend fun fetch(): WarningsSnapshot   // then WarningBanner.state(snapshot, area, language, now)
 }
 
-class KoltarException(val code: String, ..., val httpStatus: Int?, val retryAfterMs: Long?) : Exception {
+class KoltarException(val code: String, ..., val httpStatus: Int?, val retryAfterMs: Long?, ..., val retryAtMs: Long?) : Exception {
     val stringKey: String   // "error.<code>"; Strings.errorKey(e) falls back to "error.unknown"
+    // retryAtMs is the body's retryAt on a 429 (report_cooldown and rate_limited), retryAfterMs
+    // the Retry-After header. These pick retryAt when the phone clock agrees with it (between now
+    // and 2 h ahead, within 2 min of now + Retry-After), else now + Retry-After.
+    fun retryAtOrNull(nowMs: Long): Long?
+    fun retryDelayMs(nowMs: Long): Long?
+    companion object { fun retryMoment(nowMs: Long, retryAtMs: Long?, retryAfterMs: Long?): Long? }
 }
 
 data class ClosureArea(val id: String, val ring: List<GeoPoint>)
@@ -93,20 +111,63 @@ data class Place(val name: String, val detail: String, val position: GeoPoint)
 enum class AppLanguage { EN, FR }   // AppLanguage.fromLocaleTag("fr-MU")
 ```
 
-Other packages: `reports` (`ReportType`, `ReportSubtype`, `Report`, `GpsFix`, `ReportQueue`,
-`RouteAlerts`), `warnings` (`WarningLevel`, `WarningArea`, `WarningBanner`), `routing`
-(`RouteCheck`, which tells whether the current route runs into a closure area), `geo`
-(`Polyline6`), `time` (`IsoTime`).
+Other packages: `reports` (`ReportType`, `ReportSubtype`, `ReportSide`, `Report`, `GpsFix`,
+`ReportQueue`, `RouteAlerts`), `warnings` (`WarningLevel`, `WarningArea`, `WarningBanner`),
+`routing` (`RouteCheck`, which tells whether the current route runs into a closure area), `geo`
+(`Polyline6` encode and decode), `time` (`IsoTime`).
 
-Network errors are thrown as `KoltarException` with a stable `code`: the backend error code
-when the server sent one, otherwise `network`, `timeout`, `bad_response`, `server` (5xx) or
-`rate_limited` (429). Each code maps to the string key `error.<code>`.
+## One-tap reports
 
-Reports go through `ReportQueue` with the GPS fix taken when the button was pressed. The queue
-applies the backend's rules before anything is sent (report within 500 m of the fix, fix under
-2 minutes old and within 100 m accuracy, per-type wait, 20 reports an hour), so the app can
-explain a refusal at once. A queued report whose fix gets older than 2 minutes is dropped,
-because the server would refuse it.
+A report can go out with its type alone and get its subtype (and, for police and accidents, its
+side) afterwards:
+
+```kotlin
+// package mu.koltar.shared.reports
+enum class ReportType {
+    val lifetimeMinutes: Int                 // life with no subtype: jam 30, police 60, accident 90,
+                                             // hazard 120, flood 180, closure 360, traffic light 720, camera 120
+    val withoutSubtype: ReportSubtype?       // police visible, closure closed, traffic light not_working,
+                                             // camera mobile; null for jam, accident, hazard, flood
+    val sides: List<ReportSide>              // police: MY_SIDE, OTHER_SIDE; accident: OTHER_SIDE; others: none
+    fun accepts(side: ReportSide?): Boolean
+    fun accepts(subtype: ReportSubtype?): Boolean
+    fun lifetimeMinutes(subtype: ReportSubtype?): Int
+}
+enum class ReportSide { MY_SIDE, OTHER_SIDE }   // wire my_side / other_side
+
+data class Report(val id: String, val type: ReportType, val subtype: ReportSubtype?, ...,
+                  val side: ReportSide?, val receivedAtMs: Long?) {
+    val behavesAs: ReportSubtype?            // subtype ?: type.withoutSubtype
+    val affectsRouting: Boolean              // a closure with no subtype closes the road; a flood with none only warns
+    val confirmationsToShow: Int             // 3 for fixed cameras only
+    val appliesToHeadingDeg: Double?         // heading, + 180 for OTHER_SIDE (RouteAlerts uses it)
+    val refinableUntilMs: Long?              // receivedAtMs + 60 s
+    fun isRefinable(nowMs: Long): Boolean
+}
+val Report.nameKey: String                   // report.<type>.<subtype>, or report.<type> with none
+
+class ReportQueue {
+    suspend fun enqueue(type: ReportType, subtype: ReportSubtype?, position: GeoPoint, headingDeg: Double?,
+                        fix: GpsFix, untilMs: Long?, side: ReportSide?): EnqueueResult
+    suspend fun enqueue(subtype: ReportSubtype, position: GeoPoint, headingDeg: Double?,
+                        fix: GpsFix, untilMs: Long?, side: ReportSide?): EnqueueResult
+}
+// New refusals: ReportRefusal.InvalidSubtype, ReportRefusal.InvalidSide (error.invalid_subtype, error.invalid_side).
+// SendOutcome.Accepted(result: SubmitResult?) and FlushResult.submitted (clientId -> SubmitResult)
+// give the report id of a queued report, so it can be refined once it goes up.
+// SendOutcome.RetryLater(afterMs, atMs): the queue waits until retryAt when the phone clock agrees.
+```
+
+`Report.receivedAtMs` is the server's `receivedAt` when the answer has one; for the driver's own
+`submit` without it, it is the phone's time just before the request went out, so the app's window
+closes a little before the server's. A merged report (`SubmitResult.merged`) belongs to another
+driver and cannot be refined. `refine` refusals come as `KoltarException` with codes
+`edit_window_closed`, `not_report_owner`, `report_not_active`, `invalid_side` and
+`invalid_subtype`; all of them are `isPermanent`.
+
+Hazard subtypes: `object`, `pothole`, `stopped_vehicle`, `animal`, `oil`, `roadworks`, `fog`,
+`slippery`, `blocked_lane`. Same-type waits are 5 min for police, closures, traffic lights and
+cameras, 2 min for the others.
 
 ## Local names
 

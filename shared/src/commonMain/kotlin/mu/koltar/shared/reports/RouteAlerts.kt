@@ -11,9 +11,10 @@ data class UpcomingAlert(val report: Report, val metresAhead: Double)
  * Finds reports on the road ahead.
  *
  * A report counts as on the route when it lies within [corridorMetres] of the route line and,
- * for reports that apply to one side of the road, the reporter was driving roughly the same way
- * as the route at that point when the heading is known (so a jam on the other carriageway of the
- * M1 is skipped).
+ * for reports that apply to one side of the road, the traffic it applies to goes roughly the
+ * same way as the route at that point when the heading is known (so a jam on the other
+ * carriageway of the M1 is skipped). That is the reporter's heading, or the opposite one for a
+ * police or accident report placed on the other side ([Report.appliesToHeadingDeg]).
  */
 class RouteAlerts(
     private val corridorMetres: Double = 35.0,
@@ -42,7 +43,7 @@ class RouteAlerts(
 
     private fun sameDirection(r: Report, route: List<GeoPoint>, segment: Int): Boolean {
         if (!r.type.directional) return true
-        val heading = r.headingDeg ?: return true
+        val heading = r.appliesToHeadingDeg ?: return true
         val routeBearing = Geo.bearing(route[segment], route[segment + 1])
         val diff = abs(((heading - routeBearing + 540.0) % 360.0) - 180.0)
         return diff <= headingToleranceDeg
