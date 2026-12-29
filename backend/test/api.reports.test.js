@@ -16,6 +16,9 @@ test('health', async () => {
   assert.deepEqual(r.body, { ok: true, version: '0.3.0' });
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  const head = await h.call('HEAD', '/v1/health');
+  assert.equal(head.status, 200);
+  assert.equal(head.text, '');
 });
 
 test('unknown route is 404, wrong method 405, preflight 204', async () => {
