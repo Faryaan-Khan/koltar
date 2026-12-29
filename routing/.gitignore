@@ -5,6 +5,7 @@
 *.tar
 *.sqlite
 build/
+tiles/manifest.json
 data/osm/
 data/valhalla_tiles/
 data/photon/

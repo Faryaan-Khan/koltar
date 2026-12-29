@@ -5,6 +5,11 @@ on:
     # Mondays 02:30 UTC (06:30 in Mauritius), after Geofabrik's nightly extract
     - cron: "30 2 * * 1"
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the packs and the manifest as a release (tiles-<data date>)
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -127,7 +132,7 @@ jobs:
       - name: Build and check
         env:
           JAVA_OPTS: -Xmx4g
-        run: tiles/build.sh --download --out build/tiles
+        run: tiles/build.sh --download --out build/tiles --manifest build/tiles/manifest.json
       - name: Summary
         run: |
           python -I - <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -148,6 +153,38 @@ jobs:
             build/tiles/rodrigues.pmtiles
             build/tiles/mauritius.json
             build/tiles/rodrigues.json
+            build/tiles/manifest.json
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  release:
+    name: Publish packs and manifest
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: map-tiles-${{ github.run_number }}
+          path: build/tiles
+      - name: Fill the download URLs and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(python -I -c 'import json; print(json.load(open("build/tiles/manifest.json"))["regions"][0]["version"])')"
+          tag="tiles-${version}"
+          python -I tiles/scripts/make_manifest.py fill-url build/tiles/manifest.json \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" build/tiles/mauritius.pmtiles build/tiles/rodrigues.pmtiles \
+              build/tiles/manifest.json --clobber
+          else
+            gh release create "$tag" build/tiles/mauritius.pmtiles build/tiles/rodrigues.pmtiles \
+              build/tiles/manifest.json --title "Map tiles ${version}" \
+              --notes "Basemap packs built from OpenStreetMap data of ${version}. Map data © OpenStreetMap contributors (ODbL)."
+          fi

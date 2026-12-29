@@ -19,6 +19,7 @@ tiles/
                          (the Design team owns the final styles; see its README)
   scripts/check_pmtiles.py  checks a built pack (layers, bounds, values)
   scripts/check_style.py    checks the draft styles against the schema and the sprite
+  scripts/make_manifest.py  writes manifest.json, the list of packs the app downloads
   tests/                 unit tests and a synthetic extract for an end-to-end build
 ```
 
@@ -63,12 +64,40 @@ python3 -m unittest discover -s tiles/tests
 python3 tiles/scripts/check_style.py
 ```
 
+## Manifest
+
+With `--island all`, `build.sh` ends by writing `tiles/manifest.json` (or the
+file given with `--manifest`). The app reads it to know which packs exist and
+whether its copy is current:
+
+```json
+{"regions": [
+  {"id": "mu", "name_en": "Mauritius", "name_fr": "Maurice", "version": "2026-12-28",
+   "url": "@RELEASE_URL@/mauritius.pmtiles", "sha256": "…", "bytes": 41234567,
+   "bbox": [57.3061, -20.5258, 57.8133, -19.9709]},
+  {"id": "rod", "name_en": "Rodrigues", "name_fr": "Rodrigues", "version": "2026-12-28",
+   "url": "@RELEASE_URL@/rodrigues.pmtiles", "sha256": "…", "bytes": 2345678,
+   "bbox": [63.3255, -19.7581, 63.5003, -19.6590]}
+]}
+```
+
+- `version` is the date of the OpenStreetMap data, read from the extract's
+  header (`osmosis_replication_timestamp`); `--version YYYY-MM-DD` overrides it.
+- `sha256` and `bytes` are those of the built file; `bbox` is the pack's own
+  bounds from its PMTiles header, rounded outwards to 4 decimals.
+- `url` holds the placeholder `@RELEASE_URL@` until the release step runs
+  `make_manifest.py fill-url manifest.json --base-url <release download address>`.
+
+The manifest is a build output and is not committed.
+
 ## Where the packs live
 
 `.pmtiles`, `.osm.pbf` and `build/` are in `.gitignore`. The packs are never
 committed: the `Map tiles` workflow (`.github/workflows/tiles.yml`) rebuilds them
 every Monday from the latest Geofabrik extract, and on manual runs, and uploads
-them as workflow artifacts. Releases attach those files as release assets.
+them with their manifest as workflow artifacts. A manual run with `publish`
+ticked also creates the release `tiles-<data date>` with both packs and the
+manifest, its URLs pointing at that release's downloads.
 
 The workflow also runs on pull requests that touch `tiles/`: it checks the
 styles, runs Planetiler's schema examples (`planetiler.jar verify`) and builds

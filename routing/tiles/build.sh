@@ -10,6 +10,9 @@
 #       --island NAME    mu, rod or all               [all]
 #       --download       fetch the extract and the land polygons when missing
 #       --no-check       skip tiles/scripts/check_pmtiles.py
+#       --version DATE   data version for the manifest, YYYY-MM-DD
+#                        [date of the extract's replication timestamp]
+#       --manifest FILE  where to write the manifest  [tiles/manifest.json]
 #   -h, --help
 #
 # Environment:
@@ -20,13 +23,16 @@
 #   PYTHON               Python 3 for the checks                [python3]
 #
 # Outputs <out>/mauritius.pmtiles and <out>/rodrigues.pmtiles plus a JSON summary
-# of each (<out>/mauritius.json, <out>/rodrigues.json).
+# of each (<out>/mauritius.json, <out>/rodrigues.json). With --island all it also
+# writes the manifest the app reads (tiles/scripts/make_manifest.py); its URLs
+# are placeholders that the release step fills in.
 # Agaléga and St Brandon are outside both boxes and are left out.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCHEMA="$ROOT/tiles/schema/basemap.yml"
 CHECK="$ROOT/tiles/scripts/check_pmtiles.py"
+MANIFEST_TOOL="$ROOT/tiles/scripts/make_manifest.py"
 
 GEOFABRIK_URL="https://download.geofabrik.de/africa/mauritius-latest.osm.pbf"
 LAND_URL="https://osmdata.openstreetmap.de/download/land-polygons-split-3857.zip"
@@ -41,6 +47,8 @@ OUT="$ROOT/build/tiles"
 ISLAND="all"
 DOWNLOAD=0
 RUN_CHECK=1
+VERSION=""
+MANIFEST="$ROOT/tiles/manifest.json"
 
 # Generous boxes around each island and its offshore islets (min_lon,min_lat,max_lon,max_lat).
 # mu covers Round Island and Serpent Island in the north and Île aux Aigrettes in the south east.
@@ -75,6 +83,8 @@ while [[ $# -gt 0 ]]; do
     --island) ISLAND="$2"; shift 2 ;;
     --download) DOWNLOAD=1; shift ;;
     --no-check) RUN_CHECK=0; shift ;;
+    --version) VERSION="$2"; shift 2 ;;
+    --manifest) MANIFEST="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
   esac
@@ -151,5 +161,13 @@ for island in "${ISLANDS[@]}"; do
       --summary "$OUT/${FILE[$island]}.json"
   fi
 done
+
+if [[ "$ISLAND" == "all" ]]; then
+  if [[ -n "$VERSION" ]]; then
+    "$PYTHON" -I "$MANIFEST_TOOL" build --packs "$OUT" --version "$VERSION" --out "$MANIFEST"
+  else
+    "$PYTHON" -I "$MANIFEST_TOOL" build --packs "$OUT" --osm-pbf "$INPUT" --out "$MANIFEST"
+  fi
+fi
 
 ls -l "$OUT"/*.pmtiles >&2
