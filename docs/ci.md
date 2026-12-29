@@ -21,7 +21,7 @@ uploaded as `shared-test-reports` when the job fails.
 KOLTAR_SHARED_ONLY=true ./gradlew :shared:jvmTest
 ```
 
-### android (Ubuntu, after shared-tests)
+### android-build (Ubuntu, after shared-tests)
 
 Uses the Android SDK that comes with the runner, installs platform 37 if it is
 missing, generates the string resources from `shared/strings/` when the
@@ -37,7 +37,7 @@ artifact; lint and test reports are uploaded as `android-reports` on failure.
 Locally this needs JDK 21 and an Android SDK with platform 37 (set `ANDROID_HOME`
 or `sdk.dir` in `local.properties`).
 
-### ios (macOS 26, after shared-tests)
+### ios-build (macOS 26, after shared-tests)
 
 Selects the newest installed Xcode 26, builds `KoltarShared.xcframework`
 (release), generates `ios/Koltar.xcodeproj` with XcodeGen, then builds and runs
