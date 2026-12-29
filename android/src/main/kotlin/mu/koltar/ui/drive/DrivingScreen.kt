@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
@@ -354,14 +355,24 @@ private fun InstructionPanel(ui: NavigationUiState, compact: Boolean, modifier: 
     val instruction = ui.visualInstruction ?: return
     val distance = ui.progress?.distanceToNextManeuver
     val primary = instruction.primaryContent
-    val glyph = DriveRules.glyph(primary.maneuverType, primary.maneuverModifier, primary.roundaboutExitDegrees?.toInt())
+    val exitDegrees = primary.roundaboutExitDegrees?.toInt()
+    val glyph = DriveRules.glyph(primary.maneuverType, primary.maneuverModifier, exitDegrees)
+    val ring = DriveRules.roundaboutDrawing(primary.maneuverType, exitDegrees, ui.remainingSteps?.firstOrNull()?.drivingSide)
     val then = ui.remainingSteps?.getOrNull(1)?.visualInstructions?.firstOrNull()?.primaryContent?.text
-    val lanes = (instruction.subContent?.laneInfo ?: primary.laneInfo).orEmpty()
+    val lanes = DriveRules.lanesToShow(instruction.subContent?.laneInfo, primary.laneInfo)
+    val glyphSize = if (compact) 32.dp else 48.dp
     Column(modifier.fillMaxWidth().animateContentSize(motionSpring(DesignMotion.Driving))) {
         SolidPanel(colors.panel, Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CrossfadeGlyph(glyph, contentDescription = null, tint = colors.onPanel, size = if (compact) 32.dp else 48.dp)
+                    // A roundabout is drawn from its real exit angle; other manoeuvres use their icons.
+                    Crossfade(targetState = ring, label = "roundabout") { drawing ->
+                        if (drawing != null) {
+                            RoundaboutGlyph(drawing, tint = colors.onPanel, size = glyphSize)
+                        } else {
+                            CrossfadeGlyph(glyph, contentDescription = null, tint = colors.onPanel, size = glyphSize)
+                        }
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                         if (distance != null) {
