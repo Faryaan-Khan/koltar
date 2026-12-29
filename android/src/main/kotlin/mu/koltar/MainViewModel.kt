@@ -16,9 +16,14 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mu.koltar.data.AppPreferences
+import mu.koltar.data.PlaceRole
 import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.PlaceItem
+import mu.koltar.report.ReportController
+import mu.koltar.report.ReportFix
+import mu.koltar.report.SheetReport
 import mu.koltar.route.RoutePreviewController
 import mu.koltar.route.RoutePreviewState
 import mu.koltar.route.RouteRefusedException
@@ -52,6 +57,32 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
         private set
 
     val recentPlaces = graph.recentPlaces.places
+
+    /** Settings the driver changes in the app. */
+    val preferences: StateFlow<AppPreferences> = graph.appSettings.settings
+
+    /** Home and Work. */
+    val savedPlaces: StateFlow<Map<PlaceRole, PlaceItem?>> = graph.savedPlaces.places
+
+    private val _picking = MutableStateFlow<PlaceRole?>(null)
+
+    /** Set while search is open to choose Home or Work rather than to drive somewhere. */
+    val picking: StateFlow<PlaceRole?> = _picking.asStateFlow()
+
+    private val _shortcutMinutes = MutableStateFlow<Map<PlaceRole, Int>>(emptyMap())
+
+    /** Drive time in minutes to Home and Work, when a route could be found. */
+    val shortcutMinutes: StateFlow<Map<PlaceRole, Int>> = _shortcutMinutes.asStateFlow()
+    private var shortcutsJob: Job? = null
+    private var shortcutsCheckedAt: Long = 0L
+
+    /** Reports: sent on the first tap, refined or taken back on the Undo bar. */
+    val reports = ReportController(viewModelScope, graph.reportSink, clock = System::currentTimeMillis)
+
+    private val _destinationName = MutableStateFlow<String?>(null)
+
+    /** Where the current drive goes, for Drive details. */
+    val destinationName: StateFlow<String?> = _destinationName.asStateFlow()
 
     val search = SearchController(
         scope = viewModelScope,
@@ -123,14 +154,90 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun closeSearch() {
         search.clear()
+        _picking.value = null
         _screen.value = Screen.HOME
     }
 
+    /** Opens search to choose the place for Home or Work. */
+    fun pickPlaceFor(role: PlaceRole) {
+        _picking.value = role
+        _screen.value = Screen.SEARCH
+    }
+
     fun choose(place: PlaceItem) {
+        val role = _picking.value
+        if (role != null) {
+            graph.savedPlaces.set(role, place)
+            _picking.value = null
+            search.clear()
+            _screen.value = Screen.HOME
+            refreshShortcutTimes(force = true)
+            return
+        }
         graph.recentPlaces.add(place)
         _screen.value = Screen.PREVIEW
         preview.preview(_fix.value?.position, place)
         refreshClosures()
+    }
+
+    fun updatePreferences(change: (AppPreferences) -> AppPreferences) {
+        graph.appSettings.update(change)
+        applyVoice()
+    }
+
+    /**
+     * Sends a report from where the phone is now, on the first tap. Returns false when there is
+     * no recent fix, because a report needs the driver's position.
+     */
+    fun report(kind: SheetReport, road: String?): Boolean {
+        val location = lastUserLocation ?: return false
+        val ageMs = java.time.Duration.between(location.timestamp, java.time.Instant.now()).toMillis()
+        val fix = ReportFix(
+            position = LatLng(location.coordinates.lat, location.coordinates.lng),
+            headingDegrees = location.courseOverGround?.degrees?.toInt()?.toFloat(),
+            accuracyMetres = location.horizontalAccuracy,
+            ageMs = ageMs,
+        )
+        reports.report(kind, fix, road)
+        return true
+    }
+
+    /** Drive times to Home and Work, at most every 5 minutes unless a place just changed. */
+    fun refreshShortcutTimes(force: Boolean = false) {
+        val origin = lastUserLocation ?: return
+        val now = System.currentTimeMillis()
+        if (!force && now - shortcutsCheckedAt < SHORTCUT_REFRESH_MS) return
+        if (_screen.value == Screen.NAVIGATING) return
+        shortcutsCheckedAt = now
+        shortcutsJob?.cancel()
+        shortcutsJob = viewModelScope.launch {
+            val times = mutableMapOf<PlaceRole, Int>()
+            for ((role, place) in graph.savedPlaces.places.value) {
+                if (place == null) continue
+                try {
+                    graph.routeProvider.updateOptions(graph.gateway.routeOptionsJson(languageTag))
+                    val routes = withContext(Dispatchers.IO) {
+                        graph.ferrostarCore.getRoutes(
+                            origin,
+                            listOf(Waypoint(coordinate = GeographicCoordinate(place.position.lat, place.position.lng), kind = WaypointKind.BREAK)),
+                        )
+                    }
+                    routes.firstOrNull()?.let { route ->
+                        times[role] = ((route.steps.sumOf { it.duration } + 30) / 60).toInt().coerceAtLeast(1)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // No time is shown when the route cannot be found; the shortcut still works.
+                }
+            }
+            _shortcutMinutes.value = times
+        }
+    }
+
+    private fun applyVoice() {
+        val mute = !graph.appSettings.settings.value.voice.speaksTurns
+        graph.ferrostarCore.spokenInstructionObserver?.setMuted(mute)
     }
 
     fun removeRecent(place: PlaceItem) = graph.recentPlaces.remove(place)
@@ -154,8 +261,10 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
 
     fun startNavigation() {
         val route = preview.selectedRoute() ?: return
+        _destinationName.value = (preview.state.value as? RoutePreviewState.Ready)?.destination?.name
         graph.voice.setLanguage(languageTag)
         graph.ferrostarCore.startNavigation(route)
+        applyVoice()
         _screen.value = Screen.NAVIGATING
     }
 
@@ -169,7 +278,9 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
     val ferrostarCore get() = graph.ferrostarCore
 
     private fun onLocation(location: Location) {
+        val first = lastUserLocation == null
         lastUserLocation = location.toUserLocation()
+        if (first) refreshShortcutTimes(force = true) else refreshShortcutTimes()
         _fix.value = Fix(LatLng(location.latitude, location.longitude), if (location.hasBearing()) location.bearing else null)
         // A preview that was waiting for the first fix can go ahead now.
         val waiting = preview.state.value as? RoutePreviewState.NeedsLocation
@@ -193,5 +304,6 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
 
     private companion object {
         const val LOCATION_INTERVAL_MS = 1000L
+        const val SHORTCUT_REFRESH_MS = 5 * 60_000L
     }
 }
