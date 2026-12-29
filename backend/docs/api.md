@@ -45,6 +45,35 @@ A fixed camera and a mobile speed check are different things: they never merge i
 
 Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account in any hour, all types. Both are measured on report times (`fix.at`). Over either limit the server answers `429` `report_cooldown` with `Retry-After` in seconds and `retryAt` in the body. The full list is under Rate limits.
 
+### Report sheet mapping
+
+The first tap on a report button sends `POST /v1/reports` with the `type` and no `subtype` (and no `side`, which is `my_side`). Each choice on the Undo bar then sends `PATCH /v1/reports/{id}` with the value below; a subtype and a side can go in one request. With no choice in 60 s nothing more is sent.
+
+| Choice key | Sheet text | Sent as |
+|---|---|---|
+| `sub_jam_moderate` | Moderate | `jam`, `subtype: "moderate"` |
+| `sub_jam_heavy` | Heavy | `jam`, `subtype: "heavy"` |
+| `sub_jam_standstill` | Standstill | `jam`, `subtype: "standstill"` |
+| `sub_police_mine` | My side | `police`, `side: "my_side"` |
+| `sub_police_other` | Other side | `police`, `side: "other_side"` |
+| `sub_acc_minor` | Minor | `accident`, `subtype: "minor"` |
+| `sub_acc_major` | Major | `accident`, `subtype: "major"` |
+| `sub_acc_other` | Other side | `accident`, `side: "other_side"` |
+| `sub_flood_water` | Water on road | `flood`, `subtype: "passable"` |
+| `sub_flood_impassable` | Road impassable | `flood`, `subtype: "impassable"` |
+| `sub_haz_object` | Object | `hazard`, `subtype: "object"` |
+| `sub_haz_pothole` | Pothole | `hazard`, `subtype: "pothole"` |
+| `sub_haz_vehicle` | Vehicle stopped | `hazard`, `subtype: "stopped_vehicle"` |
+| `sub_haz_animal` | Animal | `hazard`, `subtype: "animal"` |
+| second hazard row, no key yet | Fog, Slippery road, Lane blocked | `hazard`, `subtype: "fog"`, `"slippery"`, `"blocked_lane"` |
+| `cl_to_pl`, `cl_to_cp` | Towards Port Louis, Towards Curepipe (the places ahead of and behind the driver) | `closure`, `side: "my_side"` for the place the driver is heading towards, `side: "other_side"` for the place behind; the app works this out from the driver's direction |
+| `cl_both` | Both directions | `closure`, `side: "both"` |
+
+- Police has one subtype, `visible`, which is also what no subtype behaves as. "My side" and "Other side" are the `side`, never a subtype, so the app leaves `subtype` out (or sends `visible`).
+- For an accident, `minor` and `major` are the subtype and "Other side" is the `side`; the two are independent.
+- `oil` and `roadworks` hazards have no button on the sheet yet; the server takes them.
+- A change of side is refused with `409` `edit_window_closed` once another account has confirmed the report (see `PATCH /v1/reports/{id}`).
+
 ## Rate limits
 
 An account is the anonymous Firebase user of one install, so "per account" is per install. The limits below come from `src/api/ratelimit.js` and `src/reports/abuse.js`. Request limits are token buckets: a burst of N, then refilled at a steady rate. They are kept per Worker instance, so treat them as the most a client may send; the Cloudflare rule in front (`docs/deployment.md`) may cut in earlier for a single IP.
