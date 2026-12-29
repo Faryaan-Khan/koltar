@@ -59,8 +59,7 @@ speed. Search for Mahébourg, pick the route and press Start.
 | `Koltar/Navigation` | Turn-by-turn: instruction panel, speed, trip bar, Drive details, Sound, overview, arrival |
 | `Koltar/Report` | Report sheet, the Undo bar with subtypes, and the report flow behind `ReportSubmitting` |
 | `Koltar/Settings` | Menu panel, Settings, Map display, Voice and sound, Language, About and licences |
-| `KoltarTests` | Swift Testing unit tests for the pure logic, view models and route parsing |
-| `KoltarTests/Fixtures` | Sample answers the tests read, such as a Valhalla OSRM route |
+| `KoltarTests` | Swift Testing unit tests for the pure logic, view models and route parsing; the route tests read the gateway answer in `../routing/test/fixtures` |
 | `scripts` | `generate-tokens` and `import-icons` |
 
 ## Design tokens
