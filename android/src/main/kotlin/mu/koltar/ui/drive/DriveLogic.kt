@@ -2,6 +2,8 @@ package mu.koltar.ui.drive
 
 import kotlin.math.abs
 import mu.koltar.ui.icons.KoltarIcon
+import uniffi.ferrostar.DrivingSide
+import uniffi.ferrostar.LaneInfo
 import uniffi.ferrostar.ManeuverModifier
 import uniffi.ferrostar.ManeuverType
 
@@ -81,6 +83,33 @@ object DriveRules {
     fun roundaboutExit(degrees: Int?): KoltarIcon {
         if (degrees == null) return KoltarIcon.Roundabout
         return exits.minBy { (angle, _) -> abs(angle - degrees) }.second
+    }
+
+    private val ringManoeuvres = setOf(
+        ManeuverType.ROUNDABOUT,
+        ManeuverType.ROTARY,
+        ManeuverType.ROUNDABOUT_TURN,
+        ManeuverType.EXIT_ROUNDABOUT,
+        ManeuverType.EXIT_ROTARY,
+    )
+
+    /**
+     * The roundabout drawn from the exit angle of this manoeuvre, when the route gives one;
+     * null means the static icon from [glyph]. The ring runs clockwise unless the step says
+     * traffic keeps right, since Mauritius drives on the left.
+     */
+    fun roundaboutDrawing(type: ManeuverType?, exitDegrees: Int?, drivingSide: DrivingSide?): RoundaboutDrawing? {
+        if (exitDegrees == null || type == null || type !in ringManoeuvres) return null
+        return RoundaboutGeometry.drawing(exitDegrees, leftHandTraffic = drivingSide != DrivingSide.RIGHT)
+    }
+
+    /**
+     * The lanes to draw under the instruction: the sub-instruction's, else the primary's, and
+     * none when neither gives a lane with a direction, so the row shows only with lane data.
+     */
+    fun lanesToShow(subLanes: List<LaneInfo>?, primaryLanes: List<LaneInfo>?): List<LaneInfo> {
+        fun usable(lanes: List<LaneInfo>?) = lanes?.takeIf { list -> list.any { it.directions.isNotEmpty() } }
+        return usable(subLanes) ?: usable(primaryLanes) ?: emptyList()
     }
 
     /** The glyph for one lane's direction, as Valhalla names them. */

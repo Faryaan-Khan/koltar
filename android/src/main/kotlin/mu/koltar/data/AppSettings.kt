@@ -34,6 +34,8 @@ data class AppPreferences(
     val showReports: Boolean = true,
     val solidControls: Boolean = false,
     val voice: VoiceMode = VoiceMode.ON,
+    /** Blur the map behind glass controls; off until blur over the map is measured on phones. */
+    val blurGlass: Boolean = false,
 )
 
 /** Where [AppSettings] reads and writes; SharedPreferences on the phone, a map in tests. */
@@ -56,6 +58,7 @@ class AppSettings(private val store: SettingsStore) {
         store.putBoolean(SHOW_REPORTS, next.showReports)
         store.putBoolean(SOLID_CONTROLS, next.solidControls)
         store.putString(VOICE, next.voice.name)
+        store.putBoolean(BLUR_GLASS, next.blurGlass)
     }
 
     private fun read(): AppPreferences {
@@ -66,6 +69,7 @@ class AppSettings(private val store: SettingsStore) {
             showReports = store.getBoolean(SHOW_REPORTS) ?: defaults.showReports,
             solidControls = store.getBoolean(SOLID_CONTROLS) ?: defaults.solidControls,
             voice = enumOr(store.getString(VOICE), defaults.voice),
+            blurGlass = store.getBoolean(BLUR_GLASS) ?: defaults.blurGlass,
         )
     }
 
@@ -78,6 +82,7 @@ class AppSettings(private val store: SettingsStore) {
         const val SHOW_REPORTS = "show_reports"
         const val SOLID_CONTROLS = "solid_controls"
         const val VOICE = "voice"
+        const val BLUR_GLASS = "blur_glass"
     }
 }
 

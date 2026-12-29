@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
@@ -90,11 +91,13 @@ import mu.koltar.map.ClosureAreas
 import mu.koltar.map.RouteGeoJson
 import mu.koltar.map.TarmacStrip
 import mu.koltar.map.koltarMapOptions
-import mu.koltar.map.rememberMapStyle
+import mu.koltar.map.rememberMapStyleJson
+import mu.koltar.map.rememberRouteAnchor
 import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.RouteChoice
 import mu.koltar.report.ReportBar
+import mu.koltar.report.ReportChoice
 import mu.koltar.report.RoadForm
 import mu.koltar.report.RoadNames
 import mu.koltar.report.SheetReport
@@ -131,8 +134,10 @@ import mu.koltar.ui.theme.Koltar
 import mu.koltar.ui.theme.LocalDrivingMotion
 import mu.koltar.ui.theme.LocalReduceMotion
 import mu.koltar.ui.theme.motionSpring
+import org.maplibre.compose.layers.Anchor
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
+import org.maplibre.compose.style.BaseStyle
 import uniffi.ferrostar.LaneInfo
 import uniffi.ferrostar.TripState
 
@@ -158,7 +163,7 @@ fun DrivingScreen(
     reportBar: ReportBar?,
     onReport: (SheetReport, String?) -> Boolean,
     onUndoReport: () -> Unit,
-    onRefineReport: (String) -> Unit,
+    onRefineReport: (ReportChoice) -> Unit,
     onRetryReport: () -> Unit,
     onVoiceMode: (VoiceMode) -> Unit,
     onOpenPage: (Page) -> Unit,
@@ -170,7 +175,9 @@ fun DrivingScreen(
     val ui by navigationViewModel.navigationUiState.collectAsState()
     val cameraOptions = navigationCameraOptions().let { if (preferences.mapView == MapViewChoice.FLAT) it.copy(navigationTilt = 0.0) else it }
     val mapState = rememberNavigationMapState(navigationCameraOptions = cameraOptions)
-    val style = rememberMapStyle(colors.isDark, languageTag)
+    val styleJson = rememberMapStyleJson(colors.isDark, languageTag)
+    val style = remember(styleJson) { BaseStyle.Json(styleJson) }
+    val routeAnchor = rememberRouteAnchor(styleJson)
 
     val speedKmh = ui.location?.speed?.value?.let { it * 3.6 }
     val limitKmh = ui.currentAnnotation?.speedLimit?.value(MeasurementSpeedUnit.KilometersPerHour)?.roundToInt()
@@ -209,14 +216,17 @@ fun DrivingScreen(
         }
     }
 
-    val routeOverlay = remember(colors, closures) {
+    val routeOverlay = remember(colors, closures, routeAnchor) {
         RouteOverlayBuilder(navigationPath = { state ->
-            ClosureAreas(closures)
-            val geometry = state.routeGeometry
-            if (geometry != null && geometry.size >= 2) {
-                val json = RouteGeoJson.routes(listOf(RouteChoice(0, geometry.map { LatLng(it.lat, it.lng) }, 0.0, 0.0, null)), selected = 0)
-                val source = rememberGeoJsonSource(GeoJsonData.JsonString(json))
-                TarmacStrip(source, "koltar-nav", filterSelected = false, colors = colors, stripWidth = 16.dp, dash = 9f)
+            // Over the roads and under the style's labels, as in the route preview.
+            Anchor.At(routeAnchor) {
+                ClosureAreas(closures)
+                val geometry = state.routeGeometry
+                if (geometry != null && geometry.size >= 2) {
+                    val json = RouteGeoJson.routes(listOf(RouteChoice(0, geometry.map { LatLng(it.lat, it.lng) }, 0.0, 0.0, null)), selected = 0)
+                    val source = rememberGeoJsonSource(GeoJsonData.JsonString(json))
+                    TarmacStrip(source, "koltar-nav", filterSelected = false, colors = colors, stripWidth = 16.dp, dash = 9f)
+                }
             }
         })
     }
@@ -346,14 +356,24 @@ private fun InstructionPanel(ui: NavigationUiState, compact: Boolean, modifier: 
     val instruction = ui.visualInstruction ?: return
     val distance = ui.progress?.distanceToNextManeuver
     val primary = instruction.primaryContent
-    val glyph = DriveRules.glyph(primary.maneuverType, primary.maneuverModifier, primary.roundaboutExitDegrees?.toInt())
+    val exitDegrees = primary.roundaboutExitDegrees?.toInt()
+    val glyph = DriveRules.glyph(primary.maneuverType, primary.maneuverModifier, exitDegrees)
+    val ring = DriveRules.roundaboutDrawing(primary.maneuverType, exitDegrees, ui.remainingSteps?.firstOrNull()?.drivingSide)
     val then = ui.remainingSteps?.getOrNull(1)?.visualInstructions?.firstOrNull()?.primaryContent?.text
-    val lanes = (instruction.subContent?.laneInfo ?: primary.laneInfo).orEmpty()
+    val lanes = DriveRules.lanesToShow(instruction.subContent?.laneInfo, primary.laneInfo)
+    val glyphSize = if (compact) 32.dp else 48.dp
     Column(modifier.fillMaxWidth().animateContentSize(motionSpring(DesignMotion.Driving))) {
         SolidPanel(colors.panel, Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 10.dp else 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CrossfadeGlyph(glyph, contentDescription = null, tint = colors.onPanel, size = if (compact) 32.dp else 48.dp)
+                    // A roundabout is drawn from its real exit angle; other manoeuvres use their icons.
+                    Crossfade(targetState = ring, label = "roundabout") { drawing ->
+                        if (drawing != null) {
+                            RoundaboutGlyph(drawing, tint = colors.onPanel, size = glyphSize)
+                        } else {
+                            CrossfadeGlyph(glyph, contentDescription = null, tint = colors.onPanel, size = glyphSize)
+                        }
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                         if (distance != null) {

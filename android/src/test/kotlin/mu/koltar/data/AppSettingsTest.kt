@@ -20,16 +20,20 @@ class AppSettingsTest {
         assertEquals(AppPreferences(), settings)
         assertEquals(VoiceMode.ON, settings.voice)
         assertEquals(false, settings.solidControls)
+        assertEquals(false, settings.blurGlass)
     }
 
     @Test fun keepsChangesAcrossStarts() {
         val store = MapStore()
-        AppSettings(store).update { it.copy(theme = ThemeChoice.DARK, solidControls = true, voice = VoiceMode.ALERTS_ONLY, mapView = MapViewChoice.FLAT) }
+        AppSettings(store).update {
+            it.copy(theme = ThemeChoice.DARK, solidControls = true, voice = VoiceMode.ALERTS_ONLY, mapView = MapViewChoice.FLAT, blurGlass = true)
+        }
         val again = AppSettings(store).settings.value
         assertEquals(ThemeChoice.DARK, again.theme)
         assertEquals(true, again.solidControls)
         assertEquals(VoiceMode.ALERTS_ONLY, again.voice)
         assertEquals(MapViewChoice.FLAT, again.mapView)
+        assertEquals(true, again.blurGlass)
     }
 
     @Test fun anUnknownStoredValueFallsBackToTheDefault() {

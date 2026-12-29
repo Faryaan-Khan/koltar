@@ -110,12 +110,31 @@ def generate(tokens):
     w('    fun tint(dark: Boolean): Color = if (dark) this.dark else light')
     w('}')
     w('')
+    w('/**')
+    w(' * One glass level drawn without blur: a denser tint, and a white sheen from the top that fades')
+    w(' * out by [sheenEndAt] of the height.')
+    w(' */')
+    w('@Immutable')
+    w('data class NoBlurToken(val light: Color, val dark: Color, val sheenLight: Color, val sheenDark: Color, val sheenEndAt: Float) {')
+    w('    fun tint(dark: Boolean): Color = if (dark) this.dark else light')
+    w('    fun sheen(dark: Boolean): Color = if (dark) sheenDark else sheenLight')
+    w('}')
+    w('')
     w('object DesignGlass {')
     for name in ('clear', 'regular', 'thick', 'solid'):
         spec = tokens['glass'][name]
         w('    val %s = GlassToken(%s.dp, %s, %s, %s)' % (
             pascal(name), spec['blurRadius'], num(spec.get('saturation', 1.0)),
             color(spec['light']['tint'], spec['light']['alpha']), color(spec['dark']['tint'], spec['dark']['alpha'])))
+    for name in ('clear', 'regular', 'thick'):
+        no_blur = tokens['glass'][name]['android']['noBlur']
+        light, dark = no_blur['light'], no_blur['dark']
+        w('    val %sNoBlur = NoBlurToken(%s, %s, %s, %s, %s)' % (
+            pascal(name), color(light['tint'], light['alpha']), color(dark['tint'], dark['alpha']),
+            color(light['sheen']['color'], light['sheen']['fromAlpha']), color(dark['sheen']['color'], dark['sheen']['fromAlpha']),
+            num(light['sheen']['endAt'])))
+    w('    /** How Android draws glass when nothing asks for blur or for the solid twin: "blur" or "noBlur". */')
+    w('    const val AndroidDefault = "%s"' % tokens['glass']['android']['default'])
     w('    val ShadowLight = %s' % shadow_layers(tokens['glass']['shadow']['light']))
     w('    val ShadowDark = %s' % shadow_layers(tokens['glass']['shadow']['dark']))
     w('}')
