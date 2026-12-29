@@ -1,0 +1,29 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Koltar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Koltar" } }
+      }
+    },
+    "NSLocationAlwaysAndWhenInUseUsageDescription" : {
+      "comment" : "Shown by iOS when Koltar asks to keep location on during navigation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "To keep guiding you while the screen is off, location stays on during navigation only." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pour continuer à vous guider écran éteint, la position reste active pendant la navigation uniquement." } }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Shown by iOS when Koltar asks for location access.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Koltar uses your location to show where you are on the map, guide you to your destination and place your reports on the right road." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Koltar utilise votre position pour vous situer sur la carte, vous guider jusqu’à destination et placer vos signalements sur la bonne route." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}
