@@ -48,7 +48,7 @@
   "sources": {
     "base": {
       "type": "vector",
-      "url": "pmtiles://asset://map/mu.pmtiles",
+      "url": "pmtiles://asset://map/mauritius.pmtiles",
       "attribution": "<a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\">&copy; OpenStreetMap contributors</a>"
     }
   },

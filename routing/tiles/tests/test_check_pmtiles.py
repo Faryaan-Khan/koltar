@@ -81,7 +81,7 @@ SAMPLE_LAYERS = [
 class CheckPmtilesTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        self.path = os.path.join(self.dir.name, "mu.pmtiles")
+        self.path = os.path.join(self.dir.name, "mauritius.pmtiles")
 
     def tearDown(self):
         self.dir.cleanup()

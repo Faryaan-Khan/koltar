@@ -19,13 +19,13 @@ mkdir -p "$TEST"
 "$ROOT/tiles/build.sh" --input "$TEST/sample.osm.pbf" --land "$TEST/land.zip" --out "$TEST/out"
 
 # The fixture has these on top of what build.sh already checks.
-"$PYTHON" -I "$ROOT/tiles/scripts/check_pmtiles.py" "$TEST/out/mu.pmtiles" \
+"$PYTHON" -I "$ROOT/tiles/scripts/check_pmtiles.py" "$TEST/out/mauritius.pmtiles" \
   --layers earth,water,landuse,buildings,roads,transit,pois,places \
   --expect roads.ref=B28 --expect roads.roundabout --expect roads.bridge \
   --expect transit.kind=light_rail --expect transit.kind=ferry \
   --expect pois.station=light_rail --expect pois.kind=speed_camera \
   --expect places.name:en=Port\ Louis --expect landuse.crop=sugarcane --expect water.kind=reef
-"$PYTHON" -I "$ROOT/tiles/scripts/check_pmtiles.py" "$TEST/out/rod.pmtiles" \
+"$PYTHON" -I "$ROOT/tiles/scripts/check_pmtiles.py" "$TEST/out/rodrigues.pmtiles" \
   --layers earth,roads,transit,places,landuse \
   --expect transit.kind=ferry --expect places.name:fr=Port-Mathurin
 echo "smoke test passed"

@@ -25,7 +25,7 @@ ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank"
 SOURCE = "base"
 
 DEFAULTS = {
-    "tiles": "pmtiles://asset://map/mu.pmtiles",
+    "tiles": "pmtiles://asset://map/mauritius.pmtiles",
     "sprite": "asset://map/sprite/mu",
     "glyphs": "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
 }

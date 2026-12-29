@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the Mauritius (mu) and Rodrigues (rod) basemap packs from an
 # OpenStreetMap extract with Planetiler and tiles/schema/basemap.yml.
+# Packs are named after the island: mauritius.pmtiles and rodrigues.pmtiles.
 #
 # Usage: tiles/build.sh [options]
 #   -i, --input FILE     country extract (.osm.pbf)   [data/osm/mauritius-latest.osm.pbf]
@@ -18,7 +19,8 @@
 #   JAVA_OPTS            JVM options                            [-Xmx2g]
 #   PYTHON               Python 3 for the checks                [python3]
 #
-# Outputs <out>/mu.pmtiles and <out>/rod.pmtiles plus a JSON summary of each.
+# Outputs <out>/mauritius.pmtiles and <out>/rodrigues.pmtiles plus a JSON summary
+# of each (<out>/mauritius.json, <out>/rodrigues.json).
 # Agaléga and St Brandon are outside both boxes and are left out.
 set -euo pipefail
 
@@ -42,6 +44,10 @@ RUN_CHECK=1
 
 # Generous boxes around each island and its offshore islets (min_lon,min_lat,max_lon,max_lat).
 # mu covers Round Island and Serpent Island in the north and Île aux Aigrettes in the south east.
+declare -A FILE=(
+  [mu]="mauritius"
+  [rod]="rodrigues"
+)
 declare -A BOUNDS=(
   [mu]="57.20,-20.62,57.90,-19.75"
   [rod]="63.20,-19.90,63.60,-19.55"
@@ -56,7 +62,7 @@ declare -A EXPECT=(
   [rod]="--expect places.name"
 )
 
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p;}' "$0"; }
 log() { printf '[tiles] %s\n' "$*" >&2; }
 die() { printf '[tiles] error: %s\n' "$*" >&2; exit 1; }
 
@@ -120,7 +126,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/tiles.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 for island in "${ISLANDS[@]}"; do
-  target="$OUT/$island.pmtiles"
+  target="$OUT/${FILE[$island]}.pmtiles"
   log "building $island (${BOUNDS[$island]}) -> $target"
   # shellcheck disable=SC2086
   java $JAVA_OPTS -jar "$JAR" generate-custom \
@@ -140,7 +146,7 @@ for island in "${ISLANDS[@]}"; do
       --bbox "${BOUNDS[$island]}" \
       --layers "${LAYERS[$island]}" \
       ${EXPECT[$island]} \
-      --summary "$OUT/$island.json"
+      --summary "$OUT/${FILE[$island]}.json"
   fi
 done
 

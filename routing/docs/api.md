@@ -15,8 +15,8 @@ Base URL: `https://<routing host>` (host is still to be chosen). All responses a
 
 | id | Area | Map pack | Routing |
 |---|---|---|---|
-| `mu` | Mauritius main island | `mu.pmtiles` | yes |
-| `rod` | Rodrigues | `rod.pmtiles` | yes (no road link to `mu`) |
+| `mu` | Mauritius main island | `mauritius.pmtiles` | yes |
+| `rod` | Rodrigues | `rodrigues.pmtiles` | yes (no road link to `mu`) |
 
 A route whose start and end are on different islands returns error 442 with `"reason": "different_islands"`
 (the gateway checks this before asking Valhalla), which the app shows as

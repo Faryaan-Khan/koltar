@@ -3,7 +3,7 @@
 # Run with Planetiler's custom map engine (tiles/build.sh does this):
 #   java -jar planetiler.jar generate-custom --schema=tiles/schema/basemap.yml \
 #     --osm_path=mauritius-latest.osm.pbf --land_path=land-polygons-split-3857.zip \
-#     --bounds=57.20,-20.62,57.90,-19.75 --output=mu.pmtiles
+#     --bounds=57.20,-20.62,57.90,-19.75 --output=mauritius.pmtiles
 # Check the examples at the end of this file with:
 #   java -jar planetiler.jar verify tiles/schema/basemap.yml
 #

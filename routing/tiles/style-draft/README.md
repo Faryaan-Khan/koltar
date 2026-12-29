@@ -13,7 +13,7 @@ a real style and so the packs can be looked at before the final styles land.
 | `sprite/` | Sprite sheet `mu.png`, `mu@2x.png` and their `.json` index |
 
 Both styles draw one vector source named `base`. Its URL is a placeholder
-(`pmtiles://asset://map/mu.pmtiles`) that the app replaces at runtime with the
+(`pmtiles://asset://map/mauritius.pmtiles`) that the app replaces at runtime with the
 pack it has loaded. Labels read `name:en` or `name:fr` and fall back to `name`.
 
 `tiles/scripts/check_style.py` checks these files against

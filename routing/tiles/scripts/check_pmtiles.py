@@ -6,9 +6,9 @@ the file is empty, is not a vector tileset, lies outside the expected box, or
 is missing a layer or a value the app depends on.
 
 Examples:
-  check_pmtiles.py build/tiles/mu.pmtiles --bbox 57.20,-20.62,57.90,-19.75 \
+  check_pmtiles.py build/tiles/mauritius.pmtiles --bbox 57.20,-20.62,57.90,-19.75 \
       --layers earth,roads,places --expect roads.ref=M1 --expect places.name:fr
-  check_pmtiles.py build/tiles/rod.pmtiles --summary build/tiles/rod.json
+  check_pmtiles.py build/tiles/rodrigues.pmtiles --summary build/tiles/rodrigues.json
 
 Standard library only, so it runs on a bare CI runner.
 """

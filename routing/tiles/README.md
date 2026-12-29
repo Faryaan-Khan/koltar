@@ -5,8 +5,8 @@ The basemap is two vector tile packs built from OpenStreetMap with
 
 | Pack | Area | Box (min lon, min lat, max lon, max lat) |
 |---|---|---|
-| `mu.pmtiles` | Mauritius main island and its islets (Coin de Mire to Île aux Aigrettes, Round and Serpent islands) | `57.20,-20.62,57.90,-19.75` |
-| `rod.pmtiles` | Rodrigues and its lagoon islets | `63.20,-19.90,63.60,-19.55` |
+| `mauritius.pmtiles` | Mauritius main island and its islets (Coin de Mire to Île aux Aigrettes, Round and Serpent islands) | `57.20,-20.62,57.90,-19.75` |
+| `rodrigues.pmtiles` | Rodrigues and its lagoon islets | `63.20,-19.90,63.60,-19.55` |
 
 Agaléga and St Brandon are outside both boxes and are not built. The two islands
 have no road link, so each pack works on its own.
@@ -38,15 +38,16 @@ tiles/build.sh --input ~/osm/mauritius-latest.osm.pbf --land ~/osm/land-polygons
 tiles/build.sh --island rod
 ```
 
-Output goes to `build/tiles/`: `mu.pmtiles`, `rod.pmtiles` and a JSON summary of
-each (size, tile count per zoom, features and attribute keys per layer).
+Output goes to `build/tiles/`: `mauritius.pmtiles`, `rodrigues.pmtiles` and a JSON
+summary of each (`mauritius.json`, `rodrigues.json`: size, tile count per zoom,
+features and attribute keys per layer).
 Planetiler needs about 2 GB of memory for the country (`JAVA_OPTS=-Xmx2g`, the
 default) and takes a minute or two; most of the time goes into reading the
 world land polygon file.
 
 Expected sizes, to be replaced by the numbers from the first weekly build: the
-Mauritius extract is a few tens of MB, `mu.pmtiles` should land in the same
-range (most of it is buildings at zoom 14) and `rod.pmtiles` a few MB.
+Mauritius extract is a few tens of MB, `mauritius.pmtiles` should land in the
+same range (most of it is buildings at zoom 14) and `rodrigues.pmtiles` a few MB.
 
 `build.sh` runs `scripts/check_pmtiles.py` on each pack and stops if a pack is
 empty, is not a vector tileset, lies outside its box, misses a layer, or if
@@ -77,26 +78,26 @@ the synthetic extract, without downloading the country.
 A PMTiles file is one archive with an index, read with byte-range requests, so
 the same file works offline and over HTTP.
 
-- **Offline (Android app)**: download `mu.pmtiles` (and `rod.pmtiles` when the
+- **Offline (Android app)**: download `mauritius.pmtiles` (and `rodrigues.pmtiles` when the
   user wants Rodrigues) from the release assets into the app's files folder, then
   point the style's `base` source at it before loading the style:
-  `sources.base.url = "pmtiles://file:///data/user/0/<app>/files/maps/mu.pmtiles"`.
+  `sources.base.url = "pmtiles://file:///data/user/0/<app>/files/maps/mauritius.pmtiles"`.
   MapLibre Native reads `pmtiles://` sources directly in recent releases (11.8
   and later).
 - **Over HTTP (web map, or before the download finishes)**: serve the file from
   any host that supports `Range` requests and set
-  `sources.base.url = "pmtiles://https://<tiles host>/mu.pmtiles"`. MapLibre GL JS
+  `sources.base.url = "pmtiles://https://<tiles host>/mauritius.pmtiles"`. MapLibre GL JS
   needs the `pmtiles` package registered once:
   `maplibregl.addProtocol("pmtiles", new pmtiles.Protocol().tile)`. Browsers also
   need CORS headers, which GitHub release downloads do not send, so the web map
   needs its own static host for the files.
 
-The draft styles use `pmtiles://asset://map/mu.pmtiles` as a placeholder that
-the app always replaces. To write copies with real addresses:
+The draft styles use `pmtiles://asset://map/mauritius.pmtiles` as a placeholder
+that the app always replaces. To write copies with real addresses:
 
 ```sh
 python3 tiles/style-draft/make_styles.py --out dist/style \
-  --tiles "pmtiles://https://tiles.example.org/mu.pmtiles" \
+  --tiles "pmtiles://https://tiles.example.org/mauritius.pmtiles" \
   --sprite https://tiles.example.org/sprite/mu \
   --glyphs "https://tiles.example.org/fonts/{fontstack}/{range}.pbf"
 ```

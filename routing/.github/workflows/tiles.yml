@@ -90,7 +90,7 @@ jobs:
         run: tiles/tests/smoke.sh
 
   build:
-    name: Build mu and rod packs
+    name: Build the Mauritius and Rodrigues packs
     needs: [style, schema]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -134,8 +134,8 @@ jobs:
           import json, os
           print("| Pack | Size | Tiles | Zoom | Layers |")
           print("|---|---|---|---|---|")
-          for island in ("mu", "rod"):
-              s = json.load(open(os.path.join("build", "tiles", f"{island}.json")))
+          for pack in ("mauritius", "rodrigues"):
+              s = json.load(open(os.path.join("build", "tiles", f"{pack}.json")))
               layers = ", ".join(f"{k} ({v['features']})" for k, v in s["layers"].items())
               print(f"| {s['file']} | {s['bytes'] / 1e6:.1f} MB | {s['tiles']} | {s['min_zoom']}-{s['max_zoom']} | {layers} |")
           PY
@@ -144,10 +144,10 @@ jobs:
         with:
           name: map-tiles-${{ github.run_number }}
           path: |
-            build/tiles/mu.pmtiles
-            build/tiles/rod.pmtiles
-            build/tiles/mu.json
-            build/tiles/rod.json
+            build/tiles/mauritius.pmtiles
+            build/tiles/rodrigues.pmtiles
+            build/tiles/mauritius.json
+            build/tiles/rodrigues.json
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
