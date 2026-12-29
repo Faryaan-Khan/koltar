@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.rememberHazeState
+import mu.koltar.BuildConfig
 import mu.koltar.MainViewModel
 import mu.koltar.Screen
 import mu.koltar.permission.LocationStep
@@ -62,10 +63,13 @@ fun KoltarRoot(
     val destination by viewModel.destinationName.collectAsStateWithLifecycle()
     val colors = Koltar.colors
     val hazeState = rememberHazeState()
-    val signals = rememberGlassSignals(preferences.solidControls)
+    // Blur only behind the in-app setting or the debug flag until Haze over the map is measured;
+    // the frame label below says which mode each frame was drawn in.
+    val blurRequested = BuildConfig.GLASS_BLUR || preferences.blurGlass
+    val signals = rememberGlassSignals(preferences.solidControls, blurRequested)
     val mode = GlassPolicy.mode(signals)
-    // Switching the map between TextureView and SurfaceView recreates it, so it only follows the setting.
-    val textureView = GlassPolicy.mapInTextureView(Build.VERSION.SDK_INT, preferences.solidControls)
+    // Switching the map between TextureView and SurfaceView recreates it, so it only follows the settings.
+    val textureView = GlassPolicy.mapInTextureView(Build.VERSION.SDK_INT, preferences.solidControls, blurRequested)
     val pages = remember { mutableStateListOf<Page>() }
     LaunchedEffect(screen, mode, pages.size) {
         onFrameLabel("${screen.name.lowercase()}/${mode.name.lowercase()}${if (pages.isEmpty()) "" else "/page"}")

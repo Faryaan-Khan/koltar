@@ -35,8 +35,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Debug flag for the glass blur over the map (-Pkoltar.glassBlur=true). Off by default:
+            // glass is drawn without blur until Haze over MapLibre has been measured on phones.
+            buildConfigField("boolean", "GLASS_BLUR", providers.gradleProperty("koltar.glassBlur").orElse("false").get().toBoolean().toString())
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("boolean", "GLASS_BLUR", "false")
         }
     }
 

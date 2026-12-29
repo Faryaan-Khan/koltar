@@ -90,11 +90,26 @@ data class GlassToken(val blurRadius: Dp, val saturation: Float, val light: Colo
     fun tint(dark: Boolean): Color = if (dark) this.dark else light
 }
 
+/**
+ * One glass level drawn without blur: a denser tint, and a white sheen from the top that fades
+ * out by [sheenEndAt] of the height.
+ */
+@Immutable
+data class NoBlurToken(val light: Color, val dark: Color, val sheenLight: Color, val sheenDark: Color, val sheenEndAt: Float) {
+    fun tint(dark: Boolean): Color = if (dark) this.dark else light
+    fun sheen(dark: Boolean): Color = if (dark) sheenDark else sheenLight
+}
+
 object DesignGlass {
     val Clear = GlassToken(12.dp, 1.4f, Color(0x73FFFFFF), Color(0x9E2C3137))
     val Regular = GlassToken(24.dp, 1.4f, Color(0xCCFFFFFF), Color(0xD62C3137))
     val Thick = GlassToken(32.dp, 1.2f, Color(0xE6FFFFFF), Color(0xEB2C3137))
     val Solid = GlassToken(0.dp, 1.0f, Color(0xFF1B1E22), Color(0xFF1B1E22))
+    val ClearNoBlur = NoBlurToken(Color(0x8FFFFFFF), Color(0xB82C3137), Color(0x0FFFFFFF), Color(0x0AFFFFFF), 0.6f)
+    val RegularNoBlur = NoBlurToken(Color(0xE0FFFFFF), Color(0xE62C3137), Color(0x0FFFFFFF), Color(0x0AFFFFFF), 0.6f)
+    val ThickNoBlur = NoBlurToken(Color(0xF0FFFFFF), Color(0xF22C3137), Color(0x0FFFFFFF), Color(0x0AFFFFFF), 0.6f)
+    /** How Android draws glass when nothing asks for blur or for the solid twin: "blur" or "noBlur". */
+    const val AndroidDefault = "noBlur"
     val ShadowLight = listOf(ShadowLayer(x = 0.dp, y = 1.dp, blur = 2.dp, color = Color(0x1F1B1E22)), ShadowLayer(x = 0.dp, y = 4.dp, blur = 16.dp, color = Color(0x291B1E22)))
     val ShadowDark = listOf(ShadowLayer(x = 0.dp, y = 1.dp, blur = 2.dp, color = Color(0x4C000000)), ShadowLayer(x = 0.dp, y = 4.dp, blur = 16.dp, color = Color(0x66000000)))
 }
