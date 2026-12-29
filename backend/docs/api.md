@@ -67,16 +67,19 @@ Active official warnings (cyclone classes, heavy and torrential rain) from the M
 ```json
 {
   "generatedAt": "...",
-  "source": "mms",
+  "source": "mms-cap",
   "fetchedAt": "...",
   "warnings": [
     {
-      "id": "w_cyclone_2027_02_class2",
+      "id": "w_cyclone_mauritius_alvin",
       "kind": "cyclone",
       "level": "class_2",
       "area": "mauritius",
+      "system": "ALVIN",
       "issuedAt": "...",
-      "expiresAt": null,
+      "expiresAt": "...",
+      "severity": "Severe",
+      "drivingImpact": "caution",
       "headline": { "en": "Cyclone warning Class II in force", "fr": "Avis de cyclone de classe II en vigueur" },
       "advice": { "en": "...", "fr": "..." },
       "sourceUrl": "https://..."
@@ -85,6 +88,8 @@ Active official warnings (cyclone classes, heavy and torrential rain) from the M
 }
 ```
 `kind`: `cyclone` (`level`: `class_1` … `class_4`, `termination`) or `rain` (`level`: `heavy`, `torrential`). `area`: `mauritius` | `rodrigues`.
+`source`: `mms-cap` (MMS CAP feed), `mms-html` (bulletin pages, fallback) or `null` when neither could be read; in that case the app shows "warnings unavailable", never "no warnings".
+`id` stays the same while a warning changes level (`w_cyclone_<area>_<storm name or season>`, `w_rain_<area>_<start day>`). `system` is the storm name when MMS gives one. `severity` is CAP-style (`Minor` … `Extreme`); `drivingImpact` is `none` | `caution` | `avoid` | `stay_home`. `expiresAt` is `null` when the source gives no end time. See `docs/warnings-source.md`.
 
 ### `GET /v1/closures.geojson`
 GeoJSON FeatureCollection of areas routing must avoid: published `closure` reports, published `flood` reports with subtype `impassable`, and admin closures. Each feature is a Polygon (small box around the point, or the admin's shape) with properties `{ id, type, until }`. Cached 30 s. The Routing team turns these into Valhalla `exclude_polygons`.
