@@ -110,9 +110,10 @@ export function createApp(deps) {
         guarded.finally(() => pending.delete(guarded));
       }
     };
+    const head = request.method === 'HEAD';
     let res;
     try {
-      const { handler, limit, params } = match(request.method, url.pathname);
+      const { handler, limit, params } = match(head ? 'GET' : request.method, url.pathname);
       const c = { ...shared, now: now(), url, ip: clientIp(request), params, defer };
       if (limit) limits.check(limit, `${limit}:${c.ip}`, c.now);
       res = await handler(request, c);
@@ -120,6 +121,7 @@ export function createApp(deps) {
       if (!(err instanceof HttpError)) log('internal_error', String(err?.stack ?? err));
       res = errorResponse(err);
     }
+    if (head) res = new Response(null, res);
     return withHeaders(res, { ...cors, ...SECURITY_HEADERS });
   }
 

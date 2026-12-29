@@ -1,0 +1,51 @@
+# Cloudflare Worker for the backend API. Everything here fits the free plan;
+# see docs/deployment.md for limits and setup steps.
+#
+# Secrets (never in this file):
+#   wrangler secret put FIREBASE_SERVICE_ACCOUNT   service-account JSON with the Firebase Cloud Messaging role
+#   wrangler secret put CAP_SIGNING_KEY            private Ed25519 JWK from scripts/gen-signing-key.mjs
+#   wrangler secret put INTERNAL_TOKEN             long random string shared with the Routing jobs
+
+name = "mauritius-nav-api"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mauritius-nav"
+database_id = "00000000-0000-0000-0000-000000000000" # from `wrangler d1 create mauritius-nav`
+migrations_dir = "schema"
+
+# Open probe trips, held in memory only, four shards chosen by a hash of the
+# trip id (src/store/trip-buffer-do.js). SQLite-backed classes are the kind
+# the free plan offers; this class never writes to its storage.
+[durable_objects]
+bindings = [{ name = "TRIP_BUFFER", class_name = "TripBufferObject" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TripBufferObject"]
+
+# Must match CRONS in src/jobs/index.js.
+[triggers]
+crons = ["* * * * *", "*/5 * * * *", "30 22 * * *"]
+
+[vars]
+FIREBASE_PROJECT_ID = "your-firebase-project-id"
+FIREBASE_PROJECT_NUMBER = "000000000000"
+# Firebase App Check app ids allowed to call (Android with Play Integrity, iOS with App Attest), comma separated.
+APP_CHECK_APP_IDS = "1:000000000000:android:0000000000000000,1:000000000000:ios:0000000000000000"
+# Web map origins allowed by CORS, comma separated. "*" allows any.
+ALLOWED_ORIGINS = "https://map.example.org"
+PUBLIC_BASE_URL = "https://api.example.org"
+WEB_URL = "https://map.example.org"
+CAP_SENDER = "alerts.example.org"
+# Test until the service is announced; then Actual.
+CAP_STATUS = "Test"
+FEED_KEY_ID = "k1"
+# dry: build pushes but send nothing. fcm: send through Firebase Cloud Messaging.
+PUSH_MODE = "dry"
