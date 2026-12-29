@@ -8,11 +8,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "tiles/**"
+      - "routing/tiles/**"
       - ".github/workflows/tiles.yml"
   pull_request:
     paths:
-      - "tiles/**"
+      - "routing/tiles/**"
       - ".github/workflows/tiles.yml"
 
 permissions:
@@ -31,6 +31,9 @@ jobs:
   style:
     name: Style, scripts and unit tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: routing
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +41,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: tiles/requirements.txt
+          cache-dependency-path: routing/tiles/requirements.txt
       - run: python -m pip install -r tiles/requirements.txt
       - name: Shell scripts
         run: shellcheck tiles/build.sh tiles/tests/smoke.sh
@@ -55,6 +58,9 @@ jobs:
   schema:
     name: Schema examples and test build
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: routing
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -66,12 +72,12 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: tiles/requirements.txt
+          cache-dependency-path: routing/tiles/requirements.txt
       - run: python -m pip install -r tiles/requirements.txt
       - name: Cache Planetiler
         uses: actions/cache@v4
         with:
-          path: build/cache
+          path: routing/build/cache
           key: planetiler-${{ env.PLANETILER_VERSION }}
       - name: Download Planetiler
         run: |
@@ -94,6 +100,9 @@ jobs:
     needs: [style, schema]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: routing
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -107,7 +116,7 @@ jobs:
       - name: Cache Planetiler
         uses: actions/cache@v4
         with:
-          path: build/cache
+          path: routing/build/cache
           key: planetiler-${{ env.PLANETILER_VERSION }}
       - name: Month for the land polygon cache
         id: month
@@ -115,7 +124,7 @@ jobs:
       - name: Cache land polygons
         uses: actions/cache@v4
         with:
-          path: data/osm/land-polygons-split-3857.zip
+          path: routing/data/osm/land-polygons-split-3857.zip
           key: land-polygons-${{ steps.month.outputs.month }}
           restore-keys: land-polygons-
       - name: Download the Mauritius extract
@@ -144,10 +153,10 @@ jobs:
         with:
           name: map-tiles-${{ github.run_number }}
           path: |
-            build/tiles/mu.pmtiles
-            build/tiles/rod.pmtiles
-            build/tiles/mu.json
-            build/tiles/rod.json
+            routing/build/tiles/mu.pmtiles
+            routing/build/tiles/rod.pmtiles
+            routing/build/tiles/mu.json
+            routing/build/tiles/rod.json
           if-no-files-found: error
           retention-days: 30
           compression-level: 0

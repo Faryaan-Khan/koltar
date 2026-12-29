@@ -14,10 +14,10 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "gateway/**"
-      - "deploy/**"
-      - "valhalla/**"
-      - "search/mu_search/**"
+      - "routing/gateway/**"
+      - "routing/deploy/**"
+      - "routing/valhalla/**"
+      - "routing/search/mu_search/**"
       - ".github/workflows/routing-data.yml"
 
 permissions:
@@ -37,6 +37,9 @@ jobs:
   checks:
     name: Gateway tests and image checks
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: routing
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +49,7 @@ jobs:
       - name: Install test tools (Valhalla from PyPI for the live tests)
         run: python -m pip install pytest "pyvalhalla==${VALHALLA_VERSION}" osmium
       - name: Gateway tests, including against a real Valhalla
-        working-directory: gateway
+        working-directory: routing/gateway
         run: python -m pytest -q -rs
       - name: Dockerfiles
         run: |
@@ -65,6 +68,9 @@ jobs:
     needs: checks
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: routing
     timeout-minutes: 120
     permissions:
       contents: read
@@ -108,7 +114,7 @@ jobs:
           ls -l build/valhalla
 
       - name: Search index and Photon image
-        working-directory: search
+        working-directory: routing/search
         run: |
           ./build.sh fetch
           IMAGE="$IMAGE_PREFIX/mu-photon:$TAG" ./build.sh image
