@@ -194,6 +194,11 @@ class Handler(BaseHTTPRequestHandler):
                 payload = routing.no_route_body("blocked_by_closure", routing.wants_osrm(body), closure_ids=blocked)
                 self._json(400, payload, headers)
                 return
+        if answer.status == 200 and prepared.body["language"] == "fr-FR":
+            payload = answer.json()
+            if isinstance(payload, (dict, list)):
+                self._json(200, routing.localize(payload), headers)
+                return
         self._send(answer.status, answer.body, answer.content_type, headers)
 
     def _blocked_by(self, prepared: routing.PreparedRoute) -> list[str] | None:

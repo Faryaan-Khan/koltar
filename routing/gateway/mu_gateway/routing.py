@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -13,7 +14,7 @@ from mu_search.islands import island_for
 from . import geo
 from .closures import Closure
 
-LANGUAGES = {"en": "en-GB", "fr": "fr-FR"}
+LANGUAGES = ("en-US", "en-GB", "fr-FR")  # what Valhalla is asked for; the App sends en-US or fr-FR
 DEFAULT_LANGUAGE = "en-GB"
 
 # Valhalla error codes that mean "no route" or "no road near a location". With
@@ -66,10 +67,44 @@ def wants_osrm(body: Any) -> bool:
 
 
 def pick_language(value: Any) -> str:
-    """``en-GB`` or ``fr-FR``. ``fr``, ``fr-FR``, ``fr_MU``... become ``fr-FR``; anything else ``en-GB``."""
-    if isinstance(value, str):
-        return LANGUAGES.get(value.strip().lower()[:2], DEFAULT_LANGUAGE)
-    return DEFAULT_LANGUAGE
+    """``en-US``, ``en-GB`` or ``fr-FR``. Those three are kept; ``fr``, ``fr_MU``... become ``fr-FR``;
+    anything else ``en-GB``."""
+    if not isinstance(value, str):
+        return DEFAULT_LANGUAGE
+    tag = value.strip().replace("_", "-").lower()
+    for language in LANGUAGES:
+        if tag == language.lower():
+            return language
+    return "fr-FR" if tag[:2] == "fr" else DEFAULT_LANGUAGE
+
+
+def request_language(body: dict) -> str:
+    """The language asked for: ``directions_options.language`` (what the App sends) or ``language``."""
+    options = body.get("directions_options")
+    if isinstance(options, dict) and options.get("language"):
+        return pick_language(options["language"])
+    return pick_language(body.get("language"))
+
+
+# Valhalla's French roundabout ordinals read "1er", "2e", "3ème"... before "sortie", which is
+# feminine: "1re sortie", "3e sortie". Street names such as "Rue du 1er Mai" are left alone.
+_FIRST_EXIT = re.compile(r"\b1er(\s+sortie)")
+_NTH_EXIT = re.compile(r"\b(\d+)(?:ème|eme)(\s+sortie)")
+
+
+def fix_french_text(text: str) -> str:
+    return _NTH_EXIT.sub(r"\1e\2", _FIRST_EXIT.sub(r"1re\1", text))
+
+
+def localize(payload: Any) -> Any:
+    """A French route answer with the ordinal fix applied to every string."""
+    if isinstance(payload, str):
+        return fix_french_text(payload)
+    if isinstance(payload, list):
+        return [localize(v) for v in payload]
+    if isinstance(payload, dict):
+        return {k: localize(v) for k, v in payload.items()}
+    return payload
 
 
 def _location_coord(location: Any) -> tuple[float, float] | None:
@@ -155,7 +190,10 @@ def prepare(body: dict, closures: list[Closure], limits: ExcludeLimits = Exclude
     Valhalla's exclude_polygons limits are left out (reported in ``skipped``).
     """
     out = copy.deepcopy(body)
-    out["language"] = pick_language(out.get("language"))
+    language = request_language(out)
+    out["language"] = language
+    if isinstance(out.get("directions_options"), dict):
+        out["directions_options"]["language"] = language
     if not out.get("date_time"):
         out["date_time"] = {"type": 0}
 

@@ -275,7 +275,9 @@ def route_with_closures(client: Any, request: Mapping, closures: Sequence[Closur
     applied = len(closures)
     try:
         response = client.route(apply_closures(request, closures))
-        return RouteResult(200, localize(response, request.get("language")), applied)
+        options = request.get("directions_options")
+        language = (options.get("language") if isinstance(options, Mapping) else None) or request.get("language")
+        return RouteResult(200, localize(response, language), applied)
     except ValhallaError as err:
         first_error = err
     # 171: a location has no road left near it; 442: no path. Anything else

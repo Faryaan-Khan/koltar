@@ -20,10 +20,29 @@ def closure(cid, lon, lat, d=0.005):
 
 class LanguageTest(unittest.TestCase):
     def test_only_english_and_french(self):
-        cases = {"fr": "fr-FR", "fr-FR": "fr-FR", "fr_MU": "fr-FR", "FR": "fr-FR", "en": "en-GB", "en-US": "en-GB",
-                 "de-DE": "en-GB", "": "en-GB", None: "en-GB", 5: "en-GB"}
+        cases = {"fr": "fr-FR", "fr-FR": "fr-FR", "fr_MU": "fr-FR", "FR": "fr-FR", "en": "en-GB", "en-US": "en-US",
+                 "en_us": "en-US", "en-GB": "en-GB", "en-AU": "en-GB", "de-DE": "en-GB", "": "en-GB", None: "en-GB", 5: "en-GB"}
         for given, expected in cases.items():
             self.assertEqual(routing.pick_language(given), expected, given)
+
+    def test_directions_options_language_as_the_app_sends_it(self):
+        body = {"locations": [PORT_LOUIS, EBENE], "directions_options": {"language": "fr-FR", "units": "kilometers"}}
+        prepared = routing.prepare(body, []).body
+        self.assertEqual((prepared["language"], prepared["directions_options"]), ("fr-FR", {"language": "fr-FR", "units": "kilometers"}))
+        both = routing.prepare(dict(body, language="en-US", directions_options={"language": "en-US"}), []).body
+        self.assertEqual((both["language"], both["directions_options"]["language"]), ("en-US", "en-US"))
+        odd = routing.prepare(dict(body, language="fr", directions_options={"language": "es-ES"}), []).body
+        self.assertEqual((odd["language"], odd["directions_options"]["language"]), ("en-GB", "en-GB"))
+        top = routing.prepare(dict(body, language="fr_MU", directions_options={"units": "kilometers"}), []).body
+        self.assertEqual((top["language"], top["directions_options"]["language"]), ("fr-FR", "fr-FR"))
+
+    def test_french_exit_ordinals(self):
+        payload = {"routes": [{"legs": [{"steps": [
+            {"maneuver": {"instruction": "Au rond-point, prenez la 1er sortie vers Rue du 1er Mai."}},
+            {"voiceInstructions": [{"announcement": "Prenez la 3ème sortie"}], "distance": 2}]}]}]}
+        steps = routing.localize(payload)["routes"][0]["legs"][0]["steps"]
+        self.assertEqual(steps[0]["maneuver"]["instruction"], "Au rond-point, prenez la 1re sortie vers Rue du 1er Mai.")
+        self.assertEqual((steps[1]["voiceInstructions"][0]["announcement"], steps[1]["distance"]), ("Prenez la 3e sortie", 2))
 
 
 class IslandTest(unittest.TestCase):

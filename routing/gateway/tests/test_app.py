@@ -104,6 +104,21 @@ class RouteTest(GatewayCase):
         self.assertEqual(sent["language"], "fr-FR")
         self.assertEqual(sent["date_time"], when)
 
+    def test_app_language_in_directions_options(self):
+        self.valhalla.route_extra = {"legs": [{"steps": [{"maneuver": {"instruction": "Prenez la 2ème sortie"}}]}]}
+        status, _, payload = self.request("POST", "/route", self.route_body(language=None, directions_options={"language": "fr-FR", "units": "kilometers"}))
+        self.assertEqual(status, 200)
+        sent = self.valhalla.route_requests()[-1]
+        self.assertEqual((sent["language"], sent["directions_options"]["language"]), ("fr-FR", "fr-FR"))
+        self.assertEqual(payload["routes"][0]["legs"][0]["steps"][0]["maneuver"]["instruction"], "Prenez la 2e sortie")
+        self.request("POST", "/route", self.route_body(language=None, directions_options={"language": "en-US"}))
+        self.assertEqual(self.valhalla.route_requests()[-1]["language"], "en-US")
+
+    def test_english_answer_passed_through_unchanged(self):
+        self.valhalla.route_extra = {"legs": [{"steps": [{"maneuver": {"instruction": "Take the 2ème sortie"}}]}]}
+        _, _, payload = self.request("POST", "/route", self.route_body())
+        self.assertEqual(payload["routes"][0]["legs"][0]["steps"][0]["maneuver"]["instruction"], "Take the 2ème sortie")
+
     def test_caller_polygons_kept(self):
         mine = [[57.3, -20.3], [57.31, -20.3], [57.31, -20.31], [57.3, -20.3]]
         self.request("POST", "/route", self.route_body(exclude_polygons=[mine]))
