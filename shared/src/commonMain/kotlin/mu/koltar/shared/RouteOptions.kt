@@ -9,7 +9,8 @@ import mu.koltar.shared.i18n.AppLanguage
 /** Valhalla costing models the app offers. [wireId] is Valhalla's own name for the model. */
 enum class Costing(val wireId: String) {
     AUTO("auto"),
-    MOTORCYCLE("motorcycle");
+    MOTORCYCLE("motorcycle"),
+    BUS("bus");
 
     companion object {
         /** For a saved setting; anything unknown falls back to [AUTO]. */
@@ -43,7 +44,7 @@ object RouteOptions {
     fun valhallaOptionsJson(language: AppLanguage, costing: Costing): String =
         valhallaOptions(language, costing).toString()
 
-    /** The profile name Ferrostar's Valhalla adapter takes: `auto` or `motorcycle`. */
+    /** The profile name Ferrostar's Valhalla adapter takes: `auto`, `motorcycle` or `bus`. */
     fun costingName(costing: Costing): String = costing.wireId
 
     internal fun valhallaOptions(language: AppLanguage, costing: Costing): JsonObject =

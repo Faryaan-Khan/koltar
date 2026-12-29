@@ -221,3 +221,9 @@ tasks.register<GenerateStrings>("generateStrings") {
     androidFrench.set(root.file("android/src/main/res/values-fr/strings.xml"))
     iosCatalog.set(root.file("ios/Koltar/Localizable.xcstrings"))
 }
+
+tasks.withType<Test>().configureEach {
+    val reference = providers.gradleProperty("koltar.referenceRequests")
+        .orElse(layout.projectDirectory.dir("../routing/docs/reference-requests").asFile.path)
+    systemProperty("koltar.referenceRequests", reference.get())
+}

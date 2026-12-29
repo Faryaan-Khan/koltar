@@ -31,7 +31,8 @@ class RouteOptionsTest {
         assertEquals("fr-FR", AppLanguage.fromLocaleTag("fr-MU").valhallaLanguage)
         assertEquals("en-GB", AppLanguage.fromLocaleTag("en-MU").valhallaLanguage)
         assertEquals(Costing.MOTORCYCLE, Costing.fromWireId("motorcycle"))
-        assertEquals(Costing.AUTO, Costing.fromWireId("bus"))
+        assertEquals(Costing.BUS, Costing.fromWireId("bus"))
+        assertEquals(Costing.AUTO, Costing.fromWireId("truck"))
         assertEquals(Costing.AUTO, Costing.fromWireId(null))
     }
 }
