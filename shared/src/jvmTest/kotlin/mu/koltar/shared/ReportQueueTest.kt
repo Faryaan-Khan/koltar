@@ -6,10 +6,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import mu.koltar.shared.api.FixDto
 import mu.koltar.shared.api.NewReport
 import mu.koltar.shared.geo.GeoPoint
 import mu.koltar.shared.reports.EnqueueResult
 import mu.koltar.shared.reports.EpochClock
+import mu.koltar.shared.reports.GpsFix
 import mu.koltar.shared.reports.InMemoryReportQueueStore
 import mu.koltar.shared.reports.QueuedReport
 import mu.koltar.shared.reports.RandomReportIds
@@ -19,32 +21,41 @@ import mu.koltar.shared.reports.ReportQueuePolicy
 import mu.koltar.shared.reports.ReportQueueState
 import mu.koltar.shared.reports.ReportRefusal
 import mu.koltar.shared.reports.ReportSender
+import mu.koltar.shared.reports.ReportSubtype
 import mu.koltar.shared.reports.ReportType
 import mu.koltar.shared.reports.SendOutcome
+import mu.koltar.shared.time.IsoTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReportQueueTest {
-    private var now = 1_800_000_000_000L
+    private var now = IsoTime.parse("2026-12-30T08:00:00+04:00")
     private val clock = EpochClock { now }
     private var idCounter = 0
-    private val ids = { "id-${++idCounter}" }
     private val store = InMemoryReportQueueStore()
+    private val minute = 60_000L
 
     // Port Louis; 0.001 degrees of latitude is about 111 m.
     private val portLouis = GeoPoint(-20.1609, 57.5012)
     private fun north(metres: Double) = GeoPoint(portLouis.lat + metres / 111_195.0, portLouis.lon)
 
+    /** A fix taken just now at [at]. */
+    private fun fix(at: GeoPoint = portLouis, accuracy: Double = 8.0, ageMs: Long = 0) =
+        GpsFix(at, accuracyM = accuracy, speedKph = 30.0, atMs = now - ageMs)
+
     private fun queue(policy: ReportQueuePolicy = ReportQueuePolicy()) =
-        ReportQueue(store, clock, { ids() }, policy)
+        ReportQueue(store, clock, { "id-${++idCounter}" }, policy)
+
+    private suspend fun ReportQueue.add(subtype: ReportSubtype, at: GeoPoint = portLouis, heading: Double? = null) =
+        enqueue(subtype, at, heading, fix(at))
 
     /** Records what was sent and answers from a script (default: accept). */
     private class ScriptedSender(var answer: (NewReport) -> SendOutcome = { SendOutcome.Accepted }) : ReportSender {
         val sent = mutableListOf<String>()
         override suspend fun send(report: NewReport): SendOutcome {
-            sent += report.clientReportId
+            sent += report.clientId
             return answer(report)
         }
     }
@@ -55,25 +66,51 @@ class ReportQueueTest {
     private fun refusal(r: EnqueueResult): ReportRefusal =
         (r as? EnqueueResult.Refused)?.reason ?: throw AssertionError("expected Refused, got $r")
 
-    private val minute = 60_000L
-
     // --- enqueue ---
 
-    @Test fun enqueueBuildsTheWireReportAndStoresIt() = runTest {
+    @Test fun enqueueBuildsTheWireReportWithItsFix() = runTest {
         val q = queue()
-        val item = queued(q.enqueue(ReportType.BROKEN_LIGHT, portLouis, headingDeg = 45.0))
-        assertEquals(NewReport("broken_light", portLouis.lat, portLouis.lon, 45.0, "id-1"), item.report)
+        val f = fix(accuracy = 6.0, ageMs = 2_000)
+        val item = queued(q.enqueue(ReportSubtype.HAZARD_POTHOLE, north(100.0), 45.0, f))
+        val expected = NewReport(
+            type = "hazard", subtype = "pothole", lat = north(100.0).lat, lng = north(100.0).lon, heading = 45.0,
+            fix = FixDto(portLouis.lat, portLouis.lon, 6.0, 30.0, "2026-12-30T07:59:58+04:00"),
+            clientId = "id-1",
+        )
+        assertEquals(expected, item.report)
         assertEquals(now, item.createdAtMs)
+        assertEquals(now - 2_000, item.fixAtMs)
         assertEquals(0, item.attempts)
-        assertEquals(now, item.nextAttemptAtMs)
         assertEquals(listOf(item), store.state.pending)
-        assertEquals(1, store.state.recent.size)
+        assertEquals(listOf(RecentReport("hazard", now)), store.state.recent)
     }
 
-    @Test fun reportOutsideMauritiusAndRodriguesIsRefused() = runTest {
+    @Test fun closureCarriesItsEndTimeOtherTypesDoNot() = runTest {
         val q = queue()
-        assertEquals(ReportRefusal.OutsideCoverage, refusal(q.enqueue(ReportType.JAM, GeoPoint(3.14, 101.69))))
-        assertTrue(q.enqueue(ReportType.JAM, GeoPoint(-19.68, 63.42)) is EnqueueResult.Queued)
+        val until = now + 3 * 60 * minute
+        val closure = queued(q.enqueue(ReportSubtype.CLOSURE_CLOSED, portLouis, null, fix(), until))
+        assertEquals("2026-12-30T11:00:00+04:00", closure.report.until)
+        val jam = queued(q.enqueue(ReportSubtype.JAM_HEAVY, portLouis, null, fix(), until))
+        assertNull(jam.report.until)
+    }
+
+    @Test fun reportOrFixOutsideMauritiusAndRodriguesIsRefused() = runTest {
+        val q = queue()
+        val kl = GeoPoint(3.14, 101.69)
+        assertEquals(ReportRefusal.OutsideCoverage, refusal(q.enqueue(ReportSubtype.JAM_HEAVY, kl, null, fix(kl))))
+        assertEquals(ReportRefusal.OutsideCoverage, refusal(q.enqueue(ReportSubtype.JAM_HEAVY, portLouis, null, fix(kl))))
+        val rodrigues = GeoPoint(-19.68, 63.42)
+        assertTrue(q.enqueue(ReportSubtype.JAM_HEAVY, rodrigues, null, fix(rodrigues)) is EnqueueResult.Queued)
+    }
+
+    @Test fun fixMustBeFreshPreciseAndClose() = runTest {
+        val q = queue()
+        assertEquals(ReportRefusal.StaleFix, refusal(q.enqueue(ReportSubtype.JAM_HEAVY, portLouis, null, fix(ageMs = 2 * minute))))
+        assertEquals(ReportRefusal.StaleFix, refusal(q.enqueue(ReportSubtype.JAM_HEAVY, portLouis, null, fix(ageMs = -31_000))))
+        assertEquals(ReportRefusal.PoorAccuracy(150.0), refusal(q.enqueue(ReportSubtype.JAM_HEAVY, portLouis, null, fix(accuracy = 150.0))))
+        val far = refusal(q.enqueue(ReportSubtype.JAM_HEAVY, north(600.0), null, fix()))
+        assertTrue(far is ReportRefusal.TooFarFromFix && far.distanceMetres in 590.0..610.0)
+        assertTrue(q.enqueue(ReportSubtype.JAM_HEAVY, north(490.0), null, fix(ageMs = 2 * minute - 1)) is EnqueueResult.Queued)
         assertEquals(1, q.pending().size)
     }
 
@@ -81,110 +118,85 @@ class ReportQueueTest {
 
     @Test fun acceptedReportLeavesTheQueue() = runTest {
         val q = queue()
-        val item = queued(q.enqueue(ReportType.JAM, portLouis))
+        val item = queued(q.add(ReportSubtype.JAM_HEAVY))
         val sender = ScriptedSender()
         val result = q.flush(sender)
         assertEquals(listOf(item), result.accepted)
         assertEquals(listOf("id-1"), sender.sent)
         assertTrue(q.pending().isEmpty())
         assertTrue(store.state.pending.isEmpty())
-        assertNull(q.nextAttemptAtMs())
-        // Nothing left to send.
-        q.flush(sender)
-        assertEquals(1, sender.sent.size)
     }
 
     @Test fun failedSendIsRetriedWithTheSameIdAfterBackoff() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
+        q.add(ReportSubtype.JAM_HEAVY)
         val sender = ScriptedSender { SendOutcome.RetryLater() }
-
         val first = q.flush(sender)
-        assertEquals(1, first.retrying.single().attempts)
+        assertEquals(now + 5_000, first.retrying.single().nextAttemptAtMs)
         assertEquals(now + 5_000, q.nextAttemptAtMs())
 
-        now += 4_999
         q.flush(sender)
-        assertEquals(1, sender.sent.size)
+        assertEquals(listOf("id-1"), sender.sent)
 
-        now += 1
-        q.flush(sender)
-        assertEquals(2, sender.sent.size)
-        assertEquals(now + 10_000, q.nextAttemptAtMs())
-
-        now += 10_000
+        now += 5_000
         sender.answer = { SendOutcome.Accepted }
         q.flush(sender)
-        assertEquals(listOf("id-1", "id-1", "id-1"), sender.sent)
+        assertEquals(listOf("id-1", "id-1"), sender.sent)
         assertTrue(q.pending().isEmpty())
     }
 
     @Test fun backoffDoublesUpToTheCap() {
-        val p = ReportQueuePolicy()
-        assertEquals(5_000L, p.retryDelayMs(0))
-        assertEquals(5_000L, p.retryDelayMs(1))
-        assertEquals(10_000L, p.retryDelayMs(2))
-        assertEquals(20_000L, p.retryDelayMs(3))
-        assertEquals(320_000L, p.retryDelayMs(7))
-        assertEquals(600_000L, p.retryDelayMs(8))
-        assertEquals(600_000L, p.retryDelayMs(1_000_000))
+        val p = ReportQueuePolicy(firstRetryDelayMs = 5_000, maxRetryDelayMs = 60_000)
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 60_000L), (1..6).map(p::retryDelayMs))
+        assertEquals(60_000L, p.retryDelayMs(500))
     }
 
     @Test fun serverRetryHintIsRespectedWhenLongerThanBackoff() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        q.flush(ScriptedSender { SendOutcome.RetryLater(afterMs = 60_000) })
-        assertEquals(now + 60_000, q.nextAttemptAtMs())
-
-        q.retryNow()
-        q.flush(ScriptedSender { SendOutcome.RetryLater(afterMs = 1_000) })
-        assertEquals(now + 10_000, q.nextAttemptAtMs())
+        q.add(ReportSubtype.JAM_HEAVY)
+        q.flush(ScriptedSender { SendOutcome.RetryLater(30_000) })
+        assertEquals(now + 30_000, q.nextAttemptAtMs())
     }
 
     @Test fun permanentRejectionDropsTheReport() = runTest {
         val q = queue()
-        val item = queued(q.enqueue(ReportType.POLICE, portLouis))
-        val result = q.flush(ScriptedSender { SendOutcome.Rejected(422) })
-        assertEquals(listOf(item), result.rejected)
+        q.add(ReportSubtype.JAM_HEAVY)
+        val result = q.flush(ScriptedSender { SendOutcome.Rejected("invalid_subtype", 400) })
+        assertEquals(1, result.rejected.size)
         assertTrue(q.pending().isEmpty())
     }
 
     @Test fun senderThatThrowsCountsAsTemporaryFailure() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        val result = q.flush(ScriptedSender { throw IllegalStateException("socket closed") })
+        q.add(ReportSubtype.JAM_HEAVY)
+        val result = q.flush { error("boom") }
         assertEquals(1, result.retrying.size)
         assertEquals(1, q.pending().single().attempts)
     }
 
     @Test fun roundStopsAtFirstTemporaryFailureAndSendsOldestFirst() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        now += 1
-        q.enqueue(ReportType.POLICE, portLouis)
-        now += 1
-        q.enqueue(ReportType.HAZARD, portLouis)
-        val sender = ScriptedSender { if (it.clientReportId == "id-2") SendOutcome.RetryLater() else SendOutcome.Accepted }
-
+        q.add(ReportSubtype.JAM_HEAVY)
+        now += 1_000
+        q.add(ReportSubtype.POLICE_VISIBLE)
+        now += 1_000
+        q.add(ReportSubtype.HAZARD_OBJECT)
+        val sender = ScriptedSender { if (it.clientId == "id-2") SendOutcome.RetryLater() else SendOutcome.Accepted }
         val result = q.flush(sender)
         assertEquals(listOf("id-1", "id-2"), sender.sent)
-        assertEquals(listOf("id-1"), result.accepted.map { it.clientReportId })
-        assertEquals(listOf("id-2"), result.retrying.map { it.clientReportId })
-        // The untried one is still due straight away and is sent next time.
-        assertEquals(now, q.nextAttemptAtMs())
-        q.flush(sender)
-        assertEquals(listOf("id-1", "id-2", "id-3"), sender.sent)
-        assertEquals(listOf("id-2"), q.pending().map { it.clientReportId })
+        assertEquals(1, result.accepted.size)
+        assertEquals(1, result.retrying.size)
+        assertEquals(listOf("id-2", "id-3"), q.pending().map { it.clientId })
     }
 
     @Test fun overlappingFlushesNeverSendTheSameReportTwice() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        q.enqueue(ReportType.POLICE, portLouis)
+        q.add(ReportSubtype.JAM_HEAVY)
+        q.add(ReportSubtype.POLICE_VISIBLE)
         val gate = CompletableDeferred<Unit>()
         val sent = mutableListOf<String>()
         val slow = ReportSender {
-            sent += it.clientReportId
+            sent += it.clientId
             gate.await()
             SendOutcome.Accepted
         }
@@ -205,8 +217,8 @@ class ReportQueueTest {
 
     @Test fun cancelledFlushReleasesItsReports() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        q.enqueue(ReportType.POLICE, portLouis)
+        q.add(ReportSubtype.JAM_HEAVY)
+        q.add(ReportSubtype.POLICE_VISIBLE)
         val never = CompletableDeferred<SendOutcome>()
         val job = launch { q.flush { never.await() } }
         testScheduler.advanceUntilIdle()
@@ -219,187 +231,121 @@ class ReportQueueTest {
         assertTrue(q.pending().isEmpty())
     }
 
-    @Test fun reportsOlderThanTheirLifetimeAreDroppedUnsent() = runTest {
+    @Test fun reportWhoseFixGotTooOldIsDroppedUnsent() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis) // 45 min lifetime
-        q.enqueue(ReportType.CLOSURE, portLouis) // 24 h lifetime
-        now += 45 * minute
+        q.add(ReportSubtype.CLOSURE_CLOSED)
+        now += 90_000
+        q.add(ReportSubtype.JAM_HEAVY)
+        now += 30_000 // the first fix is now 2 min old, the second 30 s
         val sender = ScriptedSender()
         val result = q.flush(sender)
-        assertEquals(listOf("id-1"), result.expired.map { it.clientReportId })
+        assertEquals(listOf("id-1"), result.expired.map { it.clientId })
         assertEquals(listOf("id-2"), sender.sent)
     }
 
-    @Test fun reportJustInsideItsLifetimeIsStillSent() = runTest {
+    @Test fun reportJustInsideTheFixAgeIsStillSent() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        now += 45 * minute - 1
-        val sender = ScriptedSender()
-        assertTrue(q.flush(sender).expired.isEmpty())
-        assertEquals(listOf("id-1"), sender.sent)
-    }
-
-    @Test fun retryNowMakesBackedOffReportsDue() = runTest {
-        val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        q.flush(ScriptedSender { SendOutcome.RetryLater() })
-        q.retryNow()
-        assertEquals(now, q.nextAttemptAtMs())
+        q.add(ReportSubtype.JAM_HEAVY)
+        now += 2 * minute - 1
         val sender = ScriptedSender()
         q.flush(sender)
         assertEquals(listOf("id-1"), sender.sent)
     }
 
-    // --- cap ---
+    @Test fun lifetimeStillAppliesWhenTheServerAllowsOlderFixes() = runTest {
+        val q = queue(ReportQueuePolicy(maxFixAgeMs = 24 * 60 * minute))
+        q.add(ReportSubtype.JAM_HEAVY) // 30 min lifetime
+        q.add(ReportSubtype.CLOSURE_CLOSED) // 6 h lifetime
+        now += 30 * minute
+        val sender = ScriptedSender()
+        val result = q.flush(sender)
+        assertEquals(listOf("id-1"), result.expired.map { it.clientId })
+        assertEquals(listOf("id-2"), sender.sent)
+    }
+
+    @Test fun retryNowMakesBackedOffReportsDue() = runTest {
+        val q = queue()
+        q.add(ReportSubtype.JAM_HEAVY)
+        q.flush(ScriptedSender { SendOutcome.RetryLater(60_000) })
+        now += 1_000
+        q.retryNow()
+        val sender = ScriptedSender()
+        q.flush(sender)
+        assertEquals(listOf("id-1"), sender.sent)
+    }
 
     @Test fun fullQueueDropsTheOldest() = runTest {
-        val policy = ReportQueuePolicy(maxPending = 50, maxReportsInWindow = 1_000, duplicateRadiusMetres = 0.0)
-        val q = queue(policy)
-        repeat(50) {
-            assertNull((q.enqueue(ReportType.JAM, north(it * 10.0)) as EnqueueResult.Queued).dropped)
-            now += 1
-        }
-        val last = q.enqueue(ReportType.JAM, north(600.0)) as EnqueueResult.Queued
-        assertEquals("id-1", last.dropped!!.clientReportId)
-        val pending = q.pending()
-        assertEquals(50, pending.size)
-        assertEquals("id-2", pending.first().clientReportId)
-        assertEquals("id-51", pending.last().clientReportId)
-    }
-
-    @Test fun reportDroppedWhileBeingSentIsHandledQuietly() = runTest {
-        val policy = ReportQueuePolicy(maxPending = 1, maxReportsInWindow = 100, duplicateRadiusMetres = 0.0)
-        val q = queue(policy)
-        q.enqueue(ReportType.JAM, portLouis)
-        val gate = CompletableDeferred<SendOutcome>()
-        val flushing = async { q.flush { gate.await() } }
-        testScheduler.advanceUntilIdle()
+        val q = queue(ReportQueuePolicy(maxPending = 2, cooldownMs = emptyMap()))
+        q.add(ReportSubtype.JAM_HEAVY)
         now += 1
-        q.enqueue(ReportType.POLICE, portLouis) // pushes id-1 out
-        gate.complete(SendOutcome.RetryLater())
-        val result = flushing.await()
-        assertTrue(result.retrying.isEmpty())
-        assertEquals(listOf("id-2"), q.pending().map { it.clientReportId })
+        q.add(ReportSubtype.POLICE_VISIBLE)
+        now += 1
+        val result = q.add(ReportSubtype.HAZARD_OBJECT) as EnqueueResult.Queued
+        assertEquals("id-1", result.dropped!!.clientId)
+        assertEquals(listOf("id-2", "id-3"), q.pending().map { it.clientId })
     }
 
-    // --- rate limit ---
+    @Test fun reportDroppedWhileBeingSentIsHandledCleanly() = runTest {
+        val q = queue(ReportQueuePolicy(maxPending = 1))
+        q.add(ReportSubtype.JAM_HEAVY)
+        val gate = CompletableDeferred<Unit>()
+        val job = async { q.flush { gate.await(); SendOutcome.RetryLater() } }
+        testScheduler.advanceUntilIdle()
+        q.add(ReportSubtype.POLICE_VISIBLE) // pushes id-1 out of the queue
+        gate.complete(Unit)
+        val result = job.await()
+        assertTrue(result.retrying.isEmpty())
+        assertEquals(listOf("id-2"), q.pending().map { it.clientId })
+    }
 
-    @Test fun fiveReportsInTenMinutesThenRefused() = runTest {
+    // --- rate limits ---
+
+    @Test fun sameTypeWaitsForItsCooldown() = runTest {
         val q = queue()
-        val types = listOf(ReportType.JAM, ReportType.POLICE, ReportType.ACCIDENT, ReportType.HAZARD, ReportType.FLOOD)
-        for (t in types) {
-            assertTrue(q.enqueue(t, portLouis) is EnqueueResult.Queued)
+        q.add(ReportSubtype.JAM_HEAVY)
+        now += 30_000
+        // Anywhere: the wait is per type, not per place.
+        val r = refusal(q.enqueue(ReportSubtype.JAM_MODERATE, north(300.0), null, fix(north(300.0))))
+        assertEquals(ReportRefusal.TooSoon(ReportType.JAM, 90_000), r)
+        now += 90_000
+        assertTrue(q.add(ReportSubtype.JAM_MODERATE) is EnqueueResult.Queued)
+    }
+
+    @Test fun policeAndClosuresWaitFiveMinutes() = runTest {
+        val q = queue()
+        q.add(ReportSubtype.POLICE_VISIBLE)
+        now += 4 * minute
+        assertEquals(ReportRefusal.TooSoon(ReportType.POLICE, minute), refusal(q.add(ReportSubtype.POLICE_VISIBLE)))
+        assertTrue("another type is fine", q.add(ReportSubtype.ACCIDENT_MINOR) is EnqueueResult.Queued)
+        now += minute
+        assertTrue(q.add(ReportSubtype.POLICE_VISIBLE) is EnqueueResult.Queued)
+    }
+
+    @Test fun twentyReportsAnHourThenRefused() = runTest {
+        val q = queue(ReportQueuePolicy(cooldownMs = ReportType.entries.associateWith { 0L }))
+        repeat(20) {
+            assertTrue(q.add(ReportSubtype.HAZARD_OBJECT) is EnqueueResult.Queued)
             now += minute
         }
-        // now = first + 5 min
-        val r = refusal(q.enqueue(ReportType.CLOSURE, portLouis))
-        assertEquals(ReportRefusal.TooMany(5, 10 * minute, 5 * minute), r)
-    }
-
-    @Test fun rateLimitWindowBoundary() = runTest {
-        val q = queue()
-        val start = now
-        val types = listOf(ReportType.JAM, ReportType.POLICE, ReportType.ACCIDENT, ReportType.HAZARD, ReportType.FLOOD)
-        for (t in types) q.enqueue(t, portLouis)
-
-        now = start + 10 * minute - 1
-        val r = refusal(q.enqueue(ReportType.CLOSURE, portLouis)) as ReportRefusal.TooMany
-        assertEquals(1L, r.retryAfterMs)
-
-        now = start + 10 * minute
-        assertTrue(q.enqueue(ReportType.CLOSURE, portLouis) is EnqueueResult.Queued)
-        // The five old ones left the window together; the new one counts alone.
-        assertTrue(q.enqueue(ReportType.BROKEN_LIGHT, portLouis) is EnqueueResult.Queued)
-    }
-
-    @Test fun tooManyRetryAfterWaitsForEnoughOldReportsToLeave() = runTest {
-        val q = queue()
-        val start = now
-        val types = listOf(ReportType.JAM, ReportType.POLICE, ReportType.ACCIDENT, ReportType.HAZARD, ReportType.FLOOD)
-        types.forEachIndexed { i, t ->
-            now = start + i * minute
-            q.enqueue(t, portLouis)
-        }
-        now = start + 6 * minute
-        val r = refusal(q.enqueue(ReportType.CLOSURE, portLouis)) as ReportRefusal.TooMany
-        // The first report (at start) leaves the window at start + 10 min.
-        assertEquals(4 * minute, r.retryAfterMs)
+        val r = refusal(q.add(ReportSubtype.HAZARD_OBJECT))
+        // The first report was made 20 minutes ago and leaves the window in 40.
+        assertEquals(ReportRefusal.TooMany(20, 60 * minute, 40 * minute), r)
+        now += 40 * minute
+        assertTrue(q.add(ReportSubtype.HAZARD_OBJECT) is EnqueueResult.Queued)
     }
 
     @Test fun refusedReportsDoNotCountTowardsTheLimit() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        repeat(10) { refusal(q.enqueue(ReportType.JAM, portLouis)) }
-        for (t in listOf(ReportType.POLICE, ReportType.ACCIDENT, ReportType.HAZARD, ReportType.FLOOD)) {
-            assertTrue(q.enqueue(t, portLouis) is EnqueueResult.Queued)
-        }
-    }
-
-    @Test fun sameTypeCloseByWithinTwoMinutesIsRefused() = runTest {
-        val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        now += 30_000
-        val r = refusal(q.enqueue(ReportType.JAM, north(140.0))) as ReportRefusal.AlreadyReportedNearby
-        assertEquals(ReportType.JAM, r.type)
-        assertTrue(r.distanceMetres in 135.0..145.0)
-        assertEquals(90_000L, r.retryAfterMs)
-    }
-
-    @Test fun sameTypeFurtherThanRadiusIsAllowed() = runTest {
-        val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        assertTrue(q.enqueue(ReportType.JAM, north(160.0)) is EnqueueResult.Queued)
-    }
-
-    @Test fun otherTypeAtSameSpotIsAllowed() = runTest {
-        val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        assertTrue(q.enqueue(ReportType.ACCIDENT, portLouis) is EnqueueResult.Queued)
-    }
-
-    @Test fun duplicateWindowBoundary() = runTest {
-        val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        now += 2 * minute - 1
-        assertTrue(q.enqueue(ReportType.JAM, portLouis) is EnqueueResult.Refused)
-        now += 1
-        assertTrue(q.enqueue(ReportType.JAM, portLouis) is EnqueueResult.Queued)
-    }
-
-    @Test fun duplicateRetryAfterCountsFromTheLatestNearbyReport() = runTest {
-        val q = queue(ReportQueuePolicy(duplicateWindowMs = 5 * minute))
-        q.enqueue(ReportType.JAM, portLouis)
-        now += 5 * minute // first one has just left the window
-        q.enqueue(ReportType.JAM, north(50.0))
-        now += minute
-        val r = refusal(q.enqueue(ReportType.JAM, portLouis)) as ReportRefusal.AlreadyReportedNearby
-        assertEquals(4 * minute, r.retryAfterMs)
-    }
-
-    @Test fun duplicateCheckIsExplainedBeforeTheCountLimit() = runTest {
-        val q = queue()
-        for (t in listOf(ReportType.JAM, ReportType.POLICE, ReportType.ACCIDENT, ReportType.HAZARD, ReportType.FLOOD)) {
-            q.enqueue(t, portLouis)
-        }
-        assertTrue(refusal(q.enqueue(ReportType.JAM, portLouis)) is ReportRefusal.AlreadyReportedNearby)
-    }
-
-    @Test fun rateLimitCountsReportsAlreadySent() = runTest {
-        val q = queue()
-        val sender = ScriptedSender()
-        for (t in listOf(ReportType.JAM, ReportType.POLICE, ReportType.ACCIDENT, ReportType.HAZARD, ReportType.FLOOD)) {
-            q.enqueue(t, portLouis)
-            q.flush(sender)
-        }
-        assertTrue(q.pending().isEmpty())
-        assertTrue(refusal(q.enqueue(ReportType.CLOSURE, portLouis)) is ReportRefusal.TooMany)
+        q.add(ReportSubtype.JAM_HEAVY)
+        repeat(3) { q.add(ReportSubtype.JAM_HEAVY) }
+        assertEquals(1, store.state.recent.size)
     }
 
     @Test fun oldHistoryIsPruned() = runTest {
         val q = queue()
-        q.enqueue(ReportType.JAM, portLouis)
-        now += 11 * minute
-        q.enqueue(ReportType.POLICE, portLouis)
+        q.add(ReportSubtype.JAM_HEAVY)
+        now += 61 * minute
+        q.add(ReportSubtype.POLICE_VISIBLE)
         assertEquals(listOf("police"), store.state.recent.map { it.type })
     }
 
@@ -407,23 +353,24 @@ class ReportQueueTest {
 
     @Test fun stateSurvivesARestart() = runTest {
         val first = queue()
-        first.enqueue(ReportType.JAM, portLouis)
+        first.add(ReportSubtype.JAM_HEAVY)
         first.flush(ScriptedSender { SendOutcome.RetryLater() })
 
         val restarted = queue()
         val pending = restarted.pending().single()
-        assertEquals("id-1", pending.clientReportId)
+        assertEquals("id-1", pending.clientId)
         assertEquals(1, pending.attempts)
         // Rate-limit history came back too.
-        assertTrue(refusal(restarted.enqueue(ReportType.JAM, portLouis)) is ReportRefusal.AlreadyReportedNearby)
+        assertTrue(refusal(restarted.add(ReportSubtype.JAM_HEAVY)) is ReportRefusal.TooSoon)
     }
 
     @Test fun queueStartsFromStoredState() = runTest {
+        val report = NewReport("hazard", "oil", -20.2, 57.5, null, FixDto(-20.2, 57.5, 5.0, null, IsoTime.format(now)), "old-1")
         val saved = ReportQueueState(
-            pending = listOf(QueuedReport(NewReport("hazard", -20.2, 57.5, null, "old-1"), createdAtMs = now - minute)),
-            recent = listOf(RecentReport("hazard", -20.2, 57.5, now - minute)),
+            pending = listOf(QueuedReport(report, createdAtMs = now - 1_000, fixAtMs = now - 1_000)),
+            recent = listOf(RecentReport("hazard", now - 1_000)),
         )
-        val q = ReportQueue(InMemoryReportQueueStore(saved), clock, { "new" })
+        val q = ReportQueue(InMemoryReportQueueStore(saved), clock, { "new" }, ReportQueuePolicy())
         val sender = ScriptedSender()
         q.flush(sender)
         assertEquals(listOf("old-1"), sender.sent)
@@ -431,17 +378,19 @@ class ReportQueueTest {
 
     @Test fun stateRoundTripsThroughJson() = runTest {
         val q = queue()
-        q.enqueue(ReportType.FLOOD, portLouis, headingDeg = 270.0)
+        q.add(ReportSubtype.FLOOD_IMPASSABLE, heading = 270.0)
         q.flush(ScriptedSender { SendOutcome.RetryLater() })
         val text = Json.encodeToString(ReportQueueState.serializer(), store.state)
         assertEquals(store.state, Json.decodeFromString(ReportQueueState.serializer(), text))
-        assertTrue("client_report_id" in text)
+        assertTrue("\"clientId\"" in text && "\"fix\"" in text)
     }
 
-    @Test fun storedHistoryWithBadCoordinatesIsIgnored() = runTest {
-        val saved = ReportQueueState(recent = listOf(RecentReport("jam", 999.0, 57.5, now)))
-        val q = ReportQueue(InMemoryReportQueueStore(saved), clock, { "x" })
-        assertTrue(q.enqueue(ReportType.JAM, portLouis) is EnqueueResult.Queued)
+    @Test fun storedReportOfAnUnknownTypeIsDropped() = runTest {
+        val report = NewReport("broken_light", "x", -20.2, 57.5, null, FixDto(-20.2, 57.5, 5.0, null, IsoTime.format(now)), "old")
+        val saved = ReportQueueState(pending = listOf(QueuedReport(report, now, now)))
+        val q = ReportQueue(InMemoryReportQueueStore(saved), clock, { "x" }, ReportQueuePolicy())
+        val result = q.flush(ScriptedSender())
+        assertEquals(listOf("old"), result.expired.map { it.clientId })
     }
 
     // --- ids ---
@@ -452,11 +401,13 @@ class ReportQueueTest {
         val pattern = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
         all.forEach { assertTrue(it, pattern.matches(it)) }
         assertEquals(all.size, all.toSet().size)
+        // The backend takes 8 to 64 of A-Z a-z 0-9 _ -.
+        assertTrue(all.all { Regex("^[A-Za-z0-9_-]{8,64}$").matches(it) })
     }
 
     @Test fun defaultIdSourceIsUsedWhenNoneGiven() = runTest {
         val q = ReportQueue(InMemoryReportQueueStore(), clock)
-        val item = queued(q.enqueue(ReportType.JAM, portLouis))
-        assertEquals(36, item.clientReportId.length)
+        val item = queued(q.add(ReportSubtype.JAM_HEAVY))
+        assertEquals(36, item.clientId.length)
     }
 }

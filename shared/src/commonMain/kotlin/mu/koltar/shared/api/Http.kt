@@ -1,8 +1,8 @@
 package mu.koltar.shared.api
 
 /**
- * The few HTTP pieces the API client needs. Each phone platform supplies an [HttpTransport]
- * (OkHttp on Android, URLSession on iOS), so this module stays free of platform code.
+ * The few HTTP pieces the services need. The default [HttpTransport] is [KtorTransport]
+ * (OkHttp on Android, URLSession on iOS); tests pass a fake.
  */
 enum class HttpMethod { GET, POST }
 
@@ -26,37 +26,12 @@ data class HttpResponse(
 /**
  * Sends one request and returns whatever status the server answered with.
  *
- * Throws when no answer arrived at all (no signal, DNS failure, timeout, TLS error); the
- * client turns that into [ApiResult.NetworkError]. Non-2xx statuses must be returned, not thrown.
+ * Throws when no answer arrived at all (no signal, DNS failure, timeout, TLS error), preferably
+ * a [mu.koltar.shared.KoltarException] with code `network` or `timeout`; anything else thrown
+ * is treated as `network`. Non-2xx statuses must be returned, not thrown.
  */
 fun interface HttpTransport {
     suspend fun execute(request: HttpRequest): HttpResponse
-}
-
-/** Result of one API call. */
-sealed interface ApiResult<out T> {
-    data class Ok<T>(val value: T) : ApiResult<T>
-
-    /** No answer from the server. Always worth retrying later. */
-    data class NetworkError(val message: String) : ApiResult<Nothing>
-
-    /**
-     * The server answered with a non-2xx status. [retryAfterMs] comes from a `Retry-After`
-     * header given in seconds, when there is one.
-     */
-    data class HttpError(val status: Int, val body: String = "", val retryAfterMs: Long? = null) :
-        ApiResult<Nothing> {
-        /** 4xx statuses that will fail the same way however often they are retried. */
-        val isPermanent: Boolean get() = status in 400..499 && status !in TEMPORARY_4XX
-
-        private companion object {
-            /** 401: the token may be refreshed. 408/425/429: timing problems on the server side. */
-            val TEMPORARY_4XX = setOf(401, 408, 425, 429)
-        }
-    }
-
-    /** A 2xx answer whose body could not be read. */
-    data class BadBody(val message: String) : ApiResult<Nothing>
 }
 
 /**

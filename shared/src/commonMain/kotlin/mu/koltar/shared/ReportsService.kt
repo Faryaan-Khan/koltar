@@ -1,0 +1,123 @@
+package mu.koltar.shared
+
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import mu.koltar.shared.api.AlongRouteRequest
+import mu.koltar.shared.api.ApiClient
+import mu.koltar.shared.api.FixDto
+import mu.koltar.shared.api.NewReport
+import mu.koltar.shared.api.ReportDto
+import mu.koltar.shared.api.SubmitResponseDto
+import mu.koltar.shared.api.VoteKind
+import mu.koltar.shared.api.VoteRequest
+import mu.koltar.shared.api.encodePathSegment
+import mu.koltar.shared.geo.BoundingBox
+import mu.koltar.shared.geo.GeoPoint
+import mu.koltar.shared.geo.Polyline6
+import mu.koltar.shared.reports.GpsFix
+import mu.koltar.shared.reports.Report
+import mu.koltar.shared.reports.ReportSender
+import mu.koltar.shared.reports.SendOutcome
+import mu.koltar.shared.time.IsoTime
+
+/**
+ * Reports in an area or along a route. Entries this app version cannot read (a type added on
+ * the server later, a malformed entry) are counted in [skipped] instead of failing the answer.
+ */
+data class ReportsSnapshot(val generatedAtMs: Long?, val reports: List<Report>, val skipped: Int)
+
+/** Answer to a new report. [merged] is true when it counted as a confirmation of [report]. */
+data class SubmitResult(val report: Report, val merged: Boolean)
+
+/** Answer to a vote. */
+sealed interface VoteResult {
+    data class Updated(val report: Report) : VoteResult
+
+    /** Enough "gone" votes: the report left the map. */
+    data object Removed : VoteResult
+}
+
+class ReportsService internal constructor(private val api: ApiClient) {
+
+    /** `GET /v1/reports?bbox=west,south,east,north`. The server allows boxes up to 0.5° on each side. */
+    @Throws(KoltarException::class, CancellationException::class)
+    suspend fun inArea(bbox: BoundingBox): ReportsSnapshot =
+        api.decode(api.get("/v1/reports?bbox=${bbox.toQuery()}"), ::readSnapshot)
+
+    /**
+     * `POST /v1/reports/along-route`: reports within [bufferM] metres of [route], nearest along
+     * the route first, each with [Report.distanceAlongM]. [DEFAULT_BUFFER_M] suits most roads.
+     */
+    @Throws(KoltarException::class, CancellationException::class)
+    suspend fun alongRoute(route: List<GeoPoint>, bufferM: Int): ReportsSnapshot {
+        require(route.size >= 2) { "a route needs at least two points" }
+        val body = ApiClient.json.encodeToString(AlongRouteRequest.serializer(), AlongRouteRequest(Polyline6.encode(route), bufferM))
+        return api.decode(api.post("/v1/reports/along-route", body), ::readSnapshot)
+    }
+
+    /** `POST /v1/reports`. Usually called through the offline queue via [sender]. */
+    @Throws(KoltarException::class, CancellationException::class)
+    suspend fun submit(report: NewReport): SubmitResult {
+        val body = ApiClient.json.encodeToString(NewReport.serializer(), report)
+        val answer = api.post("/v1/reports", body, ApiClient.Auth.DRIVER)
+        return api.decode(answer) { el ->
+            val dto = ApiClient.json.decodeFromJsonElement(SubmitResponseDto.serializer(), el)
+            val r = dto.report.toReport() ?: throw IllegalArgumentException("unknown report type ${dto.report.type}")
+            SubmitResult(r, dto.merged)
+        }
+    }
+
+    /** `POST /v1/reports/{id}/votes`. The voter must be within 1 km of the report. */
+    @Throws(KoltarException::class, CancellationException::class)
+    suspend fun vote(reportId: String, vote: VoteKind, fix: GpsFix): VoteResult {
+        require(reportId.isNotBlank()) { "report id is blank" }
+        val body = ApiClient.json.encodeToString(VoteRequest.serializer(), VoteRequest(vote, FixDto.from(fix)))
+        val answer = api.post("/v1/reports/${encodePathSegment(reportId)}/votes", body, ApiClient.Auth.DRIVER)
+        return api.decode(answer) { el ->
+            val obj = el as? JsonObject ?: throw IllegalArgumentException("expected an object")
+            if ((obj["removed"] as? JsonPrimitive)?.booleanOrNull == true) return@decode VoteResult.Removed
+            val reportEl = obj["report"] ?: obj
+            val dto = ApiClient.json.decodeFromJsonElement(ReportDto.serializer(), reportEl)
+            VoteResult.Updated(dto.toReport() ?: throw IllegalArgumentException("unknown report type ${dto.type}"))
+        }
+    }
+
+    /** Lets the offline queue send through this service. */
+    fun sender(): ReportSender = ReportSender { report ->
+        try {
+            submit(report)
+            SendOutcome.Accepted
+        } catch (e: KoltarException) {
+            e.toSendOutcome()
+        }
+    }
+
+    companion object {
+        const val DEFAULT_BUFFER_M = 60
+    }
+}
+
+/**
+ * How the offline queue treats a failed send. A 2xx with an unreadable body still means the
+ * server stored the report, so it is not sent again.
+ */
+fun KoltarException.toSendOutcome(): SendOutcome = when {
+    serverAccepted -> SendOutcome.Accepted
+    isPermanent -> SendOutcome.Rejected(code, httpStatus)
+    else -> SendOutcome.RetryLater(retryAfterMs)
+}
+
+internal fun readSnapshot(root: JsonElement): ReportsSnapshot {
+    val obj = root as? JsonObject ?: throw IllegalArgumentException("expected an object")
+    val list = obj["reports"] as? JsonArray ?: throw IllegalArgumentException("missing reports")
+    val generatedAt = IsoTime.parseOrNull((obj["generatedAt"] as? JsonPrimitive)?.contentOrNull)
+    val reports = list.mapNotNull { el ->
+        runCatching { ApiClient.json.decodeFromJsonElement(ReportDto.serializer(), el).toReport() }.getOrNull()
+    }
+    return ReportsSnapshot(generatedAt, reports, skipped = list.size - reports.size)
+}
