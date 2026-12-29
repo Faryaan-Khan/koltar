@@ -136,7 +136,10 @@ def main(argv: list[str] | None = None, photon: PhotonClient | None = None) -> i
         "generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
         "source_csv": args.csv.name,
         "places": [o.place.to_json() for o in resolved],
-        "unresolved": [{"alias": o.row.alias, "osm_name": o.row.osm_name, "reason": o.reason} for o in unresolved],
+        "unresolved": [
+            {"alias": o.row.alias, "osm_name": o.row.osm_name, "confidence": o.row.confidence, "reason": o.reason}
+            for o in unresolved
+        ],
     }
     args.out.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"\n{len(resolved)} resolved, {len(unresolved)} unresolved -> {args.out}")

@@ -97,6 +97,28 @@ class SearchTest(ServiceTestCase):
             self.assertEqual(feature["properties"]["island"], "rod")
         self.assertEqual(self.fake.calls[-1][1]["bbox"], "63.25,-19.85,63.55,-19.6")
 
+    def test_contract_bbox_is_passed_in_photon_order(self):
+        # The app's default box covers both islands: minLon,minLat,maxLon,maxLat.
+        result = self.search(q="airport", bbox="56.5,-20.6,63.6,-19.6", lang="en", limit=8)
+        self.assertEqual(self.fake.calls[-1][0], "/api")
+        self.assertEqual(self.fake.calls[-1][1]["bbox"], "56.5,-20.6,63.6,-19.6")
+        self.assertEqual({f["properties"]["island"] for f in result["features"]}, {"mu", "rod"})
+
+    def test_bbox_filters_local_and_osm_results(self):
+        rodrigues = "63.25,-19.85,63.55,-19.6"
+        result = self.search(q="airport", bbox=rodrigues)
+        self.assertTrue(result["features"])
+        for feature in result["features"]:
+            lon, lat = feature["geometry"]["coordinates"]
+            self.assertTrue(63.25 <= lon <= 63.55 and -19.85 <= lat <= -19.6, feature["properties"]["name"])
+        self.assertEqual(names(self.search(q="caudan", bbox=rodrigues)), [])
+
+    def test_bbox_and_island_overlap(self):
+        self.search(q="caudan", bbox="57.4,-20.3,57.6,-20.1", island="mu")
+        self.assertEqual(self.fake.calls[-1][1]["bbox"], "57.4,-20.3,57.6,-20.1")
+        self.search(q="caudan", bbox="56.5,-20.6,63.6,-19.6", island="mu")
+        self.assertEqual(self.fake.calls[-1][1]["bbox"], "57.28,-20.56,57.85,-19.8")
+
     def test_outside_coverage_dropped(self):
         self.assertEqual(self.search(q="agalega")["features"], [])
         self.assertEqual(self.search(q="saint denis")["features"], [])
@@ -199,10 +221,21 @@ class ParamsTest(unittest.TestCase):
             {"q": "ab", "lat": "-20.1"},
             {"q": "ab", "lat": "x", "lon": "57"},
             {"q": "ab", "lat": "-120", "lon": "57"},
+            {"q": "ab", "bbox": "56.5,-20.6,63.6"},
+            {"q": "ab", "bbox": "63.6,-20.6,56.5,-19.6"},   # min and max swapped
+            {"q": "ab", "bbox": "-20.6,56.5,-19.6,63.6"},   # lat,lon order
+            {"q": "ab", "bbox": "a,b,c,d"},
+            {"q": "ab", "bbox": "nan,-20.6,63.6,-19.6"},
+            {"q": "ab", "bbox": "63.3,-19.8,63.5,-19.6", "island": "mu"},
         ]
         for query in bad:
             with self.subTest(query), self.assertRaises(BadRequest):
                 parse_search_params(query)
+
+    def test_bbox(self):
+        p = parse_search_params({"q": "ab", "bbox": "56.5,-20.6,63.6,-19.6"})
+        self.assertEqual((p.bbox.min_lon, p.bbox.min_lat, p.bbox.max_lon, p.bbox.max_lat), (56.5, -20.6, 63.6, -19.6))
+        self.assertIsNone(parse_search_params({"q": "ab", "bbox": ""}).bbox)
 
     def test_island_case(self):
         self.assertEqual(parse_search_params({"q": "ab", "island": "ROD"}).island, "rod")

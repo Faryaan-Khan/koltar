@@ -1,5 +1,9 @@
 """Search and reverse lookup as the gateway serves them (docs/api.md, sections 2 and 3).
 
+The parameters are Photon's own (``q``, ``lang``, ``limit``, ``lat``, ``lon``,
+``bbox`` as minLon,minLat,maxLon,maxLat), plus ``island``, so a client written
+for Photon's ``/api`` works unchanged against the gateway.
+
 Order of results for ``search``:
 1. local names that match strongly (exact, prefix or every word a prefix),
    best score first, then nearest to ``lat/lon`` when given;
@@ -17,7 +21,7 @@ from dataclasses import dataclass
 from typing import Mapping
 
 from . import matching
-from .islands import ISLANDS, distance_m, island_for
+from .islands import ISLANDS, BBox, distance_m, island_for
 from .local_names import LocalHit, LocalIndex, LocalPlace
 from .photon import PhotonClient, PhotonUnavailable
 
@@ -49,6 +53,19 @@ class SearchParams:
     lon: float | None = None
     limit: int = DEFAULT_LIMIT
     island: str | None = None
+    bbox: BBox | None = None
+
+    def area(self) -> BBox | None:
+        """The box results must fall in: ``bbox``, the island's box, or both overlapped."""
+        island_box = ISLANDS[self.island] if self.island else None
+        if self.bbox and island_box:
+            return self.bbox.intersection(island_box)
+        return self.bbox or island_box
+
+    def accepts(self, lat: float, lon: float) -> bool:
+        if self.island and island_for(lat, lon) != self.island:
+            return False
+        return self.bbox is None or self.bbox.contains(lat, lon)
 
 
 def pick_lang(value: str | None) -> str:
@@ -93,7 +110,21 @@ def parse_search_params(query: Mapping[str, str]) -> SearchParams:
     island = (query.get("island") or "").strip().lower() or None
     if island is not None and island not in ISLANDS:
         raise BadRequest("island must be mu or rod")
-    return SearchParams(q=q, lang=pick_lang(query.get("lang")), lat=lat, lon=lon, limit=limit, island=island)
+    bbox = None
+    raw_bbox = (query.get("bbox") or "").strip()
+    if raw_bbox:
+        try:
+            bbox = BBox.from_photon_param(raw_bbox)
+        except ValueError as exc:
+            raise BadRequest(str(exc)) from None
+        # Also catches a box sent as lat,lon: it then lands far from both islands.
+        if all(bbox.intersection(box) is None for box in ISLANDS.values()):
+            raise BadRequest("bbox covers neither Mauritius nor Rodrigues (order is minLon,minLat,maxLon,maxLat)")
+    params = SearchParams(q=q, lang=pick_lang(query.get("lang")), lat=lat, lon=lon, limit=limit, island=island,
+                          bbox=bbox)
+    if bbox is not None and island is not None and params.area() is None:
+        raise BadRequest("bbox does not overlap the island")
+    return params
 
 
 def _collection(features: list[dict]) -> dict:
@@ -153,7 +184,7 @@ class SearchService:
 
     def search(self, params: SearchParams) -> dict:
         """Place search. Raises PhotonUnavailable only when there is nothing local to show."""
-        hits = self.local.find(params.q, island=params.island)
+        hits = [h for h in self.local.find(params.q, island=params.island) if params.accepts(h.place.lat, h.place.lon)]
         strong = [h for h in hits if h.score >= matching.STRONG]
         weak = [h for h in hits if h.score < matching.STRONG]
         if params.lat is not None and params.lon is not None:
@@ -179,7 +210,7 @@ class SearchService:
                     lat=params.lat,
                     lon=params.lon,
                     limit=params.limit + _PHOTON_EXTRA,
-                    bbox=ISLANDS[params.island].as_photon_param() if params.island else None,
+                    bbox=area.as_photon_param() if (area := params.area()) else None,
                 )
             except PhotonUnavailable:
                 if not features and not weak:
@@ -192,7 +223,8 @@ class SearchService:
                 feature = _osm_feature(raw)
                 if feature is None:
                     continue
-                if params.island and feature["properties"]["island"] != params.island:
+                lon, lat = feature["geometry"]["coordinates"]
+                if not params.accepts(lat, lon):
                     continue
                 key = _osm_key(feature)
                 if key is not None:

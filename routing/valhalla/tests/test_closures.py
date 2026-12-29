@@ -204,3 +204,15 @@ def test_other_errors_pass_through(service, points):
     closures = closures_from_feed(fc(feature(_box(points, "M2"))))
     res = route_with_closures(service, dict(_req(points), costing="spaceship"), closures)
     assert res.status == 400 and "reason" not in res.body
+
+
+def test_until_and_type_from_the_current_feed():
+    ring = [[57.50, -20.16], [57.51, -20.16], [57.51, -20.17], [57.50, -20.16]]
+    poly = {"type": "Polygon", "coordinates": [ring]}
+    feed = {"type": "FeatureCollection", "generatedAt": "2026-12-30T12:00:00+04:00", "features": [
+        {"type": "Feature", "geometry": poly, "properties": {"id": "a", "type": "admin", "until": None}},
+        {"type": "Feature", "geometry": poly, "properties": {"id": "b", "type": "flood", "until": "2000-01-01T00:00:00+04:00",
+                                                             "expires_at": "2099-01-01T00:00:00Z"}},
+        {"type": "Feature", "geometry": poly, "properties": {"id": "c", "type": "closure", "until": "2099-01-01T00:00:00+04:00", "count": 3}},
+    ]}
+    assert [(c.id, c.kind) for c in closures_from_feed(feed)] == [("a", "admin"), ("c", "closure")]

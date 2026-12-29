@@ -10,6 +10,7 @@ standard library only) is what the gateway calls around it.
 | `build.sh` | Builds config, admins, tiles, `valhalla_tiles.tar` and `traffic.tar` from a country `.osm.pbf` |
 | `mu_routing/closures.py` | Closures feed to `exclude_polygons`; routes blocked by a closure |
 | `mu_routing/speeds.py` | Map-matches driver traces, keeps 15-minute median speeds per road segment |
+| `mu_routing/traffic_job.py` | Every 5 minutes: probes from the backend, speeds into `traffic.tar`, segment speeds back to the backend |
 | `mu_routing/traffic.py` | Reads and writes Valhalla's live traffic file in place |
 | `mu_routing/narrative.py` | French roundabout ordinals ("1re sortie", "3e sortie") |
 | `mu_routing/islands.py` | Main island / Rodrigues / outside coverage |
@@ -18,7 +19,8 @@ standard library only) is what the gateway calls around it.
 | `ci/routing.yml` | Test workflow (goes in `.github/workflows/`) |
 | `../test/network/` | Synthetic Mauritius test network shared by the routing team |
 
-The API these pieces serve is in [`docs/api.md`](../docs/api.md), sections 1, 4 and 5.
+The project contract (`contracts.md`, sections 2 and 5) is what these pieces
+serve; [`docs/api.md`](../docs/api.md) has the details.
 
 ## Build
 
@@ -81,7 +83,8 @@ edges so `traffic.tar` 2.5 to 5 MB, build peak memory 1 to 2 GB, build time
 - **Motorways.** Unnamed roads are announced by their `ref`, so "Turn right
   onto M1" / "Tournez à droite dans M1"; the same goes for M2, M3 and the A and
   B road numbers.
-- **Languages.** `en-GB` and `fr-FR`. Street names are read as signposted (the
+- **Languages.** `en-US`, `en-GB` and `fr-FR`, from `directions_options.language`
+  (what the App sends) or `language`. Street names are read as signposted (the
   OSM `name` tag) in both languages; `name:fr` is kept in the data but Valhalla
   does not swap names by request language.
 - **Islands.** There is no road between the main island and Rodrigues.
@@ -95,7 +98,7 @@ edges so `traffic.tar` 2.5 to 5 MB, build peak memory 1 to 2 GB, build time
 from mu_routing.client import ValhallaHttp
 from mu_routing.closures import closures_from_feed, route_with_closures
 
-closures = closures_from_feed(feed)           # GET <BACKEND_URL>/v1/closures.geojson
+closures = closures_from_feed(feed)           # GET <API_URL>/v1/closures.geojson
 result = route_with_closures(ValhallaHttp(), request, closures)
 # result.status, result.body, result.closures_applied (for X-Closures-Applied)
 ```
@@ -103,8 +106,9 @@ result = route_with_closures(ValhallaHttp(), request, closures)
 - Polygons are used as drawn (outer ring; holes are ignored so the whole
   area is avoided). Points become an octagon that contains the 25 m circle.
   Lines become one rectangle per segment, 25 m to each side and past each end.
-- Items whose `expires_at` has passed are skipped; items without a readable
-  `expires_at` stay until the backend drops them.
+- Items whose `until` has passed are skipped (`expires_at` is read when
+  `until` is missing); items without a readable end stay until the backend
+  drops them. The item's `type` (`admin`, `closure`, `flood`) is its kind.
 - Polygons the caller sent are kept; closures are added after them.
 - When the route fails with 442 (no path) or 171 (no road left near a
   location) and the same request without closures succeeds, the answer is 442
@@ -113,31 +117,71 @@ result = route_with_closures(ValhallaHttp(), request, closures)
 
 ## Live speeds
 
+The traffic job runs every 5 minutes, inside the gateway
+(`TRAFFIC_JOB=mu_routing.traffic_job:factory`) or on its own:
+
+```sh
+API_URL=https://api.example.mu INTERNAL_TOKEN=... VALHALLA_URL=http://localhost:8002 \
+  TRAFFIC_TAR=build/valhalla/traffic.tar python3 -m mu_routing.traffic_job      # --once: one cycle
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `API_URL` | required | Backend base URL |
+| `INTERNAL_TOKEN` | required | The backend's shared secret, sent as `Authorization: Bearer` |
+| `VALHALLA_URL` | `http://127.0.0.1:8002` | `valhalla_service` for `trace_attributes` |
+| `TRAFFIC_TAR` | `/data/traffic.tar` | Valhalla's live traffic file |
+| `TRAFFIC_INTERVAL_S` | `300` | Seconds between cycles |
+| `TRAFFIC_STATUS` | `traffic.status.json` next to `TRAFFIC_TAR` | Where each cycle's status is written for the gateway's `/status` |
+
+Each cycle:
+
+1. Takes probe batches with `GET {API_URL}/v1/internal/probes?limit=500`
+   (taken batches are deleted at the backend), again while a full page comes
+   back, 10 pages at most. Each batch is `{trip, points: [{lat, lng, t}]}`
+   with an opaque `trip` id of its own.
+2. Map-matches each batch with `trace_attributes` (`map_snap`, filters
+   `edge.id`, `edge.way_id`, `edge.speed`, `edge.forward`, `edge.length`,
+   shape indexes and `shape`). Every point gets a position along the matched
+   path; between two points the distance and time are shared out over the
+   edges in between, so each directed edge covered by at least half its
+   length (or 50 m) gets one speed. Time standing still counts. Pairs across a
+   gap in the match, going backwards, or faster than 180 km/h are dropped.
+   One batch that fails to match is dropped without stopping the cycle.
+3. Per edge, the median over the last 15 minutes is kept when at least 3
+   distinct trips saw it (pieces with the same `trip` id count once).
+4. Writes the medians into `traffic.tar` and clears every other slot, so
+   roads with too few trips go back to their normal speed. Only slots whose
+   value changes are written; `valhalla_service` maps the file and uses new
+   values on the next request.
+5. Posts the same medians to `POST {API_URL}/v1/internal/segment-speeds`:
+   `{at, speeds: [{wayId, dir, kph, freeFlowKph, samples, distinctTrips, at: {lat, lng, bearing}}]}`,
+   5,000 per request at most. Nothing under 3 distinct trips is ever posted.
+
+`wayId` is the edge's `edge.way_id`. `dir` comes from `edge.forward`, which is
+true when the directed edge runs in the OSM way's node order: `fwd` then,
+`bwd` otherwise (checked on the test network, where the M1 ways are drawn
+west to east and Church Street is drawn from A to W). `freeFlowKph` is
+`edge.speed`, which `trace_attributes` reports without live speeds because
+the job sends no `date_time`. `at` is the middle of the matched part of the
+edge, with the direction of travel there.
+
+A failed pull, load or post is logged and shown at `/status`; the next cycle
+tries again. Nothing is queued: the next post carries the speeds of that
+moment.
+
+The same steps by hand:
+
 ```python
 from mu_routing.speeds import LiveSpeeds
 from mu_routing.traffic import TrafficFile
 
 speeds = LiveSpeeds(ValhallaHttp())
-speeds.ingest(body["traces"])                  # POST /internal/speeds
-with TrafficFile("build/valhalla/traffic.tar") as traffic:   # every 5 minutes
+speeds.ingest(batches)                         # [{"trip": ..., "points": [...]}, ...]
+with TrafficFile("build/valhalla/traffic.tar") as traffic:
     speeds.flush(traffic)
+speeds.segment_speeds()                        # items for POST /v1/internal/segment-speeds
 ```
-
-1. Each trace is map-matched with `trace_attributes` (`map_snap`). Every point
-   gets a position along the matched path; between two points the distance
-   and time are shared out over the edges in between, so each directed edge
-   covered by at least half its length (or 50 m) gets one speed. Time standing
-   still counts. Pairs across a gap in the match, going backwards, or faster
-   than 180 km/h are dropped.
-2. Per edge, the median over the last 15 minutes is kept when at least 3
-   traces saw it. A trace may carry an optional `"trip"` token (random, one per
-   trip): pieces with the same token count once. Without tokens each 2-minute
-   piece counts on its own, so one driver on a long motorway edge can supply
-   several.
-3. `flush()` writes the medians into `traffic.tar` and clears every other
-   slot, so roads with too few traces go back to their normal speed. Only
-   slots whose value changes are written. `valhalla_service` maps the file and
-   uses new values on the next request.
 
 File format (from `baldr/traffictile.h` and `scripts/valhalla_build_extract`,
 Valhalla 3.9.3): `index.bin`, then one entry per tile named like the tile.
@@ -177,7 +221,9 @@ directory, start `valhalla_service` on a free local port, and check:
 
 Also tested: the one-way street, three slow drivers on the M1 rerouting
 traffic end to end, two drivers not being enough, speeds expiring after 15
-minutes, and the committed `.osm` matching its generator.
+minutes, the traffic job pulling three trips each way from a stand-in backend,
+moving the route off the M1 and posting the M1 way ids with `fwd` and `bwd`,
+and the committed `.osm` matching its generator.
 
 The test network config sets `loki.service_defaults.minimum_reachability` to
 1, because the Rodrigues road in it has only three nodes; real data keeps the
