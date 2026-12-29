@@ -15,6 +15,7 @@ struct SearchSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
@@ -138,7 +139,8 @@ struct SearchSheet: View {
                                 .foregroundStyle(KoltarColor.ink)
                                 .frame(width: 52, height: 52)
                                 .background(KoltarColor.tintedFill, in: .circle)
-                            Text(L10n.string(category.labelKey))
+                            // Long French labels break with a hyphen inside their column.
+                            Text(SoftHyphenation.hyphenated(L10n.string(category.labelKey), locale: locale))
                                 .koltarText(KoltarTypeScale.label)
                                 .foregroundStyle(KoltarColor.ink)
                                 .multilineTextAlignment(.center)
@@ -149,6 +151,7 @@ struct SearchSheet: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.koltarPress)
+                    .accessibilityLabel(L10n.string(category.labelKey))
                 }
             }
             .padding(.horizontal, 12)
