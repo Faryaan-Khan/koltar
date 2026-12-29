@@ -249,7 +249,7 @@ tiles/fonts/build_glyphs.sh --install-builder --any-font --styles Regular,Bold -
   sets the style's `glyphs` to that folder, for example
   `file:///data/user/0/<app>/files/glyphs/fonts/{fontstack}/{range}.pbf`.
 - **CI**: `.github/workflows/glyphs.yml` (repository root) runs the tests and the build on changes to the pipeline, the
-  styles or `design/fonts/`, and on a manual run with `publish` creates the release.
+  styles or `tiles/fonts/inter/`, and on a manual run with `publish` creates the release.
 
 ### Licence
 
