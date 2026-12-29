@@ -51,13 +51,13 @@ An account is the anonymous Firebase user of one install, so "per account" is pe
 
 | Scope | Applies to | Limit | Over the limit |
 |---|---|---|---|
-| Per account | `POST /v1/reports`, `POST /v1/reports/{id}/votes` and `POST /v1/devices`, together | 10 at once, then 1 every 6 s (10 a minute; at most 610 in an hour) | `429` `rate_limited` |
+| Per account | `POST /v1/reports`, `PATCH /v1/reports/{id}`, `POST /v1/reports/{id}/votes` and `POST /v1/devices`, together | 10 at once, then 1 every 6 s (10 a minute; at most 610 in an hour) | `429` `rate_limited` |
 | Per account, reports | uploads accepted (merged ones included, retries of the same `clientId` not) | 40 per rolling hour of arrival | `429` `rate_limited` |
 | Per account, reports | same `type`, by report time | 1 per 2 min (`jam`, `accident`, `hazard`, `flood`); 1 per 5 min (`police`, `closure`, `traffic_light`, `camera`) | `429` `report_cooldown` |
 | Per account, reports | all types, by report time | 20 in any hour | `429` `report_cooldown` |
 | Per account, votes | | No limit of their own beyond the shared per-account bucket. One vote per account per report: a new vote replaces the earlier one. | |
 | Per IP | open data: `GET` routes and `POST /v1/reports/along-route` | 600 at once, then 10 a second | `429` `rate_limited` |
-| Per IP | driver and admin writes: reports, votes, devices, admin routes | 120 at once, then 2 a second | `429` `rate_limited` |
+| Per IP | driver and admin writes: reports (`POST` and `PATCH`), votes, devices, admin routes | 120 at once, then 2 a second | `429` `rate_limited` |
 | Per IP | `POST /v1/probes` | 600 at once, then 5 a second | `429` `rate_limited` |
 
 Probes have no account by design (`docs/privacy.md`), so their only limit is per IP, loose because many phones share one address behind mobile carrier NAT. There is no per App Check token limit: every install presents a token for the same Firebase app, and tokens are short-lived, so a limit keyed on the token would either be one bucket for every driver or reset each time the token changes. App Check decides whether a request comes from the genuine app; the per-IP bucket and the Cloudflare rule handle volume.
@@ -190,11 +190,33 @@ Reports made with no signal: the app keeps the report in its queue with the fix 
 `until` is accepted only for `closure`: ISO 8601, in the future and at most 7 days ahead (longer works go through admin closures).
 Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending" }, "merged": false }`. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
 
+### `PATCH /v1/reports/{id}`
+The app sends a report on the first tap and shows an Undo bar where the driver can pick the subtype (and, for police and accidents, the side). This route sets them.
+```json
+{ "subtype": "standstill" }
+```
+Body: `subtype`, `side`, or both; a field left out keeps its current value. `subtype` must be one of the type's subtypes (a chosen subtype cannot be set back to `null`); `side` follows the rules of `POST /v1/reports`, and `null` means `my_side`.
+
+Rules:
+
+- Only the account that made the report. For any other id, whether the report exists or not, the answer is `404` `not_report_owner`, so report ids cannot be probed. A report that merged into another one (`"merged": true` on `POST`) belongs to the other reporter, so it cannot be refined; the app drops the choice.
+- Within 60 s of the report's arrival at the server (not of `fix.at`, so a report sent from the offline queue can still be refined when it goes up). After that: `409` `edit_window_closed`.
+- Several changes are allowed inside the 60 s (a driver who taps the wrong chip picks again); the window does not restart.
+- Sending the values the report already has answers `200` with `"changed": false` and changes nothing, even after the 60 s, so a retried request is safe.
+- Once another account has confirmed the report (a merged duplicate or a `still_there` vote), a change that makes it a different thing is refused with `409` `edit_window_closed`: a camera changing between `mobile` (or no subtype) and `fixed`, or any change of `side`. Their confirmations were for what it was. A change of degree, such as `heavy` to `standstill` or `minor` to `major`, is still allowed and keeps the confirmations.
+- A report that has ended or been removed is `409` `report_not_active`.
+
+After a change the report is scored again: its life is worked out for the new subtype from `createdAt` (a camera set to `fixed` lives 30 days and is then held back until three established accounts confirm it; one set to `mobile` lives 2 h), and so is `routable` (a flood set to `impassable` can feed routing once it passes the routing gate). `GET /v1/closures.geojson` is rebuilt at once when that changes. The report is pushed again only when the change newly makes it routable or raises its CAP severity (an accident set to `major`, a flood to `impassable`); any other change shows up on the next map and route refresh, with the same id.
+
+Response `200`: `{ "ok": true, "report": { ...as in the POST response }, "changed": true }`.
+
+Errors: `invalid_id`, `invalid_json`, `invalid_subtype` (also for a body with neither `subtype` nor `side`), `invalid_side`, `unauthenticated`, `app_check_failed`, `not_report_owner`, `edit_window_closed`, `report_not_active`, `payload_too_large`, `rate_limited`. The request counts towards the per-account bucket under Rate limits.
+
 ### `POST /v1/reports/{id}/votes`
 `{ "vote": "still_there" | "gone", "fix": { ... } }` — the voter must be within 1 km, with the same fix rules as for reports. Response: the updated report, or `{ "ok": true, "removed": true }`. Voting on a report that has expired or been taken down gives `409` `report_not_active`. An unconfirmed fixed camera takes votes from established accounts only: anyone else gets `404` `report_not_found`, as if it did not exist. A `still_there` vote from an established account counts towards its three confirmations; the response then carries `unconfirmed` and `confirmationsMissing` until it is confirmed.
 
 ### Report error codes
-Every code a report or vote can get, with its status, is in the Errors table below (the rows for `POST /v1/reports` and `POST /v1/reports/{id}/votes`).
+Every code a report or vote can get, with its status, is in the Errors table below (the rows for `POST /v1/reports`, `PATCH /v1/reports/{id}` and `POST /v1/reports/{id}/votes`).
 
 ### `POST /v1/devices`
 `{ "token": "<FCM token>", "lang": "en" | "fr", "cells": ["mk2e8f"] }` — the app subscribes to push for the geohash-6 cells around home and the current route (max 30 cells). No location history is kept; the token and cells are replaced on each call and dropped after 30 days without a call.
@@ -261,10 +283,10 @@ retry-after: 118
 | `invalid_polyline` | 400 | `POST /v1/reports/along-route`: `polyline6` missing or not decodable, or fewer than 2 or more than 20,000 points |
 | `invalid_buffer` | 400 | `POST /v1/reports/along-route`: `bufferM` not a number from 0 to 500 |
 | `invalid_type` | 400 | `POST /v1/reports`: body is not an object, or `type` is not one of the report types |
-| `invalid_subtype` | 400 | `POST /v1/reports`: `subtype` given and not one of the type's (it may be left out or `null`) |
+| `invalid_subtype` | 400 | `POST /v1/reports`: `subtype` given and not one of the type's (it may be left out or `null`). `PATCH /v1/reports/{id}`: `subtype` `null` or not one of the type's, or a body with neither `subtype` nor `side` |
 | `invalid_location` | 400 | `POST /v1/reports`: `lat`/`lng` missing or not a valid point |
 | `invalid_heading` | 400 | `POST /v1/reports`: `heading` not a number from 0 to 360 |
-| `invalid_side` | 400 | `POST /v1/reports`: `side` given on a type other than `police` or `accident`, or not `my_side` or `other_side` |
+| `invalid_side` | 400 | `POST /v1/reports` and `PATCH /v1/reports/{id}`: `side` given on a type other than `police` or `accident`, or not `my_side` or `other_side` |
 | `invalid_fix` | 400 | `POST /v1/reports` and votes: `fix` missing or malformed (`lat`, `lng`, `accuracyM`, `at` required) |
 | `invalid_client_id` | 400 | `POST /v1/reports`: `clientId` not 8–64 characters of `A–Z a–z 0–9 _ -` |
 | `invalid_until` | 400 | `POST /v1/reports`: `until` on a type other than `closure`, not a time, in the past or more than 7 days ahead. `POST /v1/admin/closures`: `until` missing, in the past or more than 90 days ahead |
@@ -296,10 +318,12 @@ retry-after: 118
 | `second_factor_required` | 403 | Admin routes: the admin did not sign in with a second factor |
 | `not_found` | 404 | Unknown path; `GET /v1/cap/{id}.xml` for an item that does not exist or is not public |
 | `report_not_found` | 404 | Votes and admin review: no such report. Votes also: the report was rejected, or it is a fixed camera waiting for confirmations and the voter's account is not established |
+| `not_report_owner` | 404 | `PATCH /v1/reports/{id}`: no report with this id made by the caller's account (the same answer whether or not the report exists) |
 | `closure_not_found` | 404 | `DELETE /v1/admin/closures/{id}`: no such closure |
 | `signing_key_not_configured` | 404 | `GET /v1/.well-known/feed-signing-key.json` on a deployment without a signing key |
 | `method_not_allowed` | 405 | A known path with a method it does not serve |
-| `report_not_active` | 409 | Votes: the report has expired or been taken down |
+| `report_not_active` | 409 | Votes and `PATCH /v1/reports/{id}`: the report has expired or been taken down |
+| `edit_window_closed` | 409 | `PATCH /v1/reports/{id}`: more than 60 s since the report arrived, or a change of a camera's kind or of `side` after another account confirmed it |
 | `not_reviewable` | 409 | Admin review: the report has ended, or `publish` on a report that is not pending |
 | `payload_too_large` | 413 | Any route with a body: larger than 32 KB |
 | `report_too_old` | 422 | `POST /v1/reports`: `fix.at` more than 24 h before arrival, or the report's life already over when it arrived; drop it from the queue |
@@ -319,3 +343,4 @@ retry-after: 118
 - Status codes: `405 method_not_allowed`, `500 internal_error`; a per-type report cooldown is `429 report_cooldown`, other limits `429 rate_limited`, both with `Retry-After`.
 - Fixed speed cameras stay hidden from the open map, route list, CAP feed and push until three established accounts confirm them (merged reports or `still_there` votes). Established accounts that send their driver token with `GET /v1/reports` see them before that, marked `unconfirmed`. A camera that ends before it is confirmed never appears in the CAP feed.
 - `HEAD` is answered like `GET`.
+- One-tap reports: `subtype` is optional for every type (stored as `null`), and `PATCH /v1/reports/{id}` sets it, or the side, within 60 s of arrival. `police` and `accident` take `side` (`my_side` | `other_side`). Every `429` body carries `retryAt`.

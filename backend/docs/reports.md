@@ -30,6 +30,20 @@ The app sends a report on the first tap; the driver may then pick the subtype fr
 - `jam`, `accident` and `hazard` have the type's life. Their subtypes are degrees of one thing (or, for hazards, merged anyway), so a report with no subtype merges with one that has a subtype, and the other way round, as before.
 - Scoring is the same as with a subtype: the score never looks at the subtype except through `affectsRouting` (the routing gate) and `sameKind` (who corroborates).
 
+## Refining a new report
+
+`PATCH /v1/reports/{id}` (`refineReport` in `src/api/reports.js`) lets the reporter set the subtype, the side or both after the first tap. Decisions:
+
+- **Who.** Only the reporter's account. Any other caller gets `404` `not_report_owner`, the same as for an id that does not exist, so ids cannot be probed. A report that merged into an existing one is that report's confirmation, not a report of the caller's, so it cannot be refined.
+- **When.** Within `EDIT_WINDOW_MS` (60 s) of `receivedAt`, the arrival time set on creation; not of the fix time, so a report from the offline queue can still be refined when it goes up. Reports stored before `receivedAt` existed cannot be refined.
+- **How often.** Several changes inside the window, each re-scored; the window never restarts. A chosen subtype cannot go back to `null`.
+- **Repeats.** The same values again are `200` with `changed: false` and touch nothing, at any time, so a retry is safe.
+- **Confirmations already in.** Merged duplicates and votes from other accounts confirm what the report was. A change of degree (`heavy` to `standstill`, `minor` to `major`, a flood to `impassable`) keeps them. A change that makes it another thing, which for now is a camera moving between `mobile` (or no subtype) and `fixed` (`sameKind` turns false), or any change of side (the effective heading turns round), is refused with `409` `edit_window_closed` once `confirmations` is above 0. A fixed camera therefore never starts with confirmations that were given for a mobile check.
+- **Life.** `refine(report, { subtype, side }, now)` in `lifecycle.js` works the end time out again for the new subtype, from `createdAt` and `lastConfirmedAt` as if it had had that subtype from the start (capped at 3 lifetimes); a closure with `until` keeps it. A camera set to `fixed` is then held back until three established confirmations, like any new fixed camera; if it was public, `shownAt` is kept so its end is still a CAP Cancel.
+- **Score and routing.** `reassess` runs `assess` and `applyAssessment` and stores `routable`; when `routable` changes the cached `GET /v1/closures.geojson` is rebuilt at once. Same-type reports around it are re-scored too, since it may now corroborate them or stop doing so.
+- **Push.** Not sent again, except when the change newly makes the report routable or raises its CAP severity (`reportSeverity`: an accident set to `major`, a flood to `impassable`), or the re-score publishes a pending report. Other refinements reach drivers through the next map or route refresh under the same id; a second push for "heavy" after "traffic jam" would only be noise.
+- **Duplicates after a change.** The report is not merged into another report after a change, even if it now matches one (a camera set to `fixed` next to a known fixed camera). Both stay; later reports merge into the closer one. Merging after the fact would move one account's report into another's.
+
 ## Side of the road
 
 `police` and `accident` take `side` (`sides` in `types.js`): `my_side`, the default, or `other_side`, for something the driver sees on the opposite carriageway of a dual road such as the M1. Other types refuse it with `invalid_side`, so an app bug that sends a side for a jam shows up at once instead of being dropped.

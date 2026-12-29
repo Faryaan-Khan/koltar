@@ -128,6 +128,28 @@ export function findDuplicate(value, candidates, now, at = now) {
   return best;
 }
 
+/**
+ * The report with a new subtype and side (PATCH /v1/reports/{id}). The life
+ * is worked out again for the new subtype, from the report time and the last
+ * confirmation as if it had had that subtype from the start: a camera
+ * refined to `fixed` lives 30 days, a jam keeps 30 minutes. A closure with
+ * `until` keeps it. A report that was public and is now held back for
+ * confirmations (a camera refined to `fixed`) keeps `shownAt`, so that its
+ * end is still announced in the CAP feed. Run score.assess and
+ * applyAssessment afterwards.
+ */
+export function refine(report, { subtype, side }, now) {
+  const next = { ...report, subtype, side };
+  if (!next.until) {
+    const life = lifeOf(next);
+    const base = next.createdAt + life;
+    const seen = next.lastConfirmedAt == null ? base : Math.min(next.lastConfirmedAt + life, next.createdAt + MAX_LIFE_FACTOR * life);
+    next.expiresAt = Math.max(base, seen);
+  }
+  if (next.shownAt == null && isPublic(report, now) && !isPublic(next, now)) next.shownAt = now;
+  return next;
+}
+
 /** End time after a confirmation at `now`: one more lifetime, capped at 3 lifetimes from creation. */
 function extendedExpiry(report, now) {
   if (report.type === 'closure' && report.until) return report.until;

@@ -53,6 +53,8 @@ export const ERROR_MESSAGES = Object.freeze({
   too_far_from_fix: 'Report is too far from your position',
   report_not_found: 'Report not found',
   report_not_active: 'Report has ended',
+  not_report_owner: 'No report of yours with this id',
+  edit_window_closed: 'This report can no longer be changed',
   invalid_vote: 'vote must be still_there or gone',
   invalid_token: 'token must be an FCM registration token',
   invalid_lang: 'lang must be en or fr',
@@ -121,7 +123,7 @@ export async function readJson(request, { maxBytes = MAX_BODY_BYTES } = {}) {
 export function corsHeaders(request, allowed) {
   const origin = request.headers.get('origin');
   const headers = {
-    'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+    'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck',
     'access-control-expose-headers': 'x-feed-signature, retry-after',
     'access-control-max-age': '86400',

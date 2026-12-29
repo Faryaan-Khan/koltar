@@ -285,6 +285,32 @@ export function validateReportInput(body, now) {
   };
 }
 
+/**
+ * Validates the body of PATCH /v1/reports/{id} against the stored report:
+ * `{ subtype?, side? }`, at least one of them. `subtype` must be one of the
+ * type's (a chosen subtype cannot be taken back to null); `side` follows the
+ * same rules as on POST, and null means the default. A field left out keeps
+ * the report's current value.
+ *
+ * @returns { ok: true, value: { subtype, side } } | { ok: false, error }
+ */
+export function validateRefinement(report, body) {
+  if (!isObject(body) || (!Object.hasOwn(body, 'subtype') && !Object.hasOwn(body, 'side'))) {
+    return { ok: false, error: 'invalid_subtype' };
+  }
+  let subtype = report.subtype ?? null;
+  if (Object.hasOwn(body, 'subtype')) {
+    if (body.subtype === null || !isSubtypeOf(report.type, body.subtype)) return { ok: false, error: 'invalid_subtype' };
+    subtype = body.subtype;
+  }
+  let side = report.side ?? (hasSide(report.type) ? 'my_side' : null);
+  if (Object.hasOwn(body, 'side')) {
+    if (body.side !== null && !isSideOf(report.type, body.side)) return { ok: false, error: 'invalid_side' };
+    side = body.side ?? (hasSide(report.type) ? 'my_side' : null);
+  }
+  return { ok: true, value: { subtype, side } };
+}
+
 // "18:00" in Mauritius Time, or "18:00 on 30/12" when the time is more than a
 // day away. `date` tells reportText to write "jusqu’au" rather than "jusqu’à".
 function untilText(until, from) {
