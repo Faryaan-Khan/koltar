@@ -81,7 +81,7 @@ fun SettingsPage(
 ) {
     val title = when (page) {
         Page.SETTINGS -> R.string.settings_title
-        Page.MAP_DISPLAY -> R.string.ui_settings_map_display
+        Page.MAP_DISPLAY -> R.string.settings_map_display
         Page.LANGUAGE -> R.string.settings_language
         Page.ABOUT -> R.string.ui_settings_about
     }
@@ -138,16 +138,16 @@ private fun LazyListScope.settingsRows(preferences: AppPreferences, onOpen: (Pag
             onClick = { onOpen(Page.LANGUAGE) },
         )
     }
-    item { SectionHeader(R.string.ui_group_driving) }
+    item { SectionHeader(R.string.group_driving) }
     item {
         NavRow(
             icon = KoltarIcon.MapView,
-            title = R.string.ui_settings_map_display,
+            title = R.string.settings_map_display,
             supporting = { Text(mapDisplaySummary(preferences), style = Koltar.type.secondary, color = Koltar.colors.ink2) },
             onClick = { onOpen(Page.MAP_DISPLAY) },
         )
     }
-    item { SectionHeader(R.string.ui_group_help_info) }
+    item { SectionHeader(R.string.group_help_info) }
     item { NavRow(icon = KoltarIcon.Info, title = R.string.ui_settings_about, onClick = { onOpen(Page.ABOUT) }) }
     item { Footer(stringResource(R.string.map_attribution)) }
 }
@@ -156,11 +156,11 @@ private fun LazyListScope.settingsRows(preferences: AppPreferences, onOpen: (Pag
 private fun mapDisplaySummary(p: AppPreferences): String {
     val theme = stringResource(themeLabel(p.theme))
     val view = stringResource(if (p.mapView == MapViewChoice.TILTED) R.string.ui_map_view_3d else R.string.ui_map_view_flat)
-    return stringResource(R.string.ui_list_and, theme, view)
+    return stringResource(R.string.list_and, theme, view)
 }
 
 private fun themeLabel(t: ThemeChoice) = when (t) {
-    ThemeChoice.AUTO -> R.string.ui_theme_auto
+    ThemeChoice.AUTO -> R.string.theme_auto
     ThemeChoice.LIGHT -> R.string.settings_appearance_light
     ThemeChoice.DARK -> R.string.settings_appearance_dark
 }
@@ -170,7 +170,7 @@ private fun languageName(code: String): String =
     stringResource(if (code == "fr") R.string.settings_language_fr else R.string.settings_language_en)
 
 private fun LazyListScope.mapDisplayRows(p: AppPreferences, onChange: ((AppPreferences) -> AppPreferences) -> Unit) {
-    item { SectionHeader(R.string.ui_theme) }
+    item { SectionHeader(R.string.theme) }
     item {
         Segmented(
             options = ThemeChoice.entries.map { themeLabel(it) },
@@ -178,7 +178,7 @@ private fun LazyListScope.mapDisplayRows(p: AppPreferences, onChange: ((AppPrefe
             onSelect = { i -> onChange { it.copy(theme = ThemeChoice.entries[i]) } },
         )
     }
-    item { Footer(stringResource(R.string.ui_theme_footer)) }
+    item { Footer(stringResource(R.string.theme_footer)) }
     item { SectionHeader(R.string.ui_map_view) }
     item {
         Segmented(
@@ -190,8 +190,8 @@ private fun LazyListScope.mapDisplayRows(p: AppPreferences, onChange: ((AppPrefe
     item { Footer(stringResource(R.string.ui_map_view_footer)) }
     item { SwitchRow(R.string.ui_show_reports_on_map, p.showReports) { on -> onChange { it.copy(showReports = on) } } }
     item { Footer(stringResource(R.string.ui_show_reports_footer)) }
-    item { SwitchRow(R.string.ui_solid_controls, p.solidControls) { on -> onChange { it.copy(solidControls = on) } } }
-    item { Footer(stringResource(R.string.ui_solid_controls_footer)) }
+    item { SwitchRow(R.string.solid_controls, p.solidControls) { on -> onChange { it.copy(solidControls = on) } } }
+    item { Footer(stringResource(R.string.solid_controls_footer)) }
 }
 
 private fun LazyListScope.languageRows() {
@@ -221,7 +221,7 @@ private fun LazyListScope.languageRows() {
             }
         }
     }
-    item { Footer(stringResource(R.string.ui_language_footer)) }
+    item { Footer(stringResource(R.string.language_footer)) }
 }
 
 /** Open-source parts in this app and on Koltar's servers. Product and licence names stay as their authors write them. */
@@ -244,12 +244,12 @@ private fun LazyListScope.aboutRows() {
         }
     }
     item { SectionHeader(R.string.about_map_data) }
-    item { ValueRow(stringResource(R.string.map_attribution), stringResource(R.string.ui_osm_licence)) }
+    item { ValueRow(stringResource(R.string.map_attribution), stringResource(R.string.osm_licence)) }
     item { SectionHeader(R.string.about_licences) }
     AppLicences.forEach { (name, licence) -> item { ValueRow(name, licence) } }
-    item { SectionHeader(R.string.ui_on_our_servers) }
+    item { SectionHeader(R.string.on_our_servers) }
     ServerLicences.forEach { (name, licence) -> item { ValueRow(name, licence) } }
-    item { Footer(stringResource(R.string.ui_about_footer)) }
+    item { Footer(stringResource(R.string.about_footer)) }
 }
 
 @Composable
