@@ -540,7 +540,7 @@ components:
       schema: { type: string }
   responses:
     BadRequest:
-      description: Invalid input. Codes per route in docs/api.md, Errors (invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision)
+      description: Invalid input. Codes per route in docs/api.md, Errors (invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_side, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision)
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Unauthorized:
       description: Missing or invalid token (unauthenticated, app_check_failed). No WWW-Authenticate header; the body is the Error object only.
@@ -591,7 +591,7 @@ components:
         error:
           type: string
           description: Stable code; every code is listed here and in docs/api.md, Errors. New codes may be added; treat an unknown code by its HTTP status.
-          examples: [invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, unauthenticated, app_check_failed, admin_required, second_factor_required, not_found, report_not_found, closure_not_found, signing_key_not_configured, method_not_allowed, report_not_active, not_reviewable, payload_too_large, report_too_old, rate_limited, report_cooldown, internal_error]
+          examples: [invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_side, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, unauthenticated, app_check_failed, admin_required, second_factor_required, not_found, report_not_found, closure_not_found, signing_key_not_configured, method_not_allowed, report_not_active, not_reviewable, payload_too_large, report_too_old, rate_limited, report_cooldown, internal_error]
         message: { type: string, description: English, for developers }
     Time: { type: string, format: date-time, example: '2026-12-30T08:15:00+04:00' }
     TimeOrNull: { type: [string, 'null'], format: date-time }
@@ -627,6 +627,10 @@ components:
         lat: { type: number }
         lng: { type: number }
         heading: { type: [number, 'null'], minimum: 0, maximum: 360 }
+        side:
+          type: [string, 'null']
+          enum: [my_side, other_side, null]
+          description: police and accident only (default my_side); other_side applies the report to heading + 180. On other types it must be absent or null (invalid_side).
         fix: { $ref: '#/components/schemas/Fix' }
         clientId: { type: string, pattern: '^[A-Za-z0-9_-]{8,64}$' }
         until: { $ref: '#/components/schemas/TimeOrNull', description: Closures only, at most 7 days ahead }
@@ -639,7 +643,11 @@ components:
         subtype: { type: [string, 'null'], description: null until the reporter picks one; text is then the type's label }
         lat: { type: number }
         lng: { type: number }
-        heading: { type: [number, 'null'] }
+        heading: { type: [number, 'null'], description: The reporter's direction of travel }
+        side:
+          type: string
+          enum: [my_side, other_side]
+          description: police and accident only. With other_side the report applies to heading + 180.
         createdAt: { $ref: '#/components/schemas/Time' }
         expiresAt: { $ref: '#/components/schemas/Time' }
         until: { $ref: '#/components/schemas/TimeOrNull', description: Closures only }

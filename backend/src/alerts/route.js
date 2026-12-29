@@ -8,6 +8,7 @@
 import { encode, ALERT_PRECISION } from '../lib/geohash.js';
 import { headingDiff } from '../lib/geo.js';
 import { toMs } from '../lib/time.js';
+import { effectiveHeading } from '../reports/types.js';
 
 const EARTH_RADIUS_M = 6_371_000;
 const RAD = Math.PI / 180;
@@ -152,7 +153,8 @@ const isDirectional = (r) => r.heading != null && Number.isFinite(r.heading) && 
  * Reports within `bufferM` of the route, nearest-first along it.
  * A report with a heading (other than floods and traffic lights) only matches a
  * segment going the same way, within 60°, so a jam on the other carriageway is
- * left out.
+ * left out. The heading compared is the effective one: a report with
+ * `side: 'other_side'` (police, accident) applies to heading + 180.
  *
  * @param points   route as [{ lat, lng }] (decodePolyline6)
  * @param reports  public reports
@@ -205,7 +207,7 @@ export function reportsAlongRoute(points, reports, { bufferM = 60, now } = {}) {
       const s = segs[i];
       const m = toSegment(p, s);
       if (m.dist > buffer) continue;
-      if (directional && headingDiff(r.heading, s.bearing) > HEADING_TOLERANCE_DEG) continue;
+      if (directional && headingDiff(effectiveHeading(r), s.bearing) > HEADING_TOLERANCE_DEG) continue;
       if (
         !best ||
         m.dist < best.dist - SAME_PLACE_M ||

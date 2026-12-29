@@ -42,6 +42,7 @@ export const ERROR_MESSAGES = Object.freeze({
   invalid_subtype: 'Unknown subtype for this report type',
   invalid_location: 'Report position is not valid',
   invalid_heading: 'heading must be from 0 to 360',
+  invalid_side: 'side must be my_side or other_side, and only police and accidents take it',
   invalid_fix: 'GPS fix is missing or not valid',
   invalid_client_id: 'clientId must be 8 to 64 letters, digits, _ or -',
   invalid_until: 'until is only for closures and must be within 7 days',

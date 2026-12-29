@@ -30,6 +30,18 @@ The app sends a report on the first tap; the driver may then pick the subtype fr
 - `jam`, `accident` and `hazard` have the type's life. Their subtypes are degrees of one thing (or, for hazards, merged anyway), so a report with no subtype merges with one that has a subtype, and the other way round, as before.
 - Scoring is the same as with a subtype: the score never looks at the subtype except through `affectsRouting` (the routing gate) and `sameKind` (who corroborates).
 
+## Side of the road
+
+`police` and `accident` take `side` (`sides` in `types.js`): `my_side`, the default, or `other_side`, for something the driver sees on the opposite carriageway of a dual road such as the M1. Other types refuse it with `invalid_side`, so an app bug that sends a side for a jam shows up at once instead of being dropped.
+
+The stored `heading` stays the reporter's own direction of travel. `effectiveHeading(report)` turns it round (heading + 180, mod 360) for `other_side`, and every direction check uses it:
+
+- `findDuplicate`: an `other_side` police report from a northbound driver merges with a `my_side` report from a southbound one, and not with a `my_side` report from another northbound driver.
+- Corroboration in `assess` (nearby reports in the same direction within 60°).
+- `reportsAlongRoute` in `src/alerts/route.js`, so the report is listed and voiced only on routes going the way it applies to.
+
+`publicView` shows `side` for these two types (with `heading` as reported); the app compares `heading` + 180 with the driver's direction when `side` is `other_side`.
+
 ## Account trust
 
 ```

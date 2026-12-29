@@ -25,6 +25,11 @@ const DAY = 24 * HOUR;
  * has the type's lifeMs, never needs confirmations and never closes the road
  * (a flood with no subtype is a warning, since only `impassable` reroutes).
  *
+ * sides: values of `side` the type takes. A driver can report police or an
+ *   accident on the other carriageway (`other_side`); the report then applies
+ *   to the opposite direction (effectiveHeading). Default `my_side`. Other
+ *   types refuse `side` (invalid_side).
+ *
  * nullAs: the subtype a null subtype behaves as (see kindOf). Types with one
  *   subtype behave as that one; a camera behaves as `mobile`, since only a
  *   fixed camera has the confirmation gate and the 30-day life.
@@ -59,6 +64,7 @@ export const REPORT_TYPES = Object.freeze({
     affectsRouting: false,
     routingSubtypes: Object.freeze([]),
     nullAs: 'visible',
+    sides: Object.freeze(['my_side', 'other_side']),
     label: t('Police', 'Police'),
     subLabels: Object.freeze({
       visible: t('Police on the road', 'Présence policière'),
@@ -70,6 +76,7 @@ export const REPORT_TYPES = Object.freeze({
     directional: true,
     affectsRouting: false,
     routingSubtypes: Object.freeze([]),
+    sides: Object.freeze(['my_side', 'other_side']),
     label: t('Accident', 'Accident'),
     subLabels: Object.freeze({
       minor: t('Minor accident', 'Accident léger'),
@@ -189,6 +196,21 @@ export function affectsRouting(report) {
   return Boolean(def && def.routingSubtypes.includes(kindOf(report)));
 }
 
+/** Does this type take `side` (police, accident)? */
+export const hasSide = (type) => Boolean(REPORT_TYPES[type]?.sides);
+
+/** Is `side` one the type takes? */
+export const isSideOf = (type, side) => Boolean(REPORT_TYPES[type]?.sides?.includes(side));
+
+/**
+ * Direction of travel the report applies to: the reporter's heading, turned
+ * round for a report on the other carriageway. null when the heading is unknown.
+ */
+export function effectiveHeading(report) {
+  if (report?.heading == null) return null;
+  return report.side === 'other_side' ? (report.heading + 180) % 360 : report.heading;
+}
+
 /** Is `subtype` allowed for `type`: one of its subtypes, or null (not chosen yet)? */
 export const isSubtypeOf = (type, subtype) => subtype === null || Boolean(REPORT_TYPES[type]?.subtypes.includes(subtype));
 
@@ -238,6 +260,11 @@ export function validateReportInput(body, now) {
     heading = heading % 360;
   }
 
+  // Police and accidents default to the reporter's own side; other types take no side.
+  let side = body.side ?? null;
+  if (side !== null && !isSideOf(body.type, side)) return { ok: false, error: 'invalid_side' };
+  if (hasSide(body.type)) side ??= 'my_side';
+
   const fix = validateFix(body.fix);
   if (!fix) return { ok: false, error: 'invalid_fix' };
 
@@ -254,7 +281,7 @@ export function validateReportInput(body, now) {
 
   return {
     ok: true,
-    value: { type: body.type, subtype, lat, lng, heading, fix, clientId: body.clientId, until },
+    value: { type: body.type, subtype, lat, lng, heading, side, fix, clientId: body.clientId, until },
   };
 }
 
