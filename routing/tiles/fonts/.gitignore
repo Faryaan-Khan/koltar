@@ -1,6 +1,10 @@
-# Font files come from the Design team and are not kept here; see tiles/README.md#label-fonts
+# Only the label fonts in inter/ are kept here (with their licence); other font files stay out.
 *.ttf
 *.otf
 *.ttc
 *.woff
 *.woff2
+!inter/Inter-Regular.ttf
+!inter/Inter-Medium.ttf
+!inter/Inter-SemiBold.ttf
+!inter/Inter-Bold.ttf
