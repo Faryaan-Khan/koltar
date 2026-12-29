@@ -8,10 +8,14 @@
 //              corroboration, see score.js TAU_PROMOTE)
 //   removed    taken down by "gone" votes
 //   rejected   taken down by an admin
+//
+// A published report is on the map unless its type needs confirmations first
+// (fixed speed cameras, see types.js showAfter): `establishedConfirmations`,
+// set from score.assess, must reach that number before isPublic says yes.
 import { haversineM, headingDiff, areaOf } from '../lib/geo.js';
 import { encode, AREA_PRECISION, MAP_PRECISION } from '../lib/geohash.js';
 import { muTime } from '../lib/time.js';
-import { REPORT_TYPES, MAX_LIFE_FACTOR, reportText, validateFix } from './types.js';
+import { REPORT_TYPES, MAX_LIFE_FACTOR, reportText, validateFix, lifeOf, confirmationsToShow, sameKind } from './types.js';
 import { MIN_TRUST_TO_PUBLISH, MAX_VOTE_FROM_FIX_M, checkFixAt } from './abuse.js';
 
 export const DUPLICATE_RADIUS_M = 150; // about one geohash-7 cell; one incident, not two
@@ -25,7 +29,6 @@ const round3 = (x) => Math.round(x * 1000) / 1000;
  * 0.3); run score.assess with the full context and applyAssessment afterwards.
  */
 export function newReport(value, { id, uid, now, reporterTrust, reporterPublished = 0 }) {
-  const def = REPORT_TYPES[value.type];
   const until = value.type === 'closure' && value.until ? value.until : null;
   return {
     id,
@@ -40,11 +43,12 @@ export function newReport(value, { id, uid, now, reporterTrust, reporterPublishe
     gh7: encode(value.lat, value.lng, MAP_PRECISION),
     area: areaOf(value),
     createdAt: now,
-    expiresAt: until ?? now + def.lifeMs,
+    expiresAt: until ?? now + lifeOf(value),
     until,
     status: reporterTrust < MIN_TRUST_TO_PUBLISH ? 'pending' : 'published',
     confidence: round3(0.3 * reporterTrust),
     confirmations: 0,
+    establishedConfirmations: 0,
     goneVotes: 0,
     lastConfirmedAt: null,
     reporterTrust,
@@ -57,14 +61,22 @@ export function isActive(report, now) {
   return (report.status === 'published' || report.status === 'pending') && report.expiresAt > now;
 }
 
-/** Shown on the public map and feeds. */
-export function isPublic(report, now) {
-  return report.status === 'published' && report.expiresAt > now;
+/** Established confirmations still missing before the report can be shown (0 for most types). */
+export function confirmationsMissing(report) {
+  return Math.max(0, confirmationsToShow(report) - (report.establishedConfirmations ?? 0));
 }
 
 /**
- * An active report of the same type within 150 m and the same direction of
- * travel. Headings are compared only for one-sided types and only when both
+ * Shown on the public map and feeds (GET /v1/reports, along-route, CAP, push):
+ * published, not expired, and confirmed enough where the type asks for it.
+ */
+export function isPublic(report, now) {
+  return report.status === 'published' && report.expiresAt > now && confirmationsMissing(report) === 0;
+}
+
+/**
+ * An active report of the same type (and subtype, for cameras) within 150 m
+ * and the same direction of travel. Headings are compared only for one-sided types and only when both
  * are known. Returns the closest match or null.
  */
 export function findDuplicate(value, candidates, now) {
@@ -72,7 +84,7 @@ export function findDuplicate(value, candidates, now) {
   let best = null;
   let bestM = Infinity;
   for (const c of candidates ?? []) {
-    if (c.type !== value.type || !isActive(c, now)) continue;
+    if (!sameKind(value, c) || !isActive(c, now)) continue;
     const m = haversineM(value, c);
     if (m > DUPLICATE_RADIUS_M || m >= bestM) continue;
     if (def?.directional && value.heading != null && c.heading != null) {
@@ -87,7 +99,7 @@ export function findDuplicate(value, candidates, now) {
 /** End time after a confirmation at `now`: one more lifetime, capped at 3 lifetimes from creation. */
 function extendedExpiry(report, now) {
   if (report.type === 'closure' && report.until) return report.until;
-  const life = REPORT_TYPES[report.type].lifeMs;
+  const life = lifeOf(report);
   const cap = report.createdAt + MAX_LIFE_FACTOR * life;
   return Math.max(report.expiresAt, Math.min(now + life, cap));
 }
@@ -129,12 +141,15 @@ export function applyVote(report, vote, now) {
 }
 
 /**
- * Applies a score.assess result: new confidence, and the status change its
- * decision implies. A removed report ends now. A pending report is published
- * when the score says so; published reports are never sent back to pending.
+ * Applies a score.assess result: new confidence, established confirmation
+ * count, and the status change its decision implies. A removed report ends
+ * now. A pending report is published when the score says so; published
+ * reports are never sent back to pending.
  */
 export function applyAssessment(report, result, now) {
   const next = { ...report, confidence: result.confidence };
+  const established = result.detail?.establishedConfirmations;
+  if (Number.isFinite(established)) next.establishedConfirmations = established;
   if (result.decision === 'remove' && isActive(report, now)) {
     next.status = 'removed';
     next.expiresAt = now;
@@ -159,7 +174,8 @@ export function voteAllowed(report, fix, now) {
 /**
  * JSON shape of GET /v1/reports: no account id, client id or trust.
  * `until` is added for closures; `status` with { withStatus: true } for the
- * reporter's own POST response.
+ * reporter's own POST response, together with `awaitingConfirmations` for
+ * types that are shown only once confirmed (fixed cameras).
  */
 export function publicView(report, { withStatus = false } = {}) {
   const out = {
@@ -177,6 +193,9 @@ export function publicView(report, { withStatus = false } = {}) {
     text: reportText(report),
   };
   if (report.type === 'closure') out.until = report.until ? muTime(report.until) : null;
-  if (withStatus) out.status = report.status;
+  if (withStatus) {
+    out.status = report.status;
+    if (confirmationsToShow(report) > 0) out.awaitingConfirmations = confirmationsMissing(report);
+  }
   return out;
 }

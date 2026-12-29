@@ -8,13 +8,14 @@ Code: `src/reports/`. Everything there is pure (no storage, no network), so the 
 | `abuse.js` | GPS fix checks, per-type cooldowns, hourly cap, account trust |
 | `score.js` | Confidence score, publish / pending / remove decision, routing gate |
 | `lifecycle.js` | Stored report shape, duplicate merging, votes, expiry, public JSON |
+| `closures.js` | Polygons routing must avoid (`GET /v1/closures.geojson`) |
 
 ## Creating a report
 
 1. `validateReportInput(body, now)`: shape and values. Error codes: `invalid_type`, `invalid_subtype`, `invalid_location`, `invalid_heading`, `invalid_fix`, `invalid_client_id`, `invalid_until`.
 2. `checkFix(value, now)`: the phone's fix is inside Mauritius or Rodrigues, at most 2 min old (30 s of clock drift allowed the other way), accuracy 100 m or better, and the reported point is within 500 m of it. Errors: `out_of_area`, `stale_fix`, `poor_accuracy`, `too_far_from_fix`.
-3. `cooldownOk(account, type, now)`: same type from the same account at most every 2 min (5 min for police, closures and traffic lights), and 20 reports per rolling hour. Gives `retryAfterS` for the `Retry-After` header.
-4. Look for an earlier report with the same `clientId` from the same account first (offline retry), then `findDuplicate(value, candidates, now)` over active reports in the `gh5` cell and its neighbours. A duplicate is the same type within 150 m and, for one-sided types, heading within 45°. If one is found, treat the new report as a `still_there` vote on it (`applyVote`) and store a vote for that account.
+3. `cooldownOk(account, type, now)`: same type from the same account at most every 2 min (5 min for police, cameras, closures and traffic lights), and 20 reports per rolling hour. Gives `retryAfterS` for the `Retry-After` header.
+4. Look for an earlier report with the same `clientId` from the same account first (offline retry), then `findDuplicate(value, candidates, now)` over active reports in the `gh5` cell and its neighbours. A duplicate is the same type (and the same subtype for cameras: a mobile check next to a fixed camera is another thing) within 150 m and, for one-sided types, heading within 45°. If one is found, treat the new report as a `still_there` vote on it (`applyVote`) and store a vote for that account.
 5. Otherwise `newReport(value, { id, uid, now, reporterTrust, reporterPublished })`, then `assess` and `applyAssessment`.
 6. `noteReport(account, type, now)` and store the account.
 
@@ -67,6 +68,8 @@ Typical values: a lone report from a trusted account is 0.30; add two establishe
 
 A single closure from any account, or one confirmed by any number of brand-new accounts, never reroutes traffic.
 
+Store `routable` on the report each time `assess` runs: `closures.js` reads the stored `routable: true` and never re-scores.
+
 Flags: `no_independent_evidence`, `gone_votes`, `traffic_flowing`, `low_trust_reporter`.
 
 Re-run `assess` whenever a vote arrives, a duplicate merges, a nearby report of the same type arrives, or segment speeds or rain warnings change, then `applyAssessment`. It sets `confidence`, marks a removed report `removed` with `expiresAt = now`, and publishes a pending report the score cleared. It never moves a published report back to pending.
@@ -82,9 +85,38 @@ Re-run `assess` whenever a vote arrives, a duplicate merges, a nearby report of 
 | flood | 3 h | no |
 | closure | 6 h or `until` (max 7 days) | yes |
 | traffic_light | 12 h | no |
+| camera, fixed | 30 days, shown after 3 confirmations | yes |
+| camera, mobile | 2 h | yes |
 
 A `still_there` vote sets the end to `now + life`, never earlier than the current end and never later than `createdAt + 3 × life`. A closure with `until` keeps `until`. The reporter's own confirmation does nothing. Pass `previousKind` to `applyVote` when the account had voted before, so a changed vote moves the counters instead of adding to both.
 
+`lifeOf(report)` gives the life for a type and subtype.
+
 `voteAllowed(report, fix, now)`: the report is active and the voter's fix is fresh, precise and within 1 km. Errors: `report_not_active`, `invalid_fix` and the fix codes above.
 
+## Speed cameras
+
+A fixed camera stays for months, so a report lives 30 days and each confirmation pushes it out by another 30 days (90 days at most from creation). A wrong one would stay on the map that long, so it is held back from public views until three distinct established accounts (trust ≥ 0.5) other than the reporter have confirmed it:
+
+- `assess` counts them in `detail.establishedConfirmations`: accounts whose latest vote is `still_there`, merged duplicates included. Nearby separate reports do not count, since 500 m away can be another camera.
+- `applyAssessment` stores the count on the report as `establishedConfirmations`.
+- `isPublic(report, now)` is false while `confirmationsMissing(report)` is above 0. Use `isPublic`, not `status`, for every public output: `GET /v1/reports`, along-route, the CAP feed and pushes. The report is still active, so later reports of it merge into it and count.
+- The reporter's own `POST` response (`publicView(report, { withStatus: true })`) carries `awaitingConfirmations`, so the app can say it will show once confirmed.
+
+A mobile speed check lives 2 h and shows at once, like a police report. Both are one-sided (a camera faces one carriageway) and never affect routing. The gate is `showAfter` in `types.js`; `confirmationsToShow(report)` reads it.
+
 `publicView(report)` gives the `GET /v1/reports` shape: no account id, client id or trust. Closures also carry `until`. Pass `{ withStatus: true }` for the reporter's own `POST` response.
+
+## Closure polygons for routing
+
+`closurePolygons(reports, adminClosures, now, { maxFeatures = 50, halfWidthM = 40 })` builds the `GET /v1/closures.geojson` FeatureCollection that the Routing team passes to Valhalla as `exclude_polygons`.
+
+1. Reports count when `isPublic`, `routable: true` is stored on them, and they close the road (`closure`, or `flood` with subtype `impassable`).
+2. Each becomes an axis-aligned box 40 m either side of the point, wide enough for GPS error and a two-lane road.
+3. Boxes that touch or overlap are replaced by their bounding box, again and again until no two touch, since a merged box can reach a third one neither part touched. Fewer polygons keep route requests light.
+4. Admin closures (`{ id, polygon, from?, until? }`, `polygon` a GeoJSON Polygon in `[lng, lat]`) are used as drawn while in force, never merged into boxes. Unclosed rings are closed; unusable shapes are skipped.
+5. Features are ranked worst first: admin closures, then closures, then impassable floods; within a kind, higher confidence, then the newest. At most 50 are returned.
+
+Properties: `id` and `type` (`admin`, `closure` or `flood`) of the worst source, `until` (the latest end among the sources in Mauritius Time, `null` when an admin closure is open-ended) and `sources` (every merged id, worst first). Coordinates have 6 decimals; box corners are rounded outwards so a box never shrinks. Rings are closed and counter-clockwise.
+
+A box covers both carriageways of a dual carriageway even when a closure is one-sided. That is the safe side for routing (a detour, never a route into a closed road).

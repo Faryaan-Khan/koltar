@@ -27,8 +27,14 @@ Languages: every user-facing text the server produces is sent in both languages 
 | `flood` | `passable`, `impassable` | 3 h |
 | `closure` | `closed` (optional `until`) | 6 h, or `until` |
 | `traffic_light` | `not_working` | 12 h |
+| `camera` | `fixed` | 30 days; shown only after 3 confirmations from established accounts |
+| `camera` | `mobile` | 2 h |
 
 A "still there" vote pushes the end time out by the type's life again (capped at 3 × the life); "gone" votes end it early.
+
+`subtype` may be left out for types with a single subtype (`police`, `closure`, `traffic_light`); `jam`, `accident`, `hazard`, `flood` and `camera` need it. A fixed camera and a mobile speed check are different things: they never merge into each other.
+
+Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account per rolling hour, all types. Over either limit the server answers `429` `rate_limited` with `Retry-After` in seconds.
 
 ## Open data
 
@@ -58,6 +64,8 @@ Published, unexpired reports in the box (max box 0.5° × 0.5°). Cached 15 s.
 }
 ```
 `heading` is the direction of travel of the reporter (degrees, 0 = north), so the app can show only reports on the driver's side of a dual carriageway. It is `null` when unknown.
+Closures also carry `"until"`: the end time the reporter gave, or `null` when none was given (the report then ends with its life).
+Fixed cameras appear here only once confirmed; until then only their reporter sees them, in the `POST` response.
 
 ### `POST /v1/reports/along-route`
 Body: `{ "polyline6": "<encoded route, precision 6>", "bufferM": 60 }`. Returns the same shape as `GET /v1/reports`, ordered by distance along the route, each with `distanceAlongM`. For the app's "on your route" list and voice warnings.
@@ -92,7 +100,24 @@ Active official warnings (cyclone classes, heavy and torrential rain) from the M
 `id` stays the same while a warning changes level (`w_cyclone_<area>_<storm name or season>`, `w_rain_<area>_<start day>`). `system` is the storm name when MMS gives one. `severity` is CAP-style (`Minor` … `Extreme`); `drivingImpact` is `none` | `caution` | `avoid` | `stay_home`. `expiresAt` is `null` when the source gives no end time. See `docs/warnings-source.md`.
 
 ### `GET /v1/closures.geojson`
-GeoJSON FeatureCollection of areas routing must avoid: published `closure` reports, published `flood` reports with subtype `impassable`, and admin closures. Each feature is a Polygon (small box around the point, or the admin's shape) with properties `{ id, type, until }`. Cached 30 s. The Routing team turns these into Valhalla `exclude_polygons`.
+GeoJSON FeatureCollection of areas routing must avoid, for Valhalla `exclude_polygons`. Cached 30 s.
+- Sources: admin closures in force, and published `closure` and `flood`/`impassable` reports that passed the routing gate (well corroborated or backed by independent evidence; a lone report never reroutes anyone).
+- Each report is a box 40 m either side of its point. Boxes that touch or overlap are merged into one box, repeatedly, until none touch. Admin closures keep their drawn shape.
+- At most 50 features, worst first: admin closures, then closures, then impassable floods; then higher confidence; then newest.
+- Polygon coordinates are `[lng, lat]`, 6 decimals, closed counter-clockwise rings.
+```json
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Polygon", "coordinates": [[[57.524616, -20.31636], [57.525384, -20.31636], [57.525384, -20.315371], [57.524616, -20.315371], [57.524616, -20.31636]]] },
+      "properties": { "id": "r_7Gk2...", "type": "closure", "until": "2026-12-30T18:00:00+04:00", "sources": ["r_7Gk2...", "r_Q9b1..."] }
+    }
+  ]
+}
+```
+`id` and `type` (`admin` | `closure` | `flood`) are the worst source's; `until` is the latest end among the sources, `null` for an open-ended admin closure; `sources` lists every id merged into the feature.
 
 ### `GET /v1/cap.xml`, `GET /v1/cap/{id}.xml`
 Atom feed of published road incidents and official warnings, each a CAP 1.2 document with an English (`en-MU`) and a French (`fr-MU`) `<info>` block. Signed: `x-feed-signature: ed25519;kid=<id>;sig=<base64url>` over the exact body; key at `GET /v1/.well-known/feed-signing-key.json`.
@@ -112,10 +137,28 @@ Atom feed of published road incidents and official warnings, each a CAP 1.2 docu
 }
 ```
 `fix` is the phone's GPS fix when the button was pressed; the report must be within 500 m of it and the fix less than 2 min old. `clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice.
-Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending" }, "merged": false }`. When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
+`until` is accepted only for `closure`: ISO 8601, in the future and at most 7 days ahead (longer works go through admin closures).
+Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending" }, "merged": false }`. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
 
 ### `POST /v1/reports/{id}/votes`
-`{ "vote": "still_there" | "gone", "fix": { ... } }` — the voter must be within 1 km. Response: the updated report, or `{ "ok": true, "removed": true }`.
+`{ "vote": "still_there" | "gone", "fix": { ... } }` — the voter must be within 1 km, with the same fix rules as for reports. Response: the updated report, or `{ "ok": true, "removed": true }`. Voting on a report that has expired or been taken down gives `409` `report_not_active`.
+
+### Report error codes
+| Code | HTTP | When |
+|---|---|---|
+| `invalid_type` | 400 | Body is not an object, or `type` is not one of the types above |
+| `invalid_subtype` | 400 | `subtype` missing (for types with more than one) or not one of the type's |
+| `invalid_location` | 400 | `lat`/`lng` missing or not a valid point |
+| `invalid_heading` | 400 | `heading` not a number from 0 to 360 |
+| `invalid_fix` | 400 | `fix` missing or malformed (`lat`, `lng`, `accuracyM`, `at` required) |
+| `invalid_client_id` | 400 | `clientId` not 8–64 characters of `A–Z a–z 0–9 _ -` |
+| `invalid_until` | 400 | `until` on a type other than `closure`, not a time, in the past or more than 7 days ahead |
+| `out_of_area` | 400 | Report or fix outside Mauritius and Rodrigues |
+| `too_far_from_fix` | 400 | Report more than 500 m from the fix (vote: more than 1 km) |
+| `stale_fix` | 400 | Fix more than 2 min old, or more than 30 s in the future |
+| `poor_accuracy` | 400 | Fix accuracy worse than 100 m |
+| `rate_limited` | 429 | Same-type cooldown or hourly cap reached; see `Retry-After` |
+| `report_not_active` | 409 | Vote on a report that has expired or been taken down |
 
 ### `POST /v1/devices`
 `{ "token": "<FCM token>", "lang": "en" | "fr", "cells": ["mk2e8f"] }` — the app subscribes to push for the geohash-6 cells around home and the current route (max 30 cells). No location history is kept; the token and cells are replaced on each call and dropped after 30 days without a call.

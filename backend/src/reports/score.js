@@ -19,7 +19,7 @@
 // feeds routing once it is well corroborated or backed by independent evidence.
 import { haversineM, headingDiff } from '../lib/geo.js';
 import { MINUTE } from '../lib/time.js';
-import { REPORT_TYPES, affectsRouting } from './types.js';
+import { REPORT_TYPES, affectsRouting, lifeOf, sameKind } from './types.js';
 import { MIN_TRUST_TO_PUBLISH, NEW_ACCOUNT_FLOOR, laplace } from './abuse.js';
 
 // Corroboration carries the most weight because independent drivers seeing the
@@ -105,6 +105,7 @@ function latestVotes(votes) {
  * "gone" is not a corroborator.
  */
 function corroboratorsOf(report, def, nearby, votes) {
+  const life = lifeOf(report);
   const out = new Map();
   const add = (uid, trust, published) => {
     const prev = out.get(uid);
@@ -114,9 +115,9 @@ function corroboratorsOf(report, def, nearby, votes) {
     });
   };
   for (const o of nearby ?? []) {
-    if (!o || o.id === report.id || o.uid === report.uid || o.type !== report.type) continue;
+    if (!o || o.id === report.id || o.uid === report.uid || !sameKind(report, o)) continue;
     if (o.status === 'rejected' || o.status === 'removed') continue;
-    if (Math.abs((o.createdAt ?? 0) - (report.createdAt ?? 0)) > def.lifeMs) continue;
+    if (Math.abs((o.createdAt ?? 0) - (report.createdAt ?? 0)) > life) continue;
     if (haversineM(report, o) > CORROBORATION_RADIUS_M) continue;
     if (!sameDirection(def, report, o)) continue;
     add(o.uid, o.reporterTrust, o.reporterPublished);
@@ -127,6 +128,15 @@ function corroboratorsOf(report, def, nearby, votes) {
     else if (v.kind === 'gone') out.delete(v.uid);
   }
   return [...out.values()];
+}
+
+/**
+ * Distinct established accounts (trust ≥ 0.5) whose latest vote on the report
+ * is still_there, the reporter excluded. Merged duplicates arrive as votes, so
+ * they count; nearby separate reports do not. Gates fixed cameras (isPublic).
+ */
+function establishedConfirmationsOf(report, votes) {
+  return votes.filter((v) => v.uid !== report.uid && v.kind === 'still_there' && trustOf(v.trust) >= ESTABLISHED_TRUST).length;
 }
 
 /** I: evidence that a crowd of fresh accounts cannot produce. */
@@ -229,6 +239,7 @@ export function assess(report, ctx = {}) {
       corroborators: corroborators.length,
       effectiveCorroborators: round3(nEff),
       establishedCorroborators: established,
+      establishedConfirmations: establishedConfirmationsOf(report, votes),
       goneVoters: gone.goneVoters,
       goneWeight: round3(gone.goneW),
       stillWeight: round3(gone.stillW),

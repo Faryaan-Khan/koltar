@@ -8,6 +8,7 @@ import { isValidPoint } from '../lib/geo.js';
 import { toMs, muTime, MINUTE, HOUR } from '../lib/time.js';
 
 const t = (en, fr) => Object.freeze({ en, fr });
+const DAY = 24 * HOUR;
 
 /**
  * directional: the report applies to one side of the road, so the app shows it
@@ -16,6 +17,15 @@ const t = (en, fr) => Object.freeze({ en, fr });
  *
  * routingSubtypes: subtypes that close the road for routing (see
  * affectsRouting). Everything else is a warning only.
+ *
+ * Optional, per subtype:
+ *   subLifeMs       lifetime when it differs from the type's lifeMs
+ *   showAfter       distinct confirmations from established accounts needed
+ *                   before the report appears in public views (see
+ *                   lifecycle.isPublic); 0 when not listed
+ *   distinctSubtypes  subtypes are different things, not degrees of one
+ *                   thing, so reports only merge or corroborate within the
+ *                   same subtype
  */
 export const REPORT_TYPES = Object.freeze({
   jam: Object.freeze({
@@ -104,7 +114,44 @@ export const REPORT_TYPES = Object.freeze({
       not_working: t('Traffic lights out of order', 'Feux de signalisation en panne'),
     }),
   }),
+  // A fixed camera stays where it is for months, so it lives 30 days and is
+  // kept alive by drivers passing it. A wrong one would sit on the map that
+  // long, so it is shown only once three established accounts have confirmed
+  // it. A mobile speed check moves within hours, like a police check.
+  camera: Object.freeze({
+    subtypes: Object.freeze(['fixed', 'mobile']),
+    lifeMs: 2 * HOUR,
+    subLifeMs: Object.freeze({ fixed: 30 * DAY }),
+    showAfter: Object.freeze({ fixed: 3 }),
+    distinctSubtypes: true,
+    directional: true,
+    affectsRouting: false,
+    routingSubtypes: Object.freeze([]),
+    label: t('Speed camera', 'Radar'),
+    subLabels: Object.freeze({
+      fixed: t('Speed camera', 'Radar fixe'),
+      mobile: t('Mobile speed check', 'Contrôle de vitesse mobile'),
+    }),
+  }),
 });
+
+/** Lifetime of a report (or input) with no votes: per subtype where set, else the type's. */
+export function lifeOf({ type, subtype }) {
+  const def = REPORT_TYPES[type];
+  if (!def) throw new Error(`Unknown report type "${type}"`);
+  return def.subLifeMs?.[subtype] ?? def.lifeMs;
+}
+
+/** Established confirmations a report needs before public views show it (0 for most). */
+export function confirmationsToShow({ type, subtype }) {
+  return REPORT_TYPES[type]?.showAfter?.[subtype] ?? 0;
+}
+
+/** Can reports `a` and `b` be the same thing? Same type, and same subtype where subtypes are distinct. */
+export function sameKind(a, b) {
+  if (a.type !== b.type) return false;
+  return !REPORT_TYPES[a.type]?.distinctSubtypes || a.subtype === b.subtype;
+}
 
 /** Votes can keep a report alive for at most this many lifetimes from creation. */
 export const MAX_LIFE_FACTOR = 3;
