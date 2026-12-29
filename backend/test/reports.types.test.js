@@ -104,3 +104,14 @@ test('reportText in English and French', () => {
     fr: 'Route fermée jusqu’au 02/01 à 07h30',
   });
 });
+
+test('hazard accepts fog, slippery road and blocked lane', async () => {
+  const { validateReportInput, reportText } = await import('../src/reports/types.js');
+  const { body, NOW } = await import('./helpers.js');
+  for (const subtype of ['fog', 'slippery', 'blocked_lane']) {
+    const r = validateReportInput(body({ type: 'hazard', subtype }), NOW);
+    assert.equal(r.ok, true, subtype);
+    const text = reportText({ type: 'hazard', subtype });
+    assert.ok(text.en && text.fr && text.en !== text.fr, subtype);
+  }
+});

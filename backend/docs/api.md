@@ -23,7 +23,7 @@ Languages: every user-facing text the server produces is sent in both languages 
 | `jam` | `moderate`, `heavy`, `standstill` | 30 min |
 | `police` | `visible` | 60 min |
 | `accident` | `minor`, `major` | 90 min |
-| `hazard` | `object`, `pothole`, `stopped_vehicle`, `animal`, `oil`, `roadworks` | 2 h |
+| `hazard` | `object`, `pothole`, `stopped_vehicle`, `animal`, `oil`, `roadworks`, `fog`, `slippery`, `blocked_lane` | 2 h |
 | `flood` | `passable`, `impassable` | 3 h |
 | `closure` | `closed` (optional `until`) | 6 h, or `until` |
 | `traffic_light` | `not_working` | 12 h |

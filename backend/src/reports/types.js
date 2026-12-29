@@ -84,7 +84,7 @@ export const REPORT_TYPES = Object.freeze({
     }),
   }),
   hazard: Object.freeze({
-    subtypes: Object.freeze(['object', 'pothole', 'stopped_vehicle', 'animal', 'oil', 'roadworks']),
+    subtypes: Object.freeze(['object', 'pothole', 'stopped_vehicle', 'animal', 'oil', 'roadworks', 'fog', 'slippery', 'blocked_lane']),
     lifeMs: 2 * HOUR,
     directional: true,
     affectsRouting: false,
@@ -97,6 +97,9 @@ export const REPORT_TYPES = Object.freeze({
       animal: t('Animal on the road', 'Animal sur la chaussée'),
       oil: t('Oil on the road', 'Huile sur la chaussée'),
       roadworks: t('Roadworks', 'Travaux sur la route'),
+      fog: t('Fog', 'Brouillard'),
+      slippery: t('Slippery road', 'Chaussée glissante'),
+      blocked_lane: t('Lane blocked', 'Voie bloquée'),
     }),
   }),
   flood: Object.freeze({
