@@ -86,6 +86,7 @@ fun MapHome(
     val cameraState = rememberCameraState(initialCamera())
     val fix by viewModel.fix.collectAsStateWithLifecycle()
     val preview by viewModel.preview.state.collectAsStateWithLifecycle()
+    val closures by viewModel.closures.collectAsStateWithLifecycle()
     val query by viewModel.search.query.collectAsStateWithLifecycle()
     val searchState by viewModel.search.state.collectAsStateWithLifecycle()
     val recents by viewModel.recentPlaces.collectAsStateWithLifecycle()
@@ -122,6 +123,7 @@ fun MapHome(
         KoltarMap(
             cameraState = cameraState,
             fix = fix,
+            closures = closures,
             preview = if (screen == Screen.PREVIEW) preview else RoutePreviewState.Idle,
             languageTag = languageTag,
             onSelectRoute = viewModel::selectRoute,

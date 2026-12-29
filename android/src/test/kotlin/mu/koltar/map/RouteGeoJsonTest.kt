@@ -10,6 +10,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.RouteChoice
 
@@ -26,6 +27,22 @@ class RouteGeoJsonTest {
         val first = features[1]["geometry"]!!.jsonObject["coordinates"]!!.jsonArray[0].jsonArray
         assertEquals(57.50, first[0].jsonPrimitive.content.toDouble(), 1e-9)
         assertEquals(-20.16, first[1].jsonPrimitive.content.toDouble(), 1e-9)
+    }
+
+    @Test
+    fun `closures become closed polygons and slivers are dropped`() {
+        val open = ClosureZone("c_1", listOf(LatLng(-20.17, 57.50), LatLng(-20.17, 57.51), LatLng(-20.16, 57.51)))
+        val sliver = ClosureZone("c_2", listOf(LatLng(-20.17, 57.50), LatLng(-20.16, 57.51), LatLng(-20.17, 57.50)))
+        val features = Json.parseToJsonElement(RouteGeoJson.closures(listOf(open, sliver)))
+            .jsonObject["features"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(1, features.size)
+        assertEquals("c_1", features[0]["properties"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+        val geometry = features[0]["geometry"]!!.jsonObject
+        assertEquals("Polygon", geometry["type"]!!.jsonPrimitive.content)
+        val ring = geometry["coordinates"]!!.jsonArray[0].jsonArray
+        assertEquals(4, ring.size)
+        assertEquals(ring.first(), ring.last())
+        assertEquals(57.50, ring[0].jsonArray[0].jsonPrimitive.content.toDouble(), 1e-9)
     }
 
     @Test

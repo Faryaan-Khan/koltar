@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.stadiamaps.ferrostar.core.location.toUserLocation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,10 +16,12 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.PlaceItem
 import mu.koltar.route.RoutePreviewController
 import mu.koltar.route.RoutePreviewState
+import mu.koltar.route.RouteRefusedException
 import mu.koltar.route.RouteSummaries
 import mu.koltar.search.SearchController
 import uniffi.ferrostar.GeographicCoordinate
@@ -59,9 +63,8 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
     val preview = RoutePreviewController(
         scope = viewModelScope,
         islandOf = graph.gateway::islandOf,
-        fetchClosures = graph.gateway::closures,
-        fetchRoutes = { origin, destination, closures ->
-            graph.routeProvider.updateOptions(graph.gateway.routeOptionsJson(languageTag, closures.orEmpty()))
+        fetchRoutes = { origin, destination ->
+            graph.routeProvider.updateOptions(graph.gateway.routeOptionsJson(languageTag))
             withContext(Dispatchers.IO) {
                 graph.ferrostarCore.getRoutes(
                     lastUserLocation ?: syntheticLocation(origin),
@@ -70,15 +73,37 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
             }
         },
         summarize = RouteSummaries::summarize,
+        routeErrorOf = { (it as? RouteRefusedException)?.error },
     )
 
+    private val _closures = MutableStateFlow<List<ClosureZone>>(emptyList())
+
+    /** Reported closures and floods, drawn on the map. Empty when they could not be loaded. */
+    val closures: StateFlow<List<ClosureZone>> = _closures.asStateFlow()
+    private var closuresJob: Job? = null
+
     init {
+        refreshClosures()
         viewModelScope.launch {
             locationGranted
                 .flatMapLatest { granted ->
                     if (granted) graph.locationProvider.locationUpdates(LOCATION_INTERVAL_MS) else emptyFlow()
                 }
                 .collect(::onLocation)
+        }
+    }
+
+    /** Reloads the closures drawn on the map; routes avoid them at the routing gateway either way. */
+    fun refreshClosures() {
+        closuresJob?.cancel()
+        closuresJob = viewModelScope.launch {
+            _closures.value = try {
+                graph.gateway.closures()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
         }
     }
 
@@ -105,6 +130,7 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
         graph.recentPlaces.add(place)
         _screen.value = Screen.PREVIEW
         preview.preview(_fix.value?.position, place)
+        refreshClosures()
     }
 
     fun removeRecent(place: PlaceItem) = graph.recentPlaces.remove(place)

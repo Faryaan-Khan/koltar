@@ -5,18 +5,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import mu.koltar.BuildConfig
 import mu.koltar.Fix
 import mu.koltar.R
+import mu.koltar.model.ClosureZone
 import mu.koltar.route.RoutePreviewState
+import mu.koltar.shared.i18n.AppLanguage
 import mu.koltar.ui.theme.Koltar
 import mu.koltar.ui.theme.KoltarColors
+import mu.koltar.ui.theme.KoltarTokens
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraState
 import org.maplibre.compose.expressions.ast.Expression
@@ -33,6 +36,7 @@ import org.maplibre.compose.expressions.value.LineCap
 import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.expressions.value.SymbolAnchor
 import org.maplibre.compose.layers.CircleLayer
+import org.maplibre.compose.layers.FillLayer
 import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.map.MapOptions
@@ -55,38 +59,69 @@ fun initialCamera() = CameraPosition(target = PortLouis, zoom = 13.0)
 
 /**
  * The map for the home, search and route preview screens: Koltar's style over the PMTiles
- * archive, the location puck, and the routes of the preview drawn as tarmac strips.
+ * archive, reported closures, the location puck, and the routes of the preview drawn as tarmac
+ * strips over the closures.
  * Attribution is drawn by the screen in Compose, so MapLibre's own ornaments are turned off.
  */
 @Composable
 fun KoltarMap(
     cameraState: CameraState,
     fix: Fix?,
+    closures: List<ClosureZone>,
     preview: RoutePreviewState,
     languageTag: String,
     onSelectRoute: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Koltar.colors
-    val style = remember(colors.isDark, languageTag) {
-        MapStyle.build(
-            tilesUrl = BuildConfig.TILES_URL,
-            palette = if (colors.isDark) MapPalette.Dark else MapPalette.Light,
-            nameField = if (languageTag.startsWith("fr")) "name:fr" else "name:en",
-            glyphsUrl = BuildConfig.GLYPHS_URL,
-        )
-    }
     MaplibreMap(
         modifier = modifier,
-        baseStyle = BaseStyle.Json(style),
+        baseStyle = rememberMapStyle(colors.isDark, languageTag),
         cameraState = cameraState,
         options = MapOptions(ornamentOptions = OrnamentOptions.AllDisabled),
     ) {
+        ClosureAreas(closures)
         if (preview is RoutePreviewState.Ready) {
             PreviewRoutes(preview, colors, onSelectRoute)
         }
         if (fix != null) LocationPuck(fix)
     }
+}
+
+/**
+ * Reported closures and floods in the brief's danger colour: a low-opacity fill with a solid
+ * outline. Declared before the routes so they are drawn underneath them. Nothing is drawn when
+ * the list is empty, which includes a closure list that could not be loaded.
+ */
+@Composable
+@MaplibreComposable
+fun ClosureAreas(closures: List<ClosureZone>) {
+    if (closures.isEmpty()) return
+    val source = rememberGeoJsonSource(GeoJsonData.JsonString(RouteGeoJson.closures(closures)))
+    FillLayer(
+        id = "koltar-closures-fill",
+        source = source,
+        color = const(KoltarTokens.Flamboyant),
+        opacity = const(0.18f),
+    )
+    LineLayer(
+        id = "koltar-closures-outline",
+        source = source,
+        color = const(KoltarTokens.Flamboyant),
+        width = const(2.dp),
+        join = const(LineJoin.Round),
+    )
+}
+
+/**
+ * Routing's night style in dark mode and day style otherwise, filled in for this phone and
+ * labelled in the app language. A new language loads the style again; the camera stays put.
+ */
+@Composable
+fun rememberMapStyle(dark: Boolean, languageTag: String): BaseStyle {
+    val context = LocalContext.current
+    val language = AppLanguage.fromLocaleTag(languageTag)
+    return remember(dark, language) { BaseStyle.Json(MapStyles.load(context, dark, language.tag)) }
 }
 
 @Composable

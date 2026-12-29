@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.RouteChoice
 
@@ -20,6 +21,7 @@ object RouteGeoJson {
     const val PROP_INDEX = "idx"
     const val PROP_SELECTED = "selected"
     const val PROP_BEARING = "bearing"
+    const val PROP_ID = "id"
 
     /**
      * One LineString feature per route with `idx` and `selected` properties. The selected route
@@ -50,6 +52,37 @@ object RouteGeoJson {
                         }
                     })
                 }
+        }
+    }.toString()
+
+    /**
+     * One Polygon feature per closure, with its `id`. Rings are closed here if the server left
+     * them open; a ring with fewer than three distinct corners is skipped.
+     */
+    fun closures(zones: List<ClosureZone>): String = buildJsonObject {
+        put("type", "FeatureCollection")
+        putJsonArray("features") {
+            zones.forEach { zone ->
+                if (zone.ring.distinct().size < 3) return@forEach
+                val ring = if (zone.ring.first() == zone.ring.last()) zone.ring else zone.ring + zone.ring.first()
+                add(buildJsonObject {
+                    put("type", "Feature")
+                    putJsonObject("properties") { put(PROP_ID, zone.id) }
+                    putJsonObject("geometry") {
+                        put("type", "Polygon")
+                        put("coordinates", buildJsonArray {
+                            add(buildJsonArray {
+                                ring.forEach { p ->
+                                    add(buildJsonArray {
+                                        add(JsonPrimitive(p.lng))
+                                        add(JsonPrimitive(p.lat))
+                                    })
+                                }
+                            })
+                        })
+                    }
+                })
+            }
         }
     }.toString()
 

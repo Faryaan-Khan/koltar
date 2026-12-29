@@ -59,6 +59,7 @@ import mu.koltar.ui.components.PrimaryButton
 import mu.koltar.ui.components.SecondaryButton
 import mu.koltar.ui.distanceText
 import mu.koltar.ui.durationText
+import mu.koltar.ui.routeErrorText
 import mu.koltar.ui.theme.Koltar
 import mu.koltar.ui.theme.KoltarTokens
 import org.maplibre.compose.camera.CameraState
@@ -81,6 +82,7 @@ fun RoutePreviewContent(
         is RoutePreviewState.NeedsLocation -> state.destination
         is RoutePreviewState.NoRoadLink -> state.destination
         is RoutePreviewState.NotFound -> state.destination
+        is RoutePreviewState.Refused -> state.destination
         is RoutePreviewState.Failed -> state.destination
         RoutePreviewState.Idle -> null
     }
@@ -115,6 +117,8 @@ fun RoutePreviewContent(
                 Text(stringResource(R.string.route_no_road_link), style = type.bodyStrong, color = colors.onSurface, modifier = status)
             is RoutePreviewState.NotFound ->
                 Text(stringResource(R.string.route_not_found), style = type.bodyStrong, color = colors.onSurface, modifier = status)
+            is RoutePreviewState.Refused ->
+                Text(stringResource(routeErrorText(state.messageKey)), style = type.bodyStrong, color = colors.onSurface, modifier = status)
             is RoutePreviewState.Failed -> {
                 Text(stringResource(R.string.route_failed), style = type.body, color = colors.onSurface, modifier = status)
                 SecondaryButton(stringResource(R.string.common_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
@@ -142,9 +146,6 @@ private fun ReadyDetails(state: RoutePreviewState.Ready, onStart: () -> Unit) {
         Text(stringResource(label), style = type.body, color = colors.onSurfaceSecondary)
         route.mainRoad?.let { road ->
             Text(stringResource(R.string.route_via, road), style = type.body, color = colors.onSurfaceSecondary)
-        }
-        if (state.closuresMissing) {
-            Text(stringResource(R.string.route_closures_unavailable), style = type.label, color = colors.onSurfaceSecondary)
         }
     }
     // Staged focus: the facts land first, then the one action.
