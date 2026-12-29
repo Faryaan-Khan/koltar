@@ -1,0 +1,6 @@
+*
+!gateway/mu_gateway/
+!search/mu_search/
+!search/local-names.csv
+!search/build/local-names.resolved.json
+**/__pycache__
