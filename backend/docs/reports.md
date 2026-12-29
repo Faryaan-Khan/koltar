@@ -8,6 +8,7 @@ Code: `src/reports/`. Everything there is pure (no storage, no network), so the 
 | `abuse.js` | GPS fix checks, per-type cooldowns, hourly cap, account trust |
 | `score.js` | Confidence score, publish / pending / remove decision, routing gate |
 | `lifecycle.js` | Stored report shape, duplicate merging, votes, expiry, public JSON |
+| `closures.js` | Polygons routing must avoid (`GET /v1/closures.geojson`) |
 
 ## Creating a report
 
@@ -67,6 +68,8 @@ Typical values: a lone report from a trusted account is 0.30; add two establishe
 
 A single closure from any account, or one confirmed by any number of brand-new accounts, never reroutes traffic.
 
+Store `routable` on the report each time `assess` runs: `closures.js` reads the stored `routable: true` and never re-scores.
+
 Flags: `no_independent_evidence`, `gone_votes`, `traffic_flowing`, `low_trust_reporter`.
 
 Re-run `assess` whenever a vote arrives, a duplicate merges, a nearby report of the same type arrives, or segment speeds or rain warnings change, then `applyAssessment`. It sets `confidence`, marks a removed report `removed` with `expiresAt = now`, and publishes a pending report the score cleared. It never moves a published report back to pending.
@@ -103,3 +106,17 @@ A fixed camera stays for months, so a report lives 30 days and each confirmation
 A mobile speed check lives 2 h and shows at once, like a police report. Both are one-sided (a camera faces one carriageway) and never affect routing. The gate is `showAfter` in `types.js`; `confirmationsToShow(report)` reads it.
 
 `publicView(report)` gives the `GET /v1/reports` shape: no account id, client id or trust. Closures also carry `until`. Pass `{ withStatus: true }` for the reporter's own `POST` response.
+
+## Closure polygons for routing
+
+`closurePolygons(reports, adminClosures, now, { maxFeatures = 50, halfWidthM = 40 })` builds the `GET /v1/closures.geojson` FeatureCollection that the Routing team passes to Valhalla as `exclude_polygons`.
+
+1. Reports count when `isPublic`, `routable: true` is stored on them, and they close the road (`closure`, or `flood` with subtype `impassable`).
+2. Each becomes an axis-aligned box 40 m either side of the point, wide enough for GPS error and a two-lane road.
+3. Boxes that touch or overlap are replaced by their bounding box, again and again until no two touch, since a merged box can reach a third one neither part touched. Fewer polygons keep route requests light.
+4. Admin closures (`{ id, polygon, from?, until? }`, `polygon` a GeoJSON Polygon in `[lng, lat]`) are used as drawn while in force, never merged into boxes. Unclosed rings are closed; unusable shapes are skipped.
+5. Features are ranked worst first: admin closures, then closures, then impassable floods; within a kind, higher confidence, then the newest. At most 50 are returned.
+
+Properties: `id` and `type` (`admin`, `closure` or `flood`) of the worst source, `until` (the latest end among the sources in Mauritius Time, `null` when an admin closure is open-ended) and `sources` (every merged id, worst first). Coordinates have 6 decimals; box corners are rounded outwards so a box never shrinks. Rings are closed and counter-clockwise.
+
+A box covers both carriageways of a dual carriageway even when a closure is one-sided. That is the safe side for routing (a detour, never a route into a closed road).
