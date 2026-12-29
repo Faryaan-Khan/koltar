@@ -190,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
         if prepared.applied and routing.is_no_route(answer.status, answer.json()):
             blocked = self._blocked_by(prepared)
             if blocked is not None:
-                payload = routing.no_route_body("blocked_by_closure", routing.wants_osrm(body), closures=blocked)
+                payload = routing.no_route_body("blocked_by_closure", routing.wants_osrm(body), closure_ids=blocked)
                 self._json(400, payload, headers)
                 return
         self._send(answer.status, answer.body, answer.content_type, headers)

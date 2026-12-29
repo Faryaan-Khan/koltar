@@ -173,7 +173,7 @@ class BlockedRouteTest(GatewayCase):
         self.assertEqual(status, 400)
         self.assertEqual((payload["error_code"], payload["status_code"]), (442, 400))
         self.assertEqual(payload["reason"], "blocked_by_closure")
-        self.assertEqual(payload["closures"], ["rpt_flood"])
+        self.assertEqual(payload["closure_ids"], ["rpt_flood"])
         self.assertEqual(headers["X-Closures-Applied"], "2")
         first, open_probe, flood_probe = self.valhalla.route_requests()
         self.assertEqual(len(first["exclude_polygons"]), 2)
@@ -185,7 +185,7 @@ class BlockedRouteTest(GatewayCase):
         status, _, payload = self.request("POST", "/route", body)
         self.assertEqual(status, 400)
         self.assertEqual((payload["code"], payload["error_code"], payload["reason"]), ("NoRoute", 442, "blocked_by_closure"))
-        self.assertEqual(payload["closures"], ["rpt_flood"])
+        self.assertEqual(payload["closure_ids"], ["rpt_flood"])
         self.assertNotIn("format", self.valhalla.route_requests()[-1])
 
 

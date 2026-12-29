@@ -172,7 +172,7 @@ class LiveValhallaTest(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(headers["X-Closures-Applied"], "2")
         self.assertEqual((payload["error_code"], payload["reason"]), (442, "blocked_by_closure"))
-        self.assertEqual(sorted(payload["closures"]), ["rpt_north", "rpt_south"])
+        self.assertEqual(sorted(payload["closure_ids"]), ["rpt_north", "rpt_south"])
 
         status, _, payload = self.post(base, {"locations": [WEST, EAST], "costing": "auto", "format": "osrm"})
         self.assertEqual((status, payload["code"], payload["reason"]), (400, "NoRoute", "blocked_by_closure"))

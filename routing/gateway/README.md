@@ -62,13 +62,13 @@ most 4 probes). The answer is then
 
 ```json
 {"error_code": 442, "error": "No path could be found for input", "status_code": 400,
- "reason": "blocked_by_closure", "closures": ["rpt_north", "rpt_south"]}
+ "reason": "blocked_by_closure", "closure_ids": ["rpt_north", "rpt_south"]}
 ```
 
 If there is no route even with every closure open, Valhalla's error is passed through unchanged.
 
 With `"format": "osrm"` (what the turn-by-turn engine sends) errors keep Valhalla's OSRM shape, with
-`error_code`, `reason` and `closures` added:
+`error_code`, `reason` and `closure_ids` added:
 `{"code": "NoRoute", "message": "Impossible route between points", "error_code": 442, "reason": "different_islands"}`.
 
 `X-Closures-Applied` is on every `/route` answer, errors included.
