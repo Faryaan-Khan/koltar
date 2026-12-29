@@ -1,23 +1,24 @@
 # Routing gateway
 
 The one HTTP service the app, the web map and the backend talk to. It sits in front of
-Valhalla (routing) and Photon (place search) and implements [`docs/api.md`](../docs/api.md).
+Valhalla (routing) and Photon (place search) and implements the Routing part of the project
+contract (`contracts.md`, sections 2, 3 and 5); [`docs/api.md`](../docs/api.md) has the details.
 
 Python 3.11+, standard library only. Place search reuses [`search/mu_search`](../search/README.md).
 
 | Endpoint | What the gateway does |
 |---|---|
-| `POST /route` | Checks both ends are on the same island, forces `en-GB`/`fr-FR`, sets `date_time` to "leave now" when missing, adds active closures as `exclude_polygons`, passes the request to Valhalla, adds `X-Closures-Applied`, explains 442 errors with `reason` |
+| `POST /route` | Checks both ends are on the same island, keeps the language to `en-US`/`en-GB`/`fr-FR`, sets `date_time` to "leave now" when missing, adds active closures the caller did not already send as `exclude_polygons`, passes the request to Valhalla, adds `X-Closures-Applied`, explains 442 errors with `reason` |
 | `GET /search`, `GET /reverse` | `mu_search`: Photon results merged with local place names |
-| `POST /internal/speeds` | Bearer-token check, trace checks, hands traces to the speed sink, answers `202 {"accepted": n}` |
-| `GET /health` | Valhalla and Photon status, closures and traffic age, map data date |
+| `GET /health` | Valhalla and Photon status, closures and traffic age, map data date; 503 when Valhalla or Photon is down |
+| `GET /status` | What the background work last did: live traffic loads (time, counts, state) and the closures feed |
 
 ## Run
 
 ```sh
 cd gateway
 PYTHONPATH=../search VALHALLA_URL=http://localhost:8002 PHOTON_URL=http://localhost:2322 \
-  BACKEND_URL=https://api.example.mu python3 -m mu_gateway
+  API_URL=https://api.example.mu python3 -m mu_gateway
 ```
 
 In production it runs from the compose file in [`deploy/`](../deploy/).
@@ -29,16 +30,20 @@ In production it runs from the compose file in [`deploy/`](../deploy/).
 | `PORT`, `HOST` | `8080`, `0.0.0.0` | Where the gateway listens |
 | `VALHALLA_URL` | `http://localhost:8002` | Valhalla service |
 | `PHOTON_URL` | `http://localhost:2322` | Photon service |
-| `BACKEND_URL` | unset | Base URL of the reports backend; closures are read from `<BACKEND_URL>/v1/closures.geojson`. Unset means no closures |
+| `API_URL` | unset | Base URL of the backend; closures are read from `<API_URL>/v1/closures.geojson`. Unset means no closures. `BACKEND_URL` is read when `API_URL` is unset |
 | `LOCAL_NAMES` | `local-names.resolved.json` | Resolved local place names (built by `search/build.sh check`); missing file means Photon only |
-| `ROUTING_INGEST_TOKEN` | unset | Shared secret for `/internal/speeds`. Unset turns the endpoint off (503) |
-| `SPEED_SINK` | unset | `package.module:factory` of the live speed sink (below). Unset: traces are accepted and dropped |
+| `TRAFFIC_JOB` | unset | `package.module:factory` of the live traffic job to run inside the gateway, normally `mu_routing.traffic_job:factory` (below). Unset: no job in this process |
+| `TRAFFIC_TAR` | unset | Valhalla's live traffic file; the job writes it, and its status file `traffic.status.json` sits next to it |
+| `TRAFFIC_STATUS` | next to `TRAFFIC_TAR` | Status file of a traffic job running in its own process, read for `/status` |
 | `CLOSURES_INTERVAL_S` | `60` | Seconds between closure feed reads |
 | `CLOSURES_MAX_STALE_S` | `1800` | How long the last good feed is used when reads fail |
 | `MAX_EXCLUDE_LENGTH_M` | `10000` | Must equal Valhalla's `service_limits.max_exclude_polygons_length` |
 | `MAX_EXCLUDE_VERTICES` | `100` | Must equal Valhalla's `service_limits.max_exclude_polygons_vertices` |
 | `DATA_DATE` | from Valhalla | Overrides `data_date` in `/health` (otherwise the tile set's date from Valhalla's `/status`) |
-| `CORS_ORIGIN` | `*` | `Access-Control-Allow-Origin` for public endpoints (not `/internal/*`); empty turns CORS off |
+| `CORS_ORIGIN` | `*` | `Access-Control-Allow-Origin` on every answer; empty turns CORS off |
+
+The traffic job itself reads `API_URL`, `INTERNAL_TOKEN`, `TRAFFIC_TAR` and `TRAFFIC_INTERVAL_S`
+(see [`valhalla/README.md`](../valhalla/README.md#live-speeds)).
 
 ## Route details
 
@@ -46,7 +51,16 @@ In production it runs from the compose file in [`deploy/`](../deploy/).
 Otherwise the gateway answers without asking Valhalla: 400 with `error_code` 442 and
 `reason` `outside_coverage`, or `different_islands` when both islands appear in one trip.
 
-**Closures.** Polygons are sent as they are (outer ring only; holes are ignored so the whole area is
+**Language.** The App sends `directions_options.language` (`en-US` or `fr-FR`); `language` is read
+when it is missing. `en-US`, `en-GB` and `fr-FR` are kept, any other `fr…` becomes `fr-FR` and anything
+else `en-GB`. Both fields are set to the result. French answers get the exit ordinals fixed for screen
+and voice ("1re sortie", "3e sortie"); street names such as "Rue du 1er Mai" are left alone.
+
+**Closures.** The feed gives each area's `id`, `type` (`admin`, `closure`, `flood`), `until` and, for
+merged areas, `count`; areas whose `until` has passed are dropped (`expires_at` is read when `until` is
+missing). The App adds the feed to its own `exclude_polygons`: a feed ring equal to one the caller sent,
+after rounding to 6 decimals, is not added again, and the caller's copy counts as that closure's (it
+fits any limit and is named in `closure_ids`). Polygons are sent as they are (outer ring only; holes are ignored so the whole area is
 avoided). Points and lines become 25 m buffers: an 8-sided polygon per point, a box per line segment.
 Valhalla caps the total perimeter and vertex count of `exclude_polygons` (defaults 10 km and 100
 vertices). Caller polygons count first, then closures nearest the trip's locations, until the cap; any
@@ -73,45 +87,35 @@ With `"format": "osrm"` (what the turn-by-turn engine sends) errors keep Valhall
 
 `X-Closures-Applied` is on every `/route` answer, errors included.
 
-## Live speeds: the sink interface
+## Live traffic
 
-`/internal/speeds` checks the token and the body, then hands the traces to a **speed sink**. The sink
-belongs to the routing engine (`valhalla/`): it map-matches traces against Valhalla, works out speeds
-per road segment, keeps the 15-minute median and writes Valhalla's live traffic file every 5 minutes.
+The routing engine's traffic job (`mu_routing.traffic_job`) takes probe batches from the backend's
+`GET /v1/internal/probes`, loads the 15-minute median speeds into Valhalla's `traffic.tar` every
+5 minutes and posts them back to `POST /v1/internal/segment-speeds`. In the compose setup it runs in
+the gateway process (`TRAFFIC_JOB=mu_routing.traffic_job:factory`); it can also run on its own with
+`python -m mu_routing.traffic_job`, and the gateway then reads its status file.
 
-What the gateway guarantees about each `Trace` it passes on (`mu_gateway/speeds.py`):
+A job is any object with `start()`, `status() -> dict` and `close()`, made by
+`factory(valhalla_url=...)`. When the factory cannot start (no `API_URL` or `INTERNAL_TOKEN`), the
+gateway logs it and keeps routing without live traffic.
 
-- 2 to 600 points, each `TracePoint(lat, lon, t)` with `t` in Unix seconds;
-- every point inside one island's box, and `trace.island` is `"mu"` or `"rod"`;
-- `t` never goes back;
-- at most 1,000 traces per call. Traces that fail a check are dropped and not counted in `accepted`.
+`GET /status`:
 
-What a sink provides:
-
-```python
-class SpeedSink(Protocol):
-    def submit(self, traces: Sequence[Trace]) -> None: ...   # queue and return fast; may raise SinkBusy (-> 503 + Retry-After)
-    def traffic_age_s(self) -> float | None: ...             # seconds since the traffic file was last written; None if never
-    def close(self) -> None: ...                              # stop background work at shutdown
+```json
+{"traffic": {"state": "ok", "runs_in": "gateway", "age_s": 74,
+             "last_load_at": "2026-12-30T08:15:00+04:00", "last_run_at": "2026-12-30T08:15:00+04:00",
+             "interval_s": 300, "batches": 212, "matched_batches": 205, "failed_batches": 0,
+             "edges": 311, "written": 40, "cleared": 12, "posted": 298, "stored": 298,
+             "pull_ok": true, "load_ok": true, "post_ok": true, "errors": []},
+ "closures": {"age_s": 12, "active": 3, "generated_at": "2026-12-30T08:16:00+04:00"}}
 ```
 
-To plug one in, expose a factory and point `SPEED_SINK` at it:
+`state` is `ok` after a load in the last 15 minutes, `stale` when the last load is older or there has
+been none yet, and `off` when no job runs here and no status file is set. `/health` reports the same
+load's age as `traffic_age_s`.
 
-```python
-# valhalla/live_speeds/sink.py
-def create(valhalla_url: str) -> SpeedSink:
-    return LiveSpeedSink(valhalla_url, traffic_tar=os.environ["TRAFFIC_TAR"])
-```
-
-```sh
-SPEED_SINK=live_speeds.sink:create
-```
-
-`submit` runs on the request thread, so it should only queue. The sink's module and any libraries it
-needs must be in the gateway image (see `deploy/gateway.Dockerfile`). In the compose setup the gateway
-and Valhalla share the data volume, so the sink can write `traffic.tar` where Valhalla reads it.
-
-`DiscardingSpeedSink` is the stand-in used until the real sink is set.
+The gateway no longer has a push endpoint for speeds: `POST /internal/speeds` left the contract when the
+backend started keeping probes for the job to pull, and now answers 404.
 
 ## Tests
 
@@ -135,4 +139,6 @@ python3 -m pytest -q tests/test_valhalla_live.py
 ## Privacy
 
 The access log records method, path, status and time only. Query strings (search text, positions) and
-bodies are never logged. Speed traces are passed to the sink and not stored by the gateway.
+bodies are never logged. The gateway takes no driver traces; the traffic job holds per-edge speeds and
+opaque per-batch trip ids in memory for 15 minutes and sends the backend only per-road medians seen by
+at least 3 distinct trips.

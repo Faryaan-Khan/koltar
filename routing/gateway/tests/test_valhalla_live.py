@@ -166,6 +166,15 @@ class LiveValhallaTest(unittest.TestCase):
         steps = payload["routes"][0]["legs"][0]["steps"]
         self.assertTrue(all(s["driving_side"] == "left" for s in steps))
 
+    def test_language_from_directions_options(self):
+        base = self.start_gateway()
+        for language in ("en-US", "en-GB", "fr-FR"):
+            body = {"locations": [WEST, EAST], "costing": "auto", "format": "osrm", "voice_instructions": True,
+                    "banner_instructions": True, "directions_options": {"language": language, "units": "kilometers"}}
+            status, _, payload = self.post(base, body)
+            self.assertEqual(status, 200, payload)
+            self.assertEqual(payload["routes"][0]["voiceLocale"], language)
+
     def test_both_roads_closed(self):
         base = self.start_gateway(closure(NORTH, "rpt_north"), closure(SOUTH, "rpt_south"))
         status, headers, payload = self.post(base, {"locations": [WEST, EAST], "costing": "auto"})

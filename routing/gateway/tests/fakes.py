@@ -104,6 +104,7 @@ class FakeValhalla(FakeServer):
         self.blocked_by = blocked_by or []
         self.always_fail = always_fail
         self.status_payload: dict = {"version": "3.9.3", "tileset_last_modified": 1798416000}
+        self.route_extra: dict = {}  # merged into the first OSRM route
         super().__init__(self._handle)
 
     def route_requests(self) -> list[dict]:
@@ -118,7 +119,8 @@ class FakeValhalla(FakeServer):
         if self.always_fail or any(ring in excluded for ring in self.blocked_by):
             return 400, NO_PATH
         if body.get("format") == "osrm":
-            return 200, {"code": "Ok", "routes": [{"geometry": encode_polyline(self.shape), "distance": 12000.0}], "waypoints": []}
+            route = {"geometry": encode_polyline(self.shape), "distance": 12000.0, **self.route_extra}
+            return 200, {"code": "Ok", "routes": [route], "waypoints": []}
         return 200, {"trip": {"status": 0, "language": body.get("language"), "legs": [{"shape": encode_polyline(self.shape)}]}}
 
 

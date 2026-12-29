@@ -1,4 +1,8 @@
-"""Closures and flooded areas from the backend feed (docs/api.md, section 5).
+"""Closures and flooded areas from the backend feed, ``GET /v1/closures.geojson`` (contracts.md, section 4).
+
+Each feature carries ``id``, ``type`` (admin, closure or flood), ``until`` (its end, or null)
+and, for merged areas, ``count``; the collection carries ``generatedAt``. An older ``kind`` and
+``expires_at`` are still read when ``type`` or ``until`` is missing.
 
 The feed is read every ``interval_s`` seconds. When a read fails, the last good
 copy keeps being used for ``max_stale_s`` seconds, then dropped.
@@ -24,7 +28,7 @@ log = logging.getLogger(__name__)
 
 BUFFER_M = 25.0
 MAX_FEED_BYTES = 5 * 1024 * 1024
-KINDS = ("flood", "closure", "accident")
+KINDS = ("admin", "closure", "flood", "accident")
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,7 @@ class Closure:
     kind: str
     rings: tuple[tuple[tuple[float, float], ...], ...]
     expires_at: datetime | None = None
+    count: int = 1
 
     def is_active(self, now: datetime) -> bool:
         return self.expires_at is None or self.expires_at > now
@@ -167,15 +172,18 @@ def parse_feed(data: Any, now: datetime | None = None) -> list[Closure]:
         props = feature.get("properties") if isinstance(feature.get("properties"), dict) else {}
         raw_id = props.get("id", feature.get("id"))
         closure_id = str(raw_id) if raw_id not in (None, "") else f"feature_{index}"
-        kind = props.get("kind") if props.get("kind") in KINDS else "closure"
-        expires_at = _parse_time(props.get("expires_at"))
+        kind = props.get("type", props.get("kind"))
+        kind = kind if kind in KINDS else "closure"
+        expires_at = _parse_time(props.get("until")) or _parse_time(props.get("expires_at"))
+        count = props.get("count")
+        count = count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 1
         if expires_at is not None and expires_at <= now:
             continue
         rings = geometry_rings(feature.get("geometry"))
         if not rings:
             log.warning("closure %s has no usable geometry; skipped", closure_id[:64])
             continue
-        out.append(Closure(id=closure_id[:128], kind=kind, rings=tuple(rings), expires_at=expires_at))
+        out.append(Closure(id=closure_id[:128], kind=kind, rings=tuple(rings), expires_at=expires_at, count=count))
     return out
 
 
@@ -188,11 +196,13 @@ class ClosureStore:
         self._lock = threading.Lock()
         self._closures: list[Closure] = []
         self._fetched_at: float | None = None
+        self.generated_at: str | None = None  # the feed's own generatedAt, as sent
 
-    def replace(self, closures: Iterable[Closure]) -> None:
+    def replace(self, closures: Iterable[Closure], generated_at: str | None = None) -> None:
         with self._lock:
             self._closures = list(closures)
             self._fetched_at = self._clock()
+            self.generated_at = generated_at
 
     def age_s(self) -> float | None:
         with self._lock:
@@ -241,12 +251,14 @@ class ClosurePoller:
 
     def poll_once(self) -> bool:
         try:
-            closures = parse_feed(self._fetch(self.url, self.timeout_s))
+            data = self._fetch(self.url, self.timeout_s)
+            closures = parse_feed(data)
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
             age = self.store.age_s()
             log.warning("closures feed unreadable (%s); last good copy is %s s old", exc, "none" if age is None else int(age))
             return False
-        self.store.replace(closures)
+        generated_at = data.get("generatedAt")
+        self.store.replace(closures, generated_at if isinstance(generated_at, str) and _parse_time(generated_at) else None)
         log.info("closures feed: %d active", len(closures))
         return True
 

@@ -9,7 +9,8 @@ from contextlib import ExitStack
 
 from mu_gateway import Gateway, Settings, make_server
 from mu_gateway.closures import ClosurePoller
-from mu_gateway.speeds import DiscardingSpeedSink, SinkBusy
+from mu_gateway.traffic import TrafficStatus
+from tests.test_traffic import LOADED, FakeJob
 from tests.fakes import LOCAL_NAMES, FakeBackend, FakePhotonServer, FakeValhalla
 
 PORT_LOUIS = {"lat": -20.1609, "lon": 57.4989}
@@ -20,43 +21,25 @@ AGALEGA = {"lat": -10.4, "lon": 56.65}
 SHAPE = [(57.4989, -20.1609), (57.4940, -20.2000), (57.4893, -20.2441)]
 FLOOD = [[57.490, -20.195], [57.498, -20.195], [57.498, -20.205], [57.490, -20.205], [57.490, -20.195]]
 ELSEWHERE = [[57.70, -20.40], [57.701, -20.40], [57.701, -20.401], [57.70, -20.401], [57.70, -20.40]]
-TOKEN = "s3cret-token"
 
 
 def feed(*features):
-    return {"type": "FeatureCollection", "features": list(features)}
+    return {"type": "FeatureCollection", "generatedAt": "2026-12-30T08:00:00+04:00", "features": list(features)}
 
 
 def polygon_feature(ring, fid, kind="flood"):
-    return {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]}, "properties": {"id": fid, "kind": kind, "expires_at": "2099-01-01T00:00:00Z"}}
-
-
-class RecordingSink(DiscardingSpeedSink):
-    def __init__(self):
-        super().__init__()
-        self.batches = []
-        self.busy = False
-
-    def submit(self, traces):
-        if self.busy:
-            raise SinkBusy()
-        self.batches.append(list(traces))
-
-    def traffic_age_s(self):
-        return 240.0
+    return {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]}, "properties": {"id": fid, "type": kind, "until": "2099-01-01T00:00:00+04:00"}}
 
 
 class GatewayCase(unittest.TestCase):
     valhalla_kwargs: dict = {}
     closures_feed = feed()
-    token = TOKEN
 
     def setUp(self):
         self.stack = ExitStack()
         self.valhalla = self.stack.enter_context(FakeValhalla(shape=SHAPE, **self.valhalla_kwargs))
         self.photon = self.stack.enter_context(FakePhotonServer())
         self.backend = self.stack.enter_context(FakeBackend(self.closures_feed))
-        self.sink = RecordingSink()
         settings = Settings(
             host="127.0.0.1",
             port=0,
@@ -64,10 +47,10 @@ class GatewayCase(unittest.TestCase):
             photon_url=self.photon.url,
             backend_url=self.backend.url,
             local_names=str(LOCAL_NAMES),
-            ingest_token=self.token,
             cors_origin="*",
         )
-        self.gateway = Gateway(settings, sink=self.sink)
+        self.job = FakeJob()
+        self.gateway = Gateway(settings, traffic=TrafficStatus(self.job))
         # Read the feed once, as the background poller does at start.
         ClosurePoller(settings.backend_url, self.gateway.closures).poll_once()
         self.server = make_server(self.gateway)
@@ -121,10 +104,30 @@ class RouteTest(GatewayCase):
         self.assertEqual(sent["language"], "fr-FR")
         self.assertEqual(sent["date_time"], when)
 
+    def test_app_language_in_directions_options(self):
+        self.valhalla.route_extra = {"legs": [{"steps": [{"maneuver": {"instruction": "Prenez la 2ème sortie"}}]}]}
+        status, _, payload = self.request("POST", "/route", self.route_body(language=None, directions_options={"language": "fr-FR", "units": "kilometers"}))
+        self.assertEqual(status, 200)
+        sent = self.valhalla.route_requests()[-1]
+        self.assertEqual((sent["language"], sent["directions_options"]["language"]), ("fr-FR", "fr-FR"))
+        self.assertEqual(payload["routes"][0]["legs"][0]["steps"][0]["maneuver"]["instruction"], "Prenez la 2e sortie")
+        self.request("POST", "/route", self.route_body(language=None, directions_options={"language": "en-US"}))
+        self.assertEqual(self.valhalla.route_requests()[-1]["language"], "en-US")
+
+    def test_english_answer_passed_through_unchanged(self):
+        self.valhalla.route_extra = {"legs": [{"steps": [{"maneuver": {"instruction": "Take the 2ème sortie"}}]}]}
+        _, _, payload = self.request("POST", "/route", self.route_body())
+        self.assertEqual(payload["routes"][0]["legs"][0]["steps"][0]["maneuver"]["instruction"], "Take the 2ème sortie")
+
     def test_caller_polygons_kept(self):
         mine = [[57.3, -20.3], [57.31, -20.3], [57.31, -20.31], [57.3, -20.3]]
         self.request("POST", "/route", self.route_body(exclude_polygons=[mine]))
         self.assertEqual(self.valhalla.route_requests()[-1]["exclude_polygons"], [mine, ELSEWHERE])
+
+    def test_feed_closure_sent_by_the_app_is_not_doubled(self):
+        status, headers, _ = self.request("POST", "/route", self.route_body(exclude_polygons=[ELSEWHERE]))
+        self.assertEqual((status, headers["X-Closures-Applied"]), (200, "1"))
+        self.assertEqual(self.valhalla.route_requests()[-1]["exclude_polygons"], [ELSEWHERE])
 
     def test_different_islands_answered_without_valhalla(self):
         status, headers, payload = self.request("POST", "/route", self.route_body(locations=[PORT_LOUIS, PORT_MATHURIN]))
@@ -161,6 +164,7 @@ class RouteTest(GatewayCase):
     def test_unknown_path(self):
         self.assertEqual(self.request("GET", "/nope")[0], 404)
         self.assertEqual(self.request("POST", "/nope", {})[0], 404)
+        self.assertEqual(self.request("POST", "/internal/speeds", {"traces": []})[0], 404)  # left the contract
 
 
 class BlockedRouteTest(GatewayCase):
@@ -179,6 +183,13 @@ class BlockedRouteTest(GatewayCase):
         self.assertEqual(len(first["exclude_polygons"]), 2)
         self.assertNotIn("exclude_polygons", open_probe)  # every closure open: route crosses the flood
         self.assertEqual(flood_probe["exclude_polygons"], [FLOOD])  # flood closed: no way through
+
+    def test_blocked_when_the_app_sent_the_closures_itself(self):
+        body = {"locations": [PORT_LOUIS, EBENE], "costing": "auto", "exclude_polygons": [FLOOD, ELSEWHERE]}
+        status, headers, payload = self.request("POST", "/route", body)
+        self.assertEqual((status, payload["reason"], payload["closure_ids"]), (400, "blocked_by_closure", ["rpt_flood"]))
+        self.assertEqual(headers["X-Closures-Applied"], "2")
+        self.assertEqual(len(self.valhalla.route_requests()[0]["exclude_polygons"]), 2)
 
     def test_osrm_caller_gets_osrm_shaped_error(self):
         body = {"locations": [PORT_LOUIS, EBENE], "costing": "auto", "format": "osrm", "voice_instructions": True}
@@ -252,49 +263,6 @@ class SearchTest(GatewayCase):
         self.assertEqual(self.request("GET", "/reverse?lat=-95&lon=57")[0], 400)
 
 
-class SpeedsTest(GatewayCase):
-    body = {"traces": [{"points": [{"lat": -20.2441, "lon": 57.4893, "t": 1767052800}, {"lat": -20.2450, "lon": 57.4901, "t": 1767052806}]}]}
-
-    def test_accepted(self):
-        status, headers, payload = self.request("POST", "/internal/speeds", self.body, {"Authorization": f"Bearer {TOKEN}"})
-        self.assertEqual((status, payload), (202, {"accepted": 1}))
-        self.assertNotIn("Access-Control-Allow-Origin", headers)
-        self.assertEqual(len(self.sink.batches), 1)
-        self.assertEqual(self.sink.batches[0][0].points[0].t, 1767052800)
-
-    def test_wrong_or_missing_token(self):
-        for headers in ({}, {"Authorization": "Bearer nope"}, {"Authorization": f"Basic {TOKEN}"}):
-            status, resp_headers, _ = self.request("POST", "/internal/speeds", self.body, headers)
-            self.assertEqual(status, 401)
-            self.assertIn("Bearer", resp_headers["WWW-Authenticate"])
-        self.assertEqual(self.sink.batches, [])
-
-    def test_bad_body(self):
-        status, _, _ = self.request("POST", "/internal/speeds", {"points": []}, {"Authorization": f"Bearer {TOKEN}"})
-        self.assertEqual(status, 400)
-        status, _, _ = self.request("POST", "/internal/speeds", raw=b"nope", headers={"Authorization": f"Bearer {TOKEN}"})
-        self.assertEqual(status, 400)
-
-    def test_dropped_traces_not_counted(self):
-        body = {"traces": self.body["traces"] + [{"points": [{"lat": -10.4, "lon": 56.65, "t": 1}, {"lat": -10.4, "lon": 56.65, "t": 2}]}]}
-        status, _, payload = self.request("POST", "/internal/speeds", body, {"Authorization": f"Bearer {TOKEN}"})
-        self.assertEqual((status, payload), (202, {"accepted": 1}))
-
-    def test_sink_busy(self):
-        self.sink.busy = True
-        status, headers, _ = self.request("POST", "/internal/speeds", self.body, {"Authorization": f"Bearer {TOKEN}"})
-        self.assertEqual(status, 503)
-        self.assertEqual(headers["Retry-After"], "60")
-
-
-class NoTokenTest(GatewayCase):
-    token = None
-
-    def test_ingest_off_without_token(self):
-        status, _, _ = self.request("POST", "/internal/speeds", SpeedsTest.body, {"Authorization": "Bearer "})
-        self.assertEqual(status, 503)
-
-
 class HealthTest(GatewayCase):
     closures_feed = feed(polygon_feature(FLOOD, "rpt_flood"))
 
@@ -304,8 +272,21 @@ class HealthTest(GatewayCase):
         self.assertEqual(payload["valhalla"], "ok")
         self.assertEqual(payload["photon"], "ok")
         self.assertEqual(payload["closures_age_s"], 0)
-        self.assertEqual(payload["traffic_age_s"], 240)
+        self.assertIsInstance(payload["traffic_age_s"], int)
         self.assertEqual(payload["data_date"], "2026-12-28")
+
+    def test_status_reports_traffic_load(self):
+        status, _, payload = self.request("GET", "/status")
+        self.assertEqual(status, 200)
+        traffic = payload["traffic"]
+        self.assertEqual((traffic["last_load_at"], traffic["runs_in"], traffic["edges"]), (LOADED, "gateway", 4))
+        self.assertEqual(payload["closures"], {"age_s": 0, "active": 1, "generated_at": "2026-12-30T08:00:00+04:00"})
+
+    def test_status_without_traffic_job(self):
+        self.gateway.traffic = TrafficStatus()
+        status, _, payload = self.request("GET", "/status")
+        self.assertEqual((status, payload["traffic"]["state"]), (200, "off"))
+        self.assertIsNone(self.request("GET", "/health")[2]["traffic_age_s"])
 
     def test_photon_without_status_endpoint(self):
         self.photon.has_status = False

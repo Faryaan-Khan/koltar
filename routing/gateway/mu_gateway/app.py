@@ -1,12 +1,11 @@
 """HTTP front of the routing server (docs/api.md).
 
-POST /route, GET /search, GET /reverse, POST /internal/speeds, GET /health.
+POST /route, GET /search, GET /reverse, GET /health, GET /status.
 Standard library only: ``ThreadingHTTPServer`` with one handler class.
 """
 
 from __future__ import annotations
 
-import hmac
 import json
 import logging
 import time
@@ -21,12 +20,11 @@ from mu_search.service import pick_lang
 from . import routing, upstream
 from .closures import ClosurePoller, ClosureStore
 from .config import Settings
-from .speeds import BadTraces, SinkBusy, SpeedSink, load_sink, parse_traces
+from .traffic import TrafficStatus, load_job
 
 log = logging.getLogger("mu_gateway")
 
 MAX_ROUTE_BODY = 256 * 1024
-MAX_SPEEDS_BODY = 8 * 1024 * 1024
 
 
 class Gateway:
@@ -36,31 +34,34 @@ class Gateway:
         self,
         settings: Settings,
         closures: ClosureStore | None = None,
-        sink: SpeedSink | None = None,
         search: SearchService | None = None,
         photon: PhotonClient | None = None,
+        traffic: TrafficStatus | None = None,
     ):
         self.settings = settings
         self.valhalla = upstream.Valhalla(settings.valhalla_url)
         self.photon = photon or PhotonClient(settings.photon_url, timeout=2.0)
         self.search = search or SearchService(self.photon, LocalIndex.load(settings.local_names))
         self.closures = closures or ClosureStore(max_stale_s=settings.closures_max_stale_s)
-        self.sink = sink or load_sink(settings.speed_sink, settings.valhalla_url)
+        if traffic is None:
+            traffic = TrafficStatus(load_job(settings.traffic_job, settings.valhalla_url), settings.traffic_status)
+        self.traffic = traffic
         self.limits = routing.ExcludeLimits(settings.max_exclude_length_m, settings.max_exclude_vertices)
         self.poller: ClosurePoller | None = None
         if settings.backend_url:
             self.poller = ClosurePoller(settings.backend_url, self.closures, interval_s=settings.closures_interval_s)
         else:
-            log.warning("BACKEND_URL not set; routes are made without closures")
+            log.warning("API_URL not set; routes are made without closures")
 
     def start(self) -> None:
         if self.poller:
             self.poller.start()
+        self.traffic.start()
 
     def stop(self) -> None:
         if self.poller:
             self.poller.stop()
-        self.sink.close()
+        self.traffic.close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -83,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        if self.gateway.settings.cors_origin and not self.path.startswith("/internal/"):
+        if self.gateway.settings.cors_origin:
             self.send_header("Access-Control-Allow-Origin", self.gateway.settings.cors_origin)
             self.send_header("Access-Control-Expose-Headers", "X-Closures-Applied")
         for key, value in (headers or {}).items():
@@ -134,6 +135,8 @@ class Handler(BaseHTTPRequestHandler):
             self._reverse()
         elif path == "/health":
             self._health()
+        elif path == "/status":
+            self._status()
         else:
             self._error(404, "not found")
 
@@ -144,15 +147,13 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/route":
             self._route()
-        elif path == "/internal/speeds":
-            self._speeds()
         else:
             self._error(404, "not found")
 
     def do_OPTIONS(self) -> None:
         self._begin()
         self.send_response(204)
-        if self.gateway.settings.cors_origin and not self.path.startswith("/internal/"):
+        if self.gateway.settings.cors_origin:
             self.send_header("Access-Control-Allow-Origin", self.gateway.settings.cors_origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -192,6 +193,11 @@ class Handler(BaseHTTPRequestHandler):
             if blocked is not None:
                 payload = routing.no_route_body("blocked_by_closure", routing.wants_osrm(body), closure_ids=blocked)
                 self._json(400, payload, headers)
+                return
+        if answer.status == 200 and prepared.body["language"] == "fr-FR":
+            payload = answer.json()
+            if isinstance(payload, (dict, list)):
+                self._json(200, routing.localize(payload), headers)
                 return
         self._send(answer.status, answer.body, answer.content_type, headers)
 
@@ -261,40 +267,6 @@ class Handler(BaseHTTPRequestHandler):
     def _photon_answers(self) -> bool:
         return _photon_ok(self.gateway.settings.photon_url)
 
-    def _authorised(self) -> bool:
-        token = self.gateway.settings.ingest_token
-        if not token:
-            self._error(503, "speed ingest is not configured")
-            return False
-        header = self.headers.get("Authorization") or ""
-        scheme, _, given = header.partition(" ")
-        if scheme.lower() != "bearer" or not hmac.compare_digest(given.strip().encode(), token.encode()):
-            self._error(401, "missing or wrong bearer token", {"WWW-Authenticate": 'Bearer realm="routing"'})
-            return False
-        return True
-
-    def _speeds(self) -> None:
-        if not self._authorised():
-            self.close_connection = True
-            return
-        body = self._read_json(MAX_SPEEDS_BODY)
-        if self._responded():
-            return
-        try:
-            traces, dropped = parse_traces(body)
-        except BadTraces as exc:
-            self._error(400, str(exc))
-            return
-        if traces:
-            try:
-                self.gateway.sink.submit(traces)
-            except SinkBusy:
-                self._error(503, "speed ingest busy, retry later", {"Retry-After": "60"})
-                return
-        if dropped:
-            log.info("speeds: %d traces accepted, %d dropped", len(traces), dropped)
-        self._json(202, {"accepted": len(traces)})
-
     def _health(self) -> None:
         gw = self.gateway
         valhalla_state, data_date = "down", gw.settings.data_date
@@ -310,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
         photon_state = "ok" if self._photon_answers() else "down"
         closures_age = gw.closures.age_s()
-        traffic_age = gw.sink.traffic_age_s()
+        traffic_age = gw.traffic.age_s()
         body = {
             "valhalla": valhalla_state,
             "photon": photon_state,
@@ -320,6 +292,20 @@ class Handler(BaseHTTPRequestHandler):
         }
         ok = valhalla_state == "ok" and photon_state == "ok"
         self._json(200 if ok else 503, body)
+
+
+    def _status(self) -> None:
+        """What the background work last did: live traffic loads and the closures feed."""
+        gw = self.gateway
+        closures_age = gw.closures.age_s()
+        self._json(200, {
+            "traffic": gw.traffic.report(),
+            "closures": {
+                "age_s": None if closures_age is None else int(closures_age),
+                "active": len(gw.closures.active()),
+                "generated_at": gw.closures.generated_at,
+            },
+        })
 
 
 def _photon_ok(base_url: str) -> bool:

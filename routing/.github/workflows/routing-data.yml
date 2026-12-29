@@ -122,8 +122,6 @@ jobs:
           docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep "$IMAGE_PREFIX"
 
       - name: Try the three together
-        env:
-          ROUTING_INGEST_TOKEN: ci-only-token
         run: |
           compose() { docker compose -p routing-ci -f deploy/compose.yml "$@"; }
           compose up -d --no-build
