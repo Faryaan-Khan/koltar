@@ -8,7 +8,7 @@ import { b64url } from '../alerts/sign.js';
 import { createAuth } from './auth.js';
 import { HttpError, SECURITY_HEADERS, corsHeaders, errorResponse, fail, json, withHeaders } from './http.js';
 import { clientIp, createLimits } from './ratelimit.js';
-import { alongRoute, createReport, listReports, voteReport } from './reports.js';
+import { alongRoute, createReport, listReports, refineReport, voteReport } from './reports.js';
 import { getCapFeed, getCapItem, getClosures, getSigningKey, getWarnings } from './feeds.js';
 import { postProbes, postSegmentSpeeds, takeProbes } from './traffic.js';
 import { registerDevice } from './devices.js';
@@ -25,6 +25,7 @@ export const ROUTES = Object.freeze([
   ['GET', /^\/v1\/reports$/, listReports, 'ipRead'],
   ['POST', /^\/v1\/reports\/along-route$/, alongRoute, 'ipRead'],
   ['POST', /^\/v1\/reports$/, createReport, 'ipWrite'],
+  ['PATCH', /^\/v1\/reports\/(?<id>[^/]+)$/, refineReport, 'ipWrite'],
   ['POST', /^\/v1\/reports\/(?<id>[^/]+)\/votes$/, voteReport, 'ipWrite'],
   ['GET', /^\/v1\/warnings$/, getWarnings, 'ipRead'],
   ['GET', /^\/v1\/closures\.geojson$/, getClosures, 'ipRead'],

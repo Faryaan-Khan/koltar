@@ -19,7 +19,7 @@
 // feeds routing once it is well corroborated or backed by independent evidence.
 import { haversineM, headingDiff } from '../lib/geo.js';
 import { MINUTE } from '../lib/time.js';
-import { REPORT_TYPES, affectsRouting, lifeOf, sameKind } from './types.js';
+import { REPORT_TYPES, affectsRouting, effectiveHeading, lifeOf, sameKind } from './types.js';
 import { MIN_TRUST_TO_PUBLISH, NEW_ACCOUNT_FLOOR, laplace } from './abuse.js';
 
 // Corroboration carries the most weight because independent drivers seeing the
@@ -83,9 +83,12 @@ export function effectiveWeight(trusts) {
   return established + Math.min(NEW_ACCOUNT_CAP, young);
 }
 
+/** Same direction of travel, by effective heading (a report on the other carriageway is turned round). */
 function sameDirection(def, a, b) {
-  if (!def.directional || a.heading == null || b.heading == null) return true;
-  return headingDiff(a.heading, b.heading) <= CORROBORATION_HEADING_DEG;
+  const ha = effectiveHeading(a);
+  const hb = effectiveHeading(b);
+  if (!def.directional || ha == null || hb == null) return true;
+  return headingDiff(ha, hb) <= CORROBORATION_HEADING_DEG;
 }
 
 /** Latest vote per account. */

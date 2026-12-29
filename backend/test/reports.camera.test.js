@@ -53,8 +53,8 @@ test('camera type: subtypes, lifetimes, labels, direction and cooldown', () => {
 test('camera input validation', () => {
   assert.equal(validateReportInput(camera('fixed'), NOW).ok, true);
   assert.equal(validateReportInput(camera('mobile'), NOW).ok, true);
-  // Two subtypes, so a missing one is not guessed.
-  assert.equal(validateReportInput(camera(undefined), NOW).error, 'invalid_subtype');
+  // Sent on the first tap: stored as null, never guessed.
+  assert.equal(validateReportInput(camera(undefined), NOW).value.subtype, null);
   assert.equal(validateReportInput(camera('average'), NOW).error, 'invalid_subtype');
   assert.equal(validateReportInput(camera('fixed', { until: new Date(NOW + H).toISOString() }), NOW).error, 'invalid_until');
 });

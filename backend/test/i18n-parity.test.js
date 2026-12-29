@@ -42,7 +42,7 @@ function collect() {
   // within a day and later.
   const reports = [];
   for (const [type, def] of Object.entries(REPORT_TYPES)) {
-    for (const subtype of def.subtypes) reports.push({ type, subtype, createdAt: NOW });
+    for (const subtype of [...def.subtypes, null]) reports.push({ type, subtype, createdAt: NOW });
   }
   reports.push({ type: 'closure', subtype: 'closed', createdAt: NOW, until: Date.parse('2026-12-30T18:00:00+04:00') });
   reports.push({ type: 'closure', subtype: 'closed', createdAt: NOW, until: Date.parse('2027-01-02T07:30:00+04:00') });
