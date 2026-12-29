@@ -90,7 +90,8 @@ import mu.koltar.map.ClosureAreas
 import mu.koltar.map.RouteGeoJson
 import mu.koltar.map.TarmacStrip
 import mu.koltar.map.koltarMapOptions
-import mu.koltar.map.rememberMapStyle
+import mu.koltar.map.rememberMapStyleJson
+import mu.koltar.map.rememberRouteAnchor
 import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.RouteChoice
@@ -131,8 +132,10 @@ import mu.koltar.ui.theme.Koltar
 import mu.koltar.ui.theme.LocalDrivingMotion
 import mu.koltar.ui.theme.LocalReduceMotion
 import mu.koltar.ui.theme.motionSpring
+import org.maplibre.compose.layers.Anchor
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
+import org.maplibre.compose.style.BaseStyle
 import uniffi.ferrostar.LaneInfo
 import uniffi.ferrostar.TripState
 
@@ -170,7 +173,9 @@ fun DrivingScreen(
     val ui by navigationViewModel.navigationUiState.collectAsState()
     val cameraOptions = navigationCameraOptions().let { if (preferences.mapView == MapViewChoice.FLAT) it.copy(navigationTilt = 0.0) else it }
     val mapState = rememberNavigationMapState(navigationCameraOptions = cameraOptions)
-    val style = rememberMapStyle(colors.isDark, languageTag)
+    val styleJson = rememberMapStyleJson(colors.isDark, languageTag)
+    val style = remember(styleJson) { BaseStyle.Json(styleJson) }
+    val routeAnchor = rememberRouteAnchor(styleJson)
 
     val speedKmh = ui.location?.speed?.value?.let { it * 3.6 }
     val limitKmh = ui.currentAnnotation?.speedLimit?.value(MeasurementSpeedUnit.KilometersPerHour)?.roundToInt()
@@ -209,14 +214,17 @@ fun DrivingScreen(
         }
     }
 
-    val routeOverlay = remember(colors, closures) {
+    val routeOverlay = remember(colors, closures, routeAnchor) {
         RouteOverlayBuilder(navigationPath = { state ->
-            ClosureAreas(closures)
-            val geometry = state.routeGeometry
-            if (geometry != null && geometry.size >= 2) {
-                val json = RouteGeoJson.routes(listOf(RouteChoice(0, geometry.map { LatLng(it.lat, it.lng) }, 0.0, 0.0, null)), selected = 0)
-                val source = rememberGeoJsonSource(GeoJsonData.JsonString(json))
-                TarmacStrip(source, "koltar-nav", filterSelected = false, colors = colors, stripWidth = 16.dp, dash = 9f)
+            // Over the roads and under the style's labels, as in the route preview.
+            Anchor.At(routeAnchor) {
+                ClosureAreas(closures)
+                val geometry = state.routeGeometry
+                if (geometry != null && geometry.size >= 2) {
+                    val json = RouteGeoJson.routes(listOf(RouteChoice(0, geometry.map { LatLng(it.lat, it.lng) }, 0.0, 0.0, null)), selected = 0)
+                    val source = rememberGeoJsonSource(GeoJsonData.JsonString(json))
+                    TarmacStrip(source, "koltar-nav", filterSelected = false, colors = colors, stripWidth = 16.dp, dash = 9f)
+                }
             }
         })
     }
