@@ -1,0 +1,90 @@
+# Driver reports: scoring and lifecycle
+
+Code: `src/reports/`. Everything there is pure (no storage, no network), so the HTTP handlers load what they need from the store, call these functions and write back the result.
+
+| File | Does |
+|---|---|
+| `types.js` | Report types, lifetimes, input validation, English and French text |
+| `abuse.js` | GPS fix checks, per-type cooldowns, hourly cap, account trust |
+| `score.js` | Confidence score, publish / pending / remove decision, routing gate |
+| `lifecycle.js` | Stored report shape, duplicate merging, votes, expiry, public JSON |
+
+## Creating a report
+
+1. `validateReportInput(body, now)`: shape and values. Error codes: `invalid_type`, `invalid_subtype`, `invalid_location`, `invalid_heading`, `invalid_fix`, `invalid_client_id`, `invalid_until`.
+2. `checkFix(value, now)`: the phone's fix is inside Mauritius or Rodrigues, at most 2 min old (30 s of clock drift allowed the other way), accuracy 100 m or better, and the reported point is within 500 m of it. Errors: `out_of_area`, `stale_fix`, `poor_accuracy`, `too_far_from_fix`.
+3. `cooldownOk(account, type, now)`: same type from the same account at most every 2 min (5 min for police, closures and traffic lights), and 20 reports per rolling hour. Gives `retryAfterS` for the `Retry-After` header.
+4. Look for an earlier report with the same `clientId` from the same account first (offline retry), then `findDuplicate(value, candidates, now)` over active reports in the `gh5` cell and its neighbours. A duplicate is the same type within 150 m and, for one-sided types, heading within 45°. If one is found, treat the new report as a `still_there` vote on it (`applyVote`) and store a vote for that account.
+5. Otherwise `newReport(value, { id, uid, now, reporterTrust, reporterPublished })`, then `assess` and `applyAssessment`.
+6. `noteReport(account, type, now)` and store the account.
+
+## Account trust
+
+```
+trust = maturity × record × goneRecord
+maturity   = clamp(age / 72 h, 0.2, 1)
+record     = min(1, 2 · (published + 1) / (published + rejected + 2))
+goneRecord = min(1, 2 · (goodGone + 1) / (gone + 2)),  goodGone = gone − goneContradicted
+```
+
+A new account starts at 0.2 and reaches 1 after three days with a clean record. Below `MIN_TRUST_TO_PUBLISH` (0.1) new reports are `pending` until an admin reviews them. A brand-new account drops below it after three rejected reports.
+
+Counters on the account record:
+
+- `published`: increment when a report ends its life (expires) without being removed or rejected **and** had at least one confirmation from another account. Counting at creation would let any fresh account earn a record by posting reports nobody checks.
+- `rejected`: rejected by an admin, or removed by gone votes.
+- `gone`: gone votes cast. `goneContradicted`: gone votes on a report that another account then confirmed as still there.
+
+The record keeps only counters and timestamps (`lastByType`, `recentAt`), never a location.
+
+## Confidence score
+
+```
+confidence = 0.55·C + 0.30·R + 0.15·I − 0.5·G   (− 0.2 if live speeds show a jam is not there)
+```
+
+- **C, corroboration.** Other accounts backing the report: their `still_there` votes (merged duplicates count as such) and their own reports of the same type within 500 m, same direction within 60°, created within one lifetime. One entry per account, weighted by its trust. Accounts with trust below 0.5 together count as one corroborator at most. `C = 1 − exp(−n/2)` over the weighted count, so ten confirmations are not ten times one.
+- **R, reputation.** The reporter's trust when the report was made, capped by their current record, so rejections since then count straight away.
+- **I, independent evidence**, 0 or up to 1: for jams, live speed on the road at or below half the free-flow speed (none from 80% up); for floods, an active heavy or torrential rain warning; for any type, a corroborator with an established account (trust ≥ 0.5) that has published reports before.
+- **G, gone pressure.** Weighted gone votes over all recent vote weight, in the last 20 minutes. The report itself counts as the reporter's still-there vote while it is that recent.
+
+Typical values: a lone report from a trusted account is 0.30; add two established confirmations and it is about 0.65.
+
+## Decisions
+
+`assess(report, ctx)` returns `{ confidence, components, decision, routable, flags, detail }`.
+
+- `publish`: the default for an account at or above `MIN_TRUST_TO_PUBLISH`. Drivers need warnings now, and the confidence is shown with the report.
+- `pending`: reporter below `MIN_TRUST_TO_PUBLISH`. Published without an admin if confidence reaches 0.45 (`TAU_PROMOTE`) and the evidence gate below passes.
+- `remove`: at least two distinct accounts voted gone in the last 20 minutes and their weight is more than 1.5 × the still-there weight in the same window. Young accounts are capped at one in total here too, so a group of fresh accounts cannot wipe a report a trusted driver just made.
+
+`routable` (the report goes into `GET /v1/closures.geojson`) needs all of:
+
+- the report closes the road (`closure`, or `flood` with subtype `impassable`),
+- decision `publish`,
+- confidence ≥ 0.6 (`TAU_ROUTE`),
+- independent evidence (I ≥ 0.5) or at least two established corroborators.
+
+A single closure from any account, or one confirmed by any number of brand-new accounts, never reroutes traffic.
+
+Flags: `no_independent_evidence`, `gone_votes`, `traffic_flowing`, `low_trust_reporter`.
+
+Re-run `assess` whenever a vote arrives, a duplicate merges, a nearby report of the same type arrives, or segment speeds or rain warnings change, then `applyAssessment`. It sets `confidence`, marks a removed report `removed` with `expiresAt = now`, and publishes a pending report the score cleared. It never moves a published report back to pending.
+
+## Lifetimes and votes
+
+| Type | Life | One-sided |
+|---|---|---|
+| jam | 30 min | yes |
+| police | 60 min | yes |
+| accident | 90 min | yes |
+| hazard | 2 h | yes |
+| flood | 3 h | no |
+| closure | 6 h or `until` (max 7 days) | yes |
+| traffic_light | 12 h | no |
+
+A `still_there` vote sets the end to `now + life`, never earlier than the current end and never later than `createdAt + 3 × life`. A closure with `until` keeps `until`. The reporter's own confirmation does nothing. Pass `previousKind` to `applyVote` when the account had voted before, so a changed vote moves the counters instead of adding to both.
+
+`voteAllowed(report, fix, now)`: the report is active and the voter's fix is fresh, precise and within 1 km. Errors: `report_not_active`, `invalid_fix` and the fix codes above.
+
+`publicView(report)` gives the `GET /v1/reports` shape: no account id, client id or trust. Closures also carry `until`. Pass `{ withStatus: true }` for the reporter's own `POST` response.
