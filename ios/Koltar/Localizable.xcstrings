@@ -343,6 +343,24 @@
         }
       }
     },
+    "common.clear" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer"
+          }
+        }
+      }
+    },
     "common.close" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -3061,6 +3079,24 @@
         }
       }
     },
+    "route.closures_unavailable" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reported closures could not be loaded, so this route may cross a closed road."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fermetures signalées n’ont pas pu être chargées : cet itinéraire peut passer par une route fermée."
+          }
+        }
+      }
+    },
     "route.distance" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -3327,6 +3363,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Par %@"
+          }
+        }
+      }
+    },
+    "search.clear" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear search"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer la recherche"
           }
         }
       }

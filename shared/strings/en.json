@@ -272,5 +272,8 @@
   "error.cells_not_array": "The alert areas could not be read.",
   "error.invalid_trip": "The speed sharing trip could not be read.",
   "error.too_many_points": "Too much speed sharing data was sent at once.",
-  "error.invalid_points": "Some speed sharing points could not be read."
+  "error.invalid_points": "Some speed sharing points could not be read.",
+  "route.closures_unavailable": "Reported closures could not be loaded, so this route may cross a closed road.",
+  "search.clear": "Clear search",
+  "common.clear": "Clear"
 }

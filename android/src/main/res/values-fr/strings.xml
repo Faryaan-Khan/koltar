@@ -256,4 +256,7 @@
     <string name="error_invalid_trip">Le trajet de partage de vitesse n’a pas pu être lu.</string>
     <string name="error_too_many_points">Trop de données de vitesse ont été envoyées en une fois.</string>
     <string name="error_invalid_points">Certains points de vitesse partagés n’ont pas pu être lus.</string>
+    <string name="route_closures_unavailable">Les fermetures signalées n’ont pas pu être chargées : cet itinéraire peut passer par une route fermée.</string>
+    <string name="search_clear">Effacer la recherche</string>
+    <string name="common_clear">Effacer</string>
 </resources>

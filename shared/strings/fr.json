@@ -272,5 +272,8 @@
   "error.cells_not_array": "Les zones d’alerte n’ont pas pu être lues.",
   "error.invalid_trip": "Le trajet de partage de vitesse n’a pas pu être lu.",
   "error.too_many_points": "Trop de données de vitesse ont été envoyées en une fois.",
-  "error.invalid_points": "Certains points de vitesse partagés n’ont pas pu être lus."
+  "error.invalid_points": "Certains points de vitesse partagés n’ont pas pu être lus.",
+  "route.closures_unavailable": "Les fermetures signalées n’ont pas pu être chargées : cet itinéraire peut passer par une route fermée.",
+  "search.clear": "Effacer la recherche",
+  "common.clear": "Effacer"
 }

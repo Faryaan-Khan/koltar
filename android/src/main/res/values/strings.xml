@@ -256,4 +256,7 @@
     <string name="error_invalid_trip">The speed sharing trip could not be read.</string>
     <string name="error_too_many_points">Too much speed sharing data was sent at once.</string>
     <string name="error_invalid_points">Some speed sharing points could not be read.</string>
+    <string name="route_closures_unavailable">Reported closures could not be loaded, so this route may cross a closed road.</string>
+    <string name="search_clear">Clear search</string>
+    <string name="common_clear">Clear</string>
 </resources>
