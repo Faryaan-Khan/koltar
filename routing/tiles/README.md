@@ -20,7 +20,6 @@ tiles/
   fonts/build_glyphs.sh  label glyphs and the offline glyph pack from the label fonts
   fonts/glyphs.py        its helper: font names, range choice, checks, zip
   fonts/fontstacks.json  the font stacks the styles use
-  fonts/ci/glyphs.yml    workflow for the glyph build (kept here for the root workflows)
   scripts/check_pmtiles.py  checks a built pack (layers, bounds, values)
   scripts/check_style.py    checks the draft styles against the schema and the sprite
   scripts/make_manifest.py  writes manifest.json, the list of packs the app downloads
@@ -248,7 +247,7 @@ tiles/fonts/build_glyphs.sh --install-builder --any-font --fonts /tmp/test-fonts
   release (or bundles it), checks it against the `.sha256`, unpacks it into its files folder and
   sets the style's `glyphs` to that folder, for example
   `file:///data/user/0/<app>/files/glyphs/fonts/{fontstack}/{range}.pbf`.
-- **CI**: `fonts/ci/glyphs.yml` runs the tests and the build on changes to the pipeline, the
+- **CI**: `.github/workflows/glyphs.yml` (repository root) runs the tests and the build on changes to the pipeline, the
   styles or `design/fonts/`, and on a manual run with `publish` creates the release.
 
 ### Licence

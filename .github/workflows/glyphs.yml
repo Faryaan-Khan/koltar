@@ -1,8 +1,5 @@
 # Map label glyphs: builds the glyph PBFs and the offline glyph pack from the label fonts.
 #
-# Draft for the repository root: copy to .github/workflows/glyphs.yml (paths below already
-# carry the routing/ prefix), or add the `glyphs` and `publish` jobs to tiles.yml.
-#
 # - Pull requests and pushes to main that touch the glyph pipeline, the styles or the fonts:
 #   unit tests, then a full build. Until the label fonts are in design/fonts/ the build runs on
 #   Liberation Sans (SIL OFL, from Ubuntu's fonts-liberation) so the pipeline stays tested.
