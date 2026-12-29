@@ -97,3 +97,31 @@ struct ManeuverSymbolTests {
         #expect(ManeuverSymbol.name(type: nil, modifier: nil) == "arrow.up")
     }
 }
+
+@Suite("Closures on the map")
+@MainActor
+struct ClosureLayerTests {
+    private let caudan = ClosureDrawing(id: "c1", ring: [
+        Coordinate(latitude: -20.1610, longitude: 57.4960),
+        Coordinate(latitude: -20.1610, longitude: 57.4990),
+        Coordinate(latitude: -20.1635, longitude: 57.4990),
+        Coordinate(latitude: -20.1610, longitude: 57.4960),
+    ])
+
+    @Test("Nothing is drawn without closures")
+    func empty() {
+        #expect(KoltarClosureLayers(closures: [], dark: false).layers.isEmpty)
+    }
+
+    @Test("A closed area gets a fill and an edge")
+    func fillAndEdge() {
+        let ids = KoltarClosureLayers(closures: [caudan], dark: true).layers.map(\.identifier)
+        #expect(ids == ["koltar-closures-fill", "koltar-closures-outline"])
+    }
+
+    @Test("A ring with fewer than three corners is skipped")
+    func brokenRing() {
+        let line = ClosureDrawing(id: "c2", ring: Array(caudan.ring.prefix(3)))
+        #expect(KoltarClosureLayers(closures: [line], dark: false).layers.isEmpty)
+    }
+}

@@ -70,6 +70,8 @@ struct MapScreen: View {
     private var map: some View {
         if let styleURL {
             MapView(styleURL: styleURL, camera: $camera) {
+                // Closures first so the route draws over them.
+                KoltarClosureLayers(closures: model.closures, dark: isDark)
                 if let preview = model.preview {
                     KoltarRouteLayers(
                         routes: drawings(for: preview),

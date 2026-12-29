@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// Route preview: fetch closures, ask for the route and up to two alternates, let the user pick.
+/// Route preview: ask for the route and up to two alternates, let the user pick. The routing
+/// gateway keeps every route clear of reported closures and flooded roads.
 @MainActor
 @Observable
 final class RoutePreviewViewModel {
@@ -16,8 +17,6 @@ final class RoutePreviewViewModel {
     private(set) var phase: Phase = .loading
     private(set) var routes: [RouteCandidate] = []
     private(set) var selectedIndex = 0
-    /// False when the closures list could not be fetched, so the route may cross a closed road.
-    private(set) var closuresApplied = true
     /// Bumped on every selection so the view can pulse to confirm it.
     private(set) var selectionCount = 0
 
@@ -53,9 +52,7 @@ final class RoutePreviewViewModel {
             return
         }
 
-        // Closures first, so every request avoids reported closed and flooded roads.
-        let request = await options.routeOptions(language: language)
-        closuresApplied = request.closuresApplied
+        let request = options.routeOptions(language: language)
         do {
             let found = try await fetcher.routes(from: origin, to: destination.coordinate, options: request)
             // The router lists the fastest first; keep it there and cap at two alternates.

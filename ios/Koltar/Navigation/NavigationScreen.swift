@@ -65,6 +65,7 @@ struct NavigationScreen: View {
                 onStyleLoaded: { _ in camera = .automotiveNavigation() }
             )
             .navigationMapViewRouteOverlay { state in
+                KoltarClosureLayers(closures: model.closures, dark: colorScheme == .dark)
                 KoltarRouteLayers(
                     routes: state.map {
                         [RouteDrawing(id: 0, coordinates: $0.routeGeometry.map { Coordinate(latitude: $0.lat, longitude: $0.lng) }, timeLabel: "")]

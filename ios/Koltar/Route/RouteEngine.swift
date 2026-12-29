@@ -49,8 +49,8 @@ final class RouteEngine: RouteFetching {
     func routes(from origin: Coordinate, to destination: Coordinate, options: RouteRequestOptions) async throws -> [RouteCandidate] {
         if Island.separates(origin, destination) { throw RouteFailure.noRoadLink }
 
-        // Ferrostar takes the extra Valhalla options when the core is built, and the
-        // closures change between requests, so each request gets a fresh core.
+        // Ferrostar takes the extra Valhalla options when the core is built, so each request
+        // gets a fresh core with the options of the moment.
         let core = try FerrostarCore(
             wellKnownRouteProvider: .valhalla(
                 endpointUrl: config.valhallaRouteEndpoint,

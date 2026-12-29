@@ -25,6 +25,8 @@ final class AppModel {
     private(set) var preview: RoutePreviewViewModel?
     private(set) var engine: RouteEngine?
     private(set) var isNavigating = false
+    /// Reported closures and flooded areas, drawn on the map. Empty when they could not be fetched.
+    private(set) var closures: [ClosureDrawing] = []
     /// Message shown over the map when something could not start, as a string key.
     var notice: String?
 
@@ -85,6 +87,14 @@ final class AppModel {
         return nil
     }
 
+    // MARK: Closures
+
+    /// Fetches the closures to draw. Routes do not depend on this list: the routing
+    /// gateway avoids closures itself.
+    func refreshClosures() async {
+        closures = await shared.closureAreas()
+    }
+
     // MARK: Search
 
     func openSearch() {
@@ -113,6 +123,7 @@ final class AppModel {
             let origin = await originForRoute()
             await model.load(from: origin, locationDenied: permission.status == .denied)
         }
+        Task { await refreshClosures() }
     }
 
     func retryRoute() {
