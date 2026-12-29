@@ -172,7 +172,7 @@ These `kind` and `level` values are stable: they keep their meaning and are neve
 ### `GET /v1/closures.geojson`
 GeoJSON FeatureCollection of areas routing must avoid, for Valhalla `exclude_polygons`. Cached 30 s.
 - Sources: admin closures in force, and published `closure` and `flood`/`impassable` reports that passed the routing gate (well corroborated or backed by independent evidence; a lone report never reroutes anyone).
-- Each report is a box 40 m either side of its point. Boxes that touch or overlap are merged into one box, repeatedly, until none touch. Admin closures keep their drawn shape.
+- Each report is a box 60 m either side of its point (`REPORT_BOX_M`), wide enough for both carriageways, so a closure's `side` does not change it. Boxes that touch or overlap are merged into one box, repeatedly, until none touch. Admin closures keep their drawn shape.
 - At most 50 features, worst first: admin closures, then closures, then impassable floods; then higher confidence; then newest.
 - Polygon coordinates are `[lng, lat]`, 6 decimals, closed counter-clockwise rings.
 ```json
