@@ -12,13 +12,23 @@ Code: `src/reports/`. Everything there is pure (no storage, no network), so the 
 
 ## Creating a report
 
-1. `validateReportInput(body, now)`: shape and values. Error codes: `invalid_type`, `invalid_subtype`, `invalid_location`, `invalid_heading`, `invalid_fix`, `invalid_client_id`, `invalid_until`.
+1. `validateReportInput(body, now)`: shape and values. `subtype` is optional for every type and stored as `null` when missing (see No subtype below). Error codes: `invalid_type`, `invalid_subtype`, `invalid_location`, `invalid_heading`, `invalid_fix`, `invalid_client_id`, `invalid_until`.
 2. `checkFix(value, now)`: the phone's fix is inside Mauritius or Rodrigues, not more than 30 s in the future (clock drift), accuracy 100 m or better, and the reported point is within 500 m of it. The fix time is the report time (`reportTimeOf`, never later than arrival): a report made with no signal waits in the app's queue and keeps the time it was made. It is refused as `report_too_old` when it arrives more than 24 h after that time or after its life has ended (report time + the type's life, or `until` for a closure that has one). Errors: `out_of_area`, `stale_fix`, `report_too_old`, `poor_accuracy`, `too_far_from_fix`.
 3. `uploadOk(account, now)`: at most 40 uploads per account per rolling hour of arrival time, so a day of backdated reports cannot be sent at once. Then `cooldownOk(account, type, at, now)` on report times: no two reports of the same type from the same account within 2 min of each other (5 min for police, cameras, closures and traffic lights), in whichever order they arrive, and at most 20 reports in any hour of report time. `retryAfterS` is the wait from now before a new report of that type would pass; the refused report never will, since its time is fixed.
 4. Look for an earlier report with the same `clientId` from the same account first (offline retry), then `findDuplicate(value, candidates, now, at)` over reports in the `gh5` cell and its neighbours that are still active. A duplicate is the same type (and the same subtype for cameras: a mobile check next to a fixed camera is another thing) within 150 m and, for one-sided types, heading within 45°, that had not ended by the report time and was made no more than one lifetime after it. If one is found, treat the new report as a `still_there` vote on it at the report time (`applyVote`), so a late upload extends the life only from when it was seen, and store a vote for that account. A late upload older than that account's own vote on the report changes nothing. When the duplicate has already ended, the late report stands on its own if it is within its life.
 5. Otherwise `newReport(value, { id, uid, now, at, reporterTrust, reporterPublished })`: `createdAt` is the report time and the life runs from it. Then `assess` and `applyAssessment`; the score's corroboration window and recent-vote window both use these times.
 6. `noteReport(account, type, at, now)` and store the account.
 7. Push only when more than 5 min of life is left (`MIN_LIFE_TO_PUSH_MS`).
+
+## No subtype
+
+The app sends a report on the first tap; the driver may then pick the subtype from the Undo bar (`PATCH /v1/reports/{id}`, see Refining a new report). Until then `subtype` is `null`. `kindOf(report)` in `types.js` gives the subtype the report behaves as, and `lifeOf`, `confirmationsToShow`, `sameKind` and `affectsRouting` all go by it; `reportText` goes by the stored subtype, so the text is the type's own label.
+
+- Types with one subtype (`police`, `closure`, `traffic_light`) behave as that subtype (`nullAs` in `types.js`). A closure with no subtype is still a closed road and can feed routing once it passes the gate.
+- `camera` behaves as `mobile`: 2 h life, no confirmation gate, and it merges with mobile checks but never with a fixed camera. Only `fixed` has the 30-day life and the 3-confirmation gate, so a wrong first tap can never put a camera on the map for a month.
+- `flood` behaves as no subtype at all: a warning only. Only `impassable` is in `routingSubtypes`, so a flood with no subtype never reroutes anyone, however well it is corroborated.
+- `jam`, `accident` and `hazard` have the type's life. Their subtypes are degrees of one thing (or, for hazards, merged anyway), so a report with no subtype merges with one that has a subtype, and the other way round, as before.
+- Scoring is the same as with a subtype: the score never looks at the subtype except through `affectsRouting` (the routing gate) and `sameKind` (who corroborates).
 
 ## Account trust
 

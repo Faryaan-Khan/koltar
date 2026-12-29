@@ -32,7 +32,16 @@ Languages: every user-facing text the server produces is sent in both languages 
 
 A "still there" vote pushes the end time out by the type's life again (capped at 3 × the life); "gone" votes end it early.
 
-`subtype` may be left out for types with a single subtype (`police`, `closure`, `traffic_light`); `jam`, `accident`, `hazard`, `flood` and `camera` need it. A fixed camera and a mobile speed check are different things: they never merge into each other.
+`subtype` is optional for every type. The app sends a report on the first tap and the driver may pick the subtype afterwards (`PATCH /v1/reports/{id}`, within 60 s), so a missing or `null` subtype is stored and shown as `null`, with the type's own label as `text` (`jam`: "Traffic jam" / "Embouteillage", `police`: "Police"). Until a subtype is set, the report behaves as follows:
+
+| `type` | No subtype behaves as |
+|---|---|
+| `jam`, `accident`, `hazard` | the type: its life above, no subtype-specific rule |
+| `flood` | a warning only, life 3 h. It never reroutes anyone: only `impassable` goes into `GET /v1/closures.geojson` |
+| `police`, `closure`, `traffic_light` | their single subtype (`visible`, `closed`, `not_working`): a closure with no subtype still closes the road for routing once it passes the routing gate |
+| `camera` | `mobile`: 2 h, shown at once, merges with mobile checks. Only `fixed` has the 30-day life and the 3-confirmation gate |
+
+A fixed camera and a mobile speed check are different things: they never merge into each other.
 
 Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account in any hour, all types. Both are measured on report times (`fix.at`). Over either limit the server answers `429` `report_cooldown` with `Retry-After` in seconds and `retryAt` in the body. The full list is under Rate limits.
 
@@ -246,7 +255,7 @@ retry-after: 118
 | `invalid_polyline` | 400 | `POST /v1/reports/along-route`: `polyline6` missing or not decodable, or fewer than 2 or more than 20,000 points |
 | `invalid_buffer` | 400 | `POST /v1/reports/along-route`: `bufferM` not a number from 0 to 500 |
 | `invalid_type` | 400 | `POST /v1/reports`: body is not an object, or `type` is not one of the report types |
-| `invalid_subtype` | 400 | `POST /v1/reports`: `subtype` missing (for types with more than one) or not one of the type's |
+| `invalid_subtype` | 400 | `POST /v1/reports`: `subtype` given and not one of the type's (it may be left out or `null`) |
 | `invalid_location` | 400 | `POST /v1/reports`: `lat`/`lng` missing or not a valid point |
 | `invalid_heading` | 400 | `POST /v1/reports`: `heading` not a number from 0 to 360 |
 | `invalid_fix` | 400 | `POST /v1/reports` and votes: `fix` missing or malformed (`lat`, `lng`, `accuracyM`, `at` required) |

@@ -621,7 +621,9 @@ components:
       required: [type, lat, lng, fix, clientId]
       properties:
         type: { $ref: '#/components/schemas/ReportType' }
-        subtype: { type: string, description: Optional for types with one subtype }
+        subtype:
+          type: [string, 'null']
+          description: Optional for every type; missing or null is stored as null and can be set within 60 s with PATCH /v1/reports/{id}. Values per type in docs/api.md.
         lat: { type: number }
         lng: { type: number }
         heading: { type: [number, 'null'], minimum: 0, maximum: 360 }
@@ -634,7 +636,7 @@ components:
       properties:
         id: { type: string }
         type: { $ref: '#/components/schemas/ReportType' }
-        subtype: { type: string }
+        subtype: { type: [string, 'null'], description: null until the reporter picks one; text is then the type's label }
         lat: { type: number }
         lng: { type: number }
         heading: { type: [number, 'null'] }

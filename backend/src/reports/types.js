@@ -18,6 +18,17 @@ const DAY = 24 * HOUR;
  * routingSubtypes: subtypes that close the road for routing (see
  * affectsRouting). Everything else is a warning only.
  *
+ * subtype null: a report is sent on the first tap, before the driver picks a
+ * subtype (the app lets them refine it for 60 s, PATCH /v1/reports/{id}).
+ * Every type accepts it. It is shown with the type's own label and behaves
+ * like `nullAs` where the type sets one, otherwise like no subtype at all: it
+ * has the type's lifeMs, never needs confirmations and never closes the road
+ * (a flood with no subtype is a warning, since only `impassable` reroutes).
+ *
+ * nullAs: the subtype a null subtype behaves as (see kindOf). Types with one
+ *   subtype behave as that one; a camera behaves as `mobile`, since only a
+ *   fixed camera has the confirmation gate and the 30-day life.
+ *
  * Optional, per subtype:
  *   subLifeMs       lifetime when it differs from the type's lifeMs
  *   showAfter       distinct confirmations from established accounts needed
@@ -47,6 +58,7 @@ export const REPORT_TYPES = Object.freeze({
     directional: true,
     affectsRouting: false,
     routingSubtypes: Object.freeze([]),
+    nullAs: 'visible',
     label: t('Police', 'Police'),
     subLabels: Object.freeze({
       visible: t('Police on the road', 'Présence policière'),
@@ -98,6 +110,7 @@ export const REPORT_TYPES = Object.freeze({
     directional: true,
     affectsRouting: true,
     routingSubtypes: Object.freeze(['closed']),
+    nullAs: 'closed',
     label: t('Road closure', 'Fermeture de route'),
     subLabels: Object.freeze({
       closed: t('Road closed', 'Route fermée'),
@@ -109,6 +122,7 @@ export const REPORT_TYPES = Object.freeze({
     directional: false,
     affectsRouting: false,
     routingSubtypes: Object.freeze([]),
+    nullAs: 'not_working',
     label: t('Traffic lights', 'Feux de signalisation'),
     subLabels: Object.freeze({
       not_working: t('Traffic lights out of order', 'Feux de signalisation en panne'),
@@ -124,6 +138,7 @@ export const REPORT_TYPES = Object.freeze({
     subLifeMs: Object.freeze({ fixed: 30 * DAY }),
     showAfter: Object.freeze({ fixed: 3 }),
     distinctSubtypes: true,
+    nullAs: 'mobile',
     directional: true,
     affectsRouting: false,
     routingSubtypes: Object.freeze([]),
@@ -135,22 +150,31 @@ export const REPORT_TYPES = Object.freeze({
   }),
 });
 
+/**
+ * The subtype a report behaves as: its own, or for a null subtype the type's
+ * `nullAs` (null when the type has none). Lifetimes, the confirmation gate,
+ * duplicate matching and routing go by this; text goes by the stored subtype.
+ */
+export function kindOf({ type, subtype }) {
+  return subtype ?? REPORT_TYPES[type]?.nullAs ?? null;
+}
+
 /** Lifetime of a report (or input) with no votes: per subtype where set, else the type's. */
-export function lifeOf({ type, subtype }) {
-  const def = REPORT_TYPES[type];
-  if (!def) throw new Error(`Unknown report type "${type}"`);
-  return def.subLifeMs?.[subtype] ?? def.lifeMs;
+export function lifeOf(report) {
+  const def = REPORT_TYPES[report.type];
+  if (!def) throw new Error(`Unknown report type "${report.type}"`);
+  return def.subLifeMs?.[kindOf(report)] ?? def.lifeMs;
 }
 
 /** Established confirmations a report needs before public views show it (0 for most). */
-export function confirmationsToShow({ type, subtype }) {
-  return REPORT_TYPES[type]?.showAfter?.[subtype] ?? 0;
+export function confirmationsToShow(report) {
+  return REPORT_TYPES[report.type]?.showAfter?.[kindOf(report)] ?? 0;
 }
 
 /** Can reports `a` and `b` be the same thing? Same type, and same subtype where subtypes are distinct. */
 export function sameKind(a, b) {
   if (a.type !== b.type) return false;
-  return !REPORT_TYPES[a.type]?.distinctSubtypes || a.subtype === b.subtype;
+  return !REPORT_TYPES[a.type]?.distinctSubtypes || kindOf(a) === kindOf(b);
 }
 
 /** Votes can keep a report alive for at most this many lifetimes from creation. */
@@ -162,8 +186,11 @@ export const MAX_UNTIL_MS = 7 * 24 * HOUR;
 /** Does this report close the road for routing? Closures, and floods marked impassable. */
 export function affectsRouting(report) {
   const def = REPORT_TYPES[report?.type];
-  return Boolean(def && def.routingSubtypes.includes(report.subtype));
+  return Boolean(def && def.routingSubtypes.includes(kindOf(report)));
 }
+
+/** Is `subtype` allowed for `type`: one of its subtypes, or null (not chosen yet)? */
+export const isSubtypeOf = (type, subtype) => subtype === null || Boolean(REPORT_TYPES[type]?.subtypes.includes(subtype));
 
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
@@ -189,8 +216,8 @@ export function validateFix(fix) {
  * Validates the body of POST /v1/reports. Location plausibility (area, distance
  * to the fix, fix age) is checked separately in abuse.js.
  *
- * Types with a single subtype (police, closure, traffic_light) accept a missing
- * subtype and fill it in.
+ * `subtype` is optional for every type: missing or null is stored as null
+ * (see REPORT_TYPES on how such a report behaves).
  *
  * @returns { ok: true, value } | { ok: false, error }
  */
@@ -199,9 +226,8 @@ export function validateReportInput(body, now) {
   const def = Object.hasOwn(REPORT_TYPES, body.type) ? REPORT_TYPES[body.type] : null;
   if (!def) return { ok: false, error: 'invalid_type' };
 
-  let subtype = body.subtype;
-  if (subtype == null && def.subtypes.length === 1) subtype = def.subtypes[0];
-  if (!def.subtypes.includes(subtype)) return { ok: false, error: 'invalid_subtype' };
+  const subtype = body.subtype ?? null;
+  if (!isSubtypeOf(body.type, subtype)) return { ok: false, error: 'invalid_subtype' };
 
   const { lat, lng } = body;
   if (!isNum(lat) || !isNum(lng) || !isValidPoint({ lat, lng })) return { ok: false, error: 'invalid_location' };
@@ -242,7 +268,10 @@ function untilText(until, from) {
   return { en: `${hm} on ${dm}`, fr: `${dm} à ${frTime(hm)}`, date: true };
 }
 
-/** Bilingual one-line description of a report, e.g. { en: 'Heavy traffic jam', fr: 'Embouteillage important' }. */
+/**
+ * Bilingual one-line description of a report, e.g. { en: 'Heavy traffic jam', fr: 'Embouteillage important' };
+ * the type's own label when the subtype is null ({ en: 'Traffic jam', fr: 'Embouteillage' }).
+ */
 export function reportText(report) {
   const def = REPORT_TYPES[report.type];
   if (!def) return { en: 'Road report', fr: 'Signalement routier' };
