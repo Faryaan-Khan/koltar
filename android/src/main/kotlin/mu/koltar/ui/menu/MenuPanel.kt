@@ -111,7 +111,7 @@ fun SharedTransitionScope.MenuPanel(
                     )
                     TintedCircleButton(KoltarIcon.Close, stringResource(R.string.cd_close_menu), onClick = onClose, size = 44.dp)
                 }
-                Column(with(visibility) { Modifier.sheetMask() }) {
+                Column(with(visibility) { sheetMask() }) {
                     MenuRows.forEachIndexed { index, row ->
                         if (index > 0) {
                             Box(

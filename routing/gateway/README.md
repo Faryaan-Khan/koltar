@@ -12,6 +12,7 @@ Python 3.11+, standard library only. Place search reuses [`search/mu_search`](..
 | `GET /search`, `GET /reverse` | `mu_search`: Photon results merged with local place names |
 | `GET /health` | Valhalla and Photon status, closures and traffic age, map data date; 503 when Valhalla or Photon is down |
 | `GET /status` | What the background work last did: live traffic loads (time, counts, state) and the closures feed |
+| `GET /fonts/{fontstack}/{range}.pbf` | Map label glyphs from `GLYPHS_DIR`, trying each name of a comma-separated stack in order |
 
 ## Run
 
@@ -41,6 +42,7 @@ In production it runs from the compose file in [`deploy/`](../deploy/).
 | `MAX_EXCLUDE_VERTICES` | `100` | Must equal Valhalla's `service_limits.max_exclude_polygons_vertices` |
 | `DATA_DATE` | from Valhalla | Overrides `data_date` in `/health` (otherwise the tile set's date from Valhalla's `/status`) |
 | `CORS_ORIGIN` | `*` | `Access-Control-Allow-Origin` on every answer; empty turns CORS off |
+| `GLYPHS_DIR` | unset | Folder of glyph PBFs, one sub-folder per font stack (`build/glyphs/fonts` from `tiles/fonts/build_glyphs.sh`). Unset: `/fonts` answers 404 |
 
 The traffic job itself reads `API_URL`, `INTERNAL_TOKEN`, `TRAFFIC_TAR` and `TRAFFIC_INTERVAL_S`
 (see [`valhalla/README.md`](../valhalla/README.md#live-speeds)).
@@ -86,6 +88,25 @@ With `"format": "osrm"` (what the turn-by-turn engine sends) errors keep Valhall
 `{"code": "NoRoute", "message": "Impossible route between points", "error_code": 442, "reason": "different_islands"}`.
 
 `X-Closures-Applied` is on every `/route` answer, errors included.
+
+## Map label glyphs
+
+MapLibre draws labels from signed distance field glyphs fetched by 256-code-point range. The
+styles set `"glyphs": "<gateway>/fonts/{fontstack}/{range}.pbf"`, and the gateway answers from
+`GLYPHS_DIR/<font name>/<range>.pbf`:
+
+- The stack in the URL is percent-encoded and may list several names separated by commas
+  (`Inter%20Bold%2CInter%20Regular`). The first
+  name that has the range answers; none gives 404, and so does a range that was not built
+  (only `0-255`, `256-511`, `8192-8447` and `8448-8703` are, see
+  [`tiles/README.md`](../tiles/README.md#label-fonts)). MapLibre leaves out characters whose range
+  is missing and draws the rest of the label.
+- Answers are `application/x-protobuf` with `Cache-Control: public, max-age=2592000` (30 days) and
+  an `ETag`; `If-None-Match` gets 304.
+- Only names of letters, digits, spaces, `-` and `_` (at most 8 per stack) and ranges like
+  `0-255.pbf` that start at a multiple of 256 are looked up; anything else is 400. The file found
+  must resolve inside `GLYPHS_DIR`, so `..`, encoded slashes, absolute paths and symlinks out of
+  the folder never reach another file.
 
 ## Live traffic
 

@@ -919,24 +919,6 @@
         }
       }
     },
-    "continue" : {
-      "comment" : "Generated from shared/strings. Do not edit here.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continuer"
-          }
-        }
-      }
-    },
     "dd_overview" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -3183,6 +3165,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autoriser"
+          }
+        }
+      }
+    },
+    "permission.continue" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer"
           }
         }
       }

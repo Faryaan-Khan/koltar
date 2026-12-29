@@ -153,6 +153,16 @@ class StringsTest {
         val resources = strings.keys.map(Strings::resourceName)
         assertEquals(resources.size, resources.toSet().size)
         assertTrue(resources.all { Regex("[a-z][a-z0-9_]*").matches(it) })
+        // Android refuses Java keywords as resource names (aapt: "reserved Java keyword").
+        val javaKeywords = setOf(
+            "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const",
+            "continue", "default", "do", "double", "else", "enum", "extends", "false", "final", "finally",
+            "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long",
+            "native", "new", "null", "package", "private", "protected", "public", "return", "short",
+            "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws",
+            "transient", "true", "try", "void", "volatile", "while",
+        )
+        assertEquals(emptyList<String>(), resources.filter { it in javaKeywords })
         val constants = strings.keys.map(Strings::constantName)
         assertEquals(constants.size, constants.toSet().size)
     }

@@ -1,0 +1,148 @@
+# Map label glyphs: builds the glyph PBFs and the offline glyph pack from the label fonts.
+#
+# - Pull requests and pushes to main that touch the glyph pipeline, the styles or the fonts:
+#   unit tests, then a full build. The label fonts (Inter, SIL OFL) are kept in
+#   routing/tiles/fonts/inter/; if that folder is ever empty the build falls back to Liberation Sans
+#   so the pipeline stays tested.
+# - Manual run: same build; with `publish` ticked and the label fonts present, creates the
+#   release glyphs-<version> with koltar-glyphs-<version>.zip, its .sha256 and glyphs.json.
+name: Map glyphs
+
+on:
+  pull_request:
+    paths:
+      - routing/tiles/fonts/**
+      - routing/tiles/style-draft/**
+      - routing/tiles/scripts/check_style.py
+      - routing/tiles/tests/test_glyphs.py
+      - .github/workflows/glyphs.yml
+  push:
+    branches: [main]
+    paths:
+      - routing/tiles/fonts/**
+      - .github/workflows/glyphs.yml
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Pack version (default the UTC date, YYYY-MM-DD)
+        required: false
+        type: string
+      publish:
+        description: Create the release glyphs-<version> with the pack
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glyphs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILD_PBF_GLYPHS_VERSION: "1.5.1"
+  FONTS_DIR: ${{ github.workspace }}/routing/tiles/fonts/inter
+
+jobs:
+  glyphs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: routing
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      real: ${{ steps.fonts.outputs.real }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests
+        working-directory: routing/tiles
+        run: |
+          python3 -m pip install --quiet PyYAML==6.0.5
+          python3 -m unittest tests.test_glyphs
+          python3 scripts/check_style.py
+
+      - name: Cache the glyph builder
+        uses: actions/cache@v4
+        with:
+          path: routing/build/cache/glyph-tools/bin
+          key: build_pbf_glyphs-${{ env.BUILD_PBF_GLYPHS_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Find the label fonts
+        id: fonts
+        run: |
+          if compgen -G "$FONTS_DIR/*.[ot]tf" > /dev/null; then
+            echo "real=true" >> "$GITHUB_OUTPUT"
+            ls -l "$FONTS_DIR"
+          else
+            echo "real=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No fonts in routing/tiles/fonts/inter; building with Liberation Sans to test the pipeline"
+          fi
+
+      - name: Version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION:-$(date -u +%Y-%m-%d)}"
+          if [[ ! "$version" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+            echo "::error::bad version $version"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build with the label fonts
+        if: steps.fonts.outputs.real == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: tiles/fonts/build_glyphs.sh --install-builder --fonts "$FONTS_DIR" --license "$FONTS_DIR/OFL.txt" --version "$VERSION"
+
+      - name: Build with a test font
+        if: steps.fonts.outputs.real != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fonts-liberation
+          mkdir -p "$RUNNER_TEMP/test-fonts"
+          cp /usr/share/fonts/truetype/liberation/LiberationSans-{Regular,Bold}.ttf "$RUNNER_TEMP/test-fonts/"
+          tiles/fonts/build_glyphs.sh --install-builder --any-font --styles Regular,Bold --fonts "$RUNNER_TEMP/test-fonts" \
+            --license /usr/share/doc/fonts-liberation/copyright --version "test-$VERSION"
+
+      - name: Upload the pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: glyphs
+          path: |
+            routing/build/glyphs/koltar-glyphs-*.zip
+            routing/build/glyphs/koltar-glyphs-*.zip.sha256
+            routing/build/glyphs/glyphs.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: glyphs
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && needs.glyphs.outputs.real == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: glyphs
+          path: glyphs
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.glyphs.outputs.version }}
+        run: |
+          cd glyphs
+          sha256sum -c "koltar-glyphs-$VERSION.zip.sha256"
+          gh release create "glyphs-$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Map glyphs $VERSION" \
+            --notes "Label glyphs (Inter, SIL Open Font License 1.1) for offline maps. The licence text is inside the zip under LICENSES/." \
+            "koltar-glyphs-$VERSION.zip" "koltar-glyphs-$VERSION.zip.sha256" glyphs.json

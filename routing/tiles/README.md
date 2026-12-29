@@ -17,6 +17,9 @@ tiles/
   schema/basemap.yml     Planetiler schema: which OSM features go into which layer
   style-draft/           draft day and night styles, sprite and their generator
                          (the Design team owns the final styles; see its README)
+  fonts/build_glyphs.sh  label glyphs and the offline glyph pack from the label fonts
+  fonts/glyphs.py        its helper: font names, range choice, checks, zip
+  fonts/fontstacks.json  the font stacks the styles use
   scripts/check_pmtiles.py  checks a built pack (layers, bounds, values)
   scripts/check_style.py    checks the draft styles against the schema and the sprite
   scripts/make_manifest.py  writes manifest.json, the list of packs the app downloads
@@ -133,11 +136,11 @@ python3 tiles/style-draft/make_styles.py --out dist/style \
 ```
 
 The draft sprite (`style-draft/sprite/`) ships in the app under `assets/map/sprite/`, which
-is what the default `asset://map/sprite/mu` points at. Labels use Noto Sans
-Regular, Medium and Italic; the default glyph address is the free Protomaps font
-host. For full offline use, bundle the glyph ranges `0-255`, `256-511` and
-`8192-8447` of those three fonts (enough for English and French) and pass
-`--glyphs asset://map/fonts/{fontstack}/{range}.pbf`.
+is what the default `asset://map/sprite/mu` points at. Labels use Inter Regular, Medium,
+SemiBold and Bold (the stack names are in `fonts/fontstacks.json`). The default glyph
+address, `{gateway}/fonts/{fontstack}/{range}.pbf`, is a placeholder: the app puts the routing
+gateway's address in place of `{gateway}`, or the folder where it unpacked the offline glyph pack
+(see [Label fonts](#label-fonts)).
 
 ## Label language
 
@@ -173,6 +176,95 @@ English. Two ways to switch:
    writes French `day.json` and `night.json`.
 
 Road shields show the `ref` as signed (M1, A1, B28) in every language.
+
+## Label fonts
+
+Map labels are drawn from signed distance field glyphs, one file per font stack and range of
+256 code points (`{fontstack}/{range}.pbf`), which MapLibre fetches as labels need them. The
+labels use Inter Regular, Medium, SemiBold and Bold (SIL Open Font License 1.1), chosen by the
+Design team. The four static font files and their `OFL.txt` are kept in `fonts/inter/`; no other
+font files are kept here (`fonts/.gitignore`).
+
+### Build
+
+You need Python 3 and, once, Rust's `cargo` and a C compiler to install the glyph builder.
+
+```sh
+# installs the pinned builder into build/cache/glyph-tools/ the first time
+tiles/fonts/build_glyphs.sh --install-builder --fonts tiles/fonts/inter/ --version 2027.01.0
+```
+
+- The font folder holds one static `.ttf` or `.otf` per style and the licence text (`OFL.txt`,
+  `LICENSE*` or `COPYING*`; or pass `--license FILE`). Variable fonts and `.ttc` collections are
+  skipped or refused: use the static instances.
+- Each font's stack name is its family and style from the font's name table, for example
+  `Inter Regular`. Only the styles in `--styles` (default
+  `Regular,Medium,SemiBold,Bold`) are built, and the build fails unless every stack in
+  `fonts/fontstacks.json` comes out.
+- The builder is [build_pbf_glyphs](https://crates.io/crates/build_pbf_glyphs) 1.5.1 by Stadia
+  Maps (BSD-3-Clause), pinned in the script (`BUILD_PBF_GLYPHS_VERSION`). It renders every range;
+  the script keeps four:
+
+  | Range | Unicode blocks | Why |
+  |---|---|---|
+  | `0-255` | Basic Latin, Latin-1 Supplement | English, and French é è ê ë à â ç î ï ô û ù ü ÿ, « », ° |
+  | `256-511` | Latin Extended-A | œ Œ Ÿ (Cœur, Œuvre) |
+  | `8192-8447` | General Punctuation, Currency Symbols | ’ “ ” – — …, the narrow no-break space French puts before ; : ! ?, € |
+  | `8448-8703` | Letterlike Symbols, Arrows | № ℃ ™ and ← ↑ → ↓ |
+
+  A label character outside these ranges (a Hindi or Chinese shop name, say) is left out of the
+  label; the rest is drawn. Add a range with `--ranges` if the data needs one.
+- Every stack must have a glyph for each character of a sample of French and English place
+  names (Rivière du Rempart, Mahébourg, Île aux Cerfs, Cœur, €, French quotes and more, in
+  `fonts/glyphs.py`); the build stops and names any missing character. `glyphs.py check DIR`
+  runs the same check on any glyph folder.
+
+Output in `build/glyphs/` (not committed):
+
+```
+fonts/<stack>/<range>.pbf          what the gateway serves
+glyphs.json                        version, stacks, ranges, glyph count per range, builder
+koltar-glyphs-<version>.zip        the offline pack: fonts/, glyphs.json, LICENSES/
+koltar-glyphs-<version>.zip.sha256
+```
+
+The zip has fixed dates and order, so the same fonts give the same checksum.
+
+To try the pipeline without the label fonts, build any freely licensed font with `--any-font`,
+which drops the `fontstacks.json` requirement:
+
+```sh
+mkdir -p /tmp/test-fonts && cp /usr/share/fonts/truetype/liberation/LiberationSans-{Regular,Bold}.ttf /tmp/test-fonts/
+tiles/fonts/build_glyphs.sh --install-builder --any-font --styles Regular,Bold --fonts /tmp/test-fonts \
+  --license /usr/share/doc/fonts-liberation/copyright --version test --out /tmp/test-glyphs
+```
+
+### Serve and ship
+
+- **Online**: the gateway serves `GET /fonts/{fontstack}/{range}.pbf` from `GLYPHS_DIR`
+  (`build/glyphs/fonts`); `deploy/compose.yml` mounts `GLYPHS_PATH` (default `../build/glyphs`)
+  into it. See [`gateway/README.md`](../gateway/README.md#map-label-glyphs).
+- **Offline**: the app downloads `koltar-glyphs-<version>.zip` from the `glyphs-<version>`
+  release (or bundles it), checks it against the `.sha256`, unpacks it into its files folder and
+  sets the style's `glyphs` to that folder, for example
+  `file:///data/user/0/<app>/files/glyphs/fonts/{fontstack}/{range}.pbf`.
+- **CI**: `.github/workflows/glyphs.yml` (repository root) runs the tests and the build on changes to the pipeline, the
+  styles or `tiles/fonts/inter/`, and on a manual run with `publish` creates the release.
+
+### Licence
+
+The OFL lets the fonts and glyphs made from them ship with the app, provided the licence goes with
+them:
+
+- **In the glyph pack**: the build copies the licence text into the zip under `LICENSES/` and
+  fails when it finds none. Keep the `OFL.txt` that comes with the fonts, unchanged, with its
+  copyright line.
+- **In the app**: the licences screen (Android and iOS) lists "Inter" with
+  its copyright line and the full SIL Open Font License 1.1 text.
+- If the copyright line in `OFL.txt` declares a Reserved Font Name, settle with the Design team
+  before the first release whether the glyph stacks may keep that name, since the OFL limits the
+  name on modified versions.
+- The fonts and the glyphs are never sold on their own.
 
 ## Draft style
 

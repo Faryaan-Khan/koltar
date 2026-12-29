@@ -39,7 +39,7 @@ struct LocationPermissionView: View {
             Spacer(minLength: 32)
 
             VStack(spacing: 8) {
-                KoltarButton(title: L10n.string("continue"), kind: .strong, action: onAllow)
+                KoltarButton(title: L10n.string("permission.continue"), kind: .strong, action: onAllow)
                 Button(action: onNotNow) {
                     Text(L10n.string("permission.not_now"))
                         .koltarText(KoltarTypeScale.button)

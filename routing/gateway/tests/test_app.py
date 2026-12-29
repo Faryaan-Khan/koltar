@@ -34,6 +34,7 @@ def polygon_feature(ring, fid, kind="flood"):
 class GatewayCase(unittest.TestCase):
     valhalla_kwargs: dict = {}
     closures_feed = feed()
+    settings_extra: dict = {}
 
     def setUp(self):
         self.stack = ExitStack()
@@ -48,6 +49,7 @@ class GatewayCase(unittest.TestCase):
             backend_url=self.backend.url,
             local_names=str(LOCAL_NAMES),
             cors_origin="*",
+            **self.settings_extra,
         )
         self.job = FakeJob()
         self.gateway = Gateway(settings, traffic=TrafficStatus(self.job))

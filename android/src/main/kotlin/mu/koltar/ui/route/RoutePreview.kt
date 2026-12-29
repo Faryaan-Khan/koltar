@@ -257,7 +257,7 @@ private fun RestingSheet(
                     CapsuleButton(stringResource(R.string.common_retry), onClick = onRetry, kind = ButtonKind.Tinted, modifier = Modifier.fillMaxWidth())
                 }
                 is RoutePreviewState.Ready -> Column(
-                    Modifier.then(with(visibility) { Modifier.sheetMask() }),
+                    Modifier.then(with(visibility) { sheetMask() }),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     ReadySummary(state)
@@ -371,7 +371,7 @@ private fun RouteListSheet(
                 )
                 CapsuleButton(stringResource(R.string.route_map), onClick = onMap, kind = ButtonKind.Tinted, minHeight = DesignShape.TargetMin, icon = KoltarIcon.MapView)
             }
-            LazyColumn(Modifier.weight(1f).selectableGroup().then(with(visibility) { Modifier.sheetMask() })) {
+            LazyColumn(Modifier.weight(1f).selectableGroup().then(with(visibility) { sheetMask() })) {
                 items(state.routes, key = { it.index }) { route ->
                     RouteRow(route, selected = route.index == state.selected, fastest = route.index == fastest, now = now, onSelect = { onSelect(route.index) })
                     Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outline.copy(alpha = 0.35f)))

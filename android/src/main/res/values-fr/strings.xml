@@ -626,7 +626,7 @@
     <string name="cl_sent">Fermeture de route signalée sur la %1$s.</string>
     <string name="cl_sent_here">Fermeture de route signalée ici.</string>
     <string name="cl_sent_named">Fermeture de route signalée sur %1$s.</string>
-    <string name="continue">Continuer</string>
+    <string name="permission_continue">Continuer</string>
     <string name="dd_overview">Vue d’ensemble du trajet</string>
     <string name="dd_sound">Son</string>
     <string name="dd_via">par la %1$s</string>

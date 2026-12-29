@@ -624,7 +624,7 @@
   "cl_sent": "Fermeture de route signalée sur la {road}.",
   "cl_sent_here": "Fermeture de route signalée ici.",
   "cl_sent_named": "Fermeture de route signalée sur {road}.",
-  "continue": "Continuer",
+  "permission.continue": "Continuer",
   "dd_overview": "Vue d’ensemble du trajet",
   "dd_sound": "Son",
   "dd_via": "par la {road}",
