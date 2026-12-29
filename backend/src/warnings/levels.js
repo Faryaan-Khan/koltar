@@ -22,8 +22,8 @@ export const CYCLONE_LEVELS = freeze({
     drivingImpact: 'none',
     headline: { en: 'Cyclone warning Class I in force', fr: 'Avis de cyclone de classe I en vigueur' },
     advice: {
-      en: 'Roads are open as usual. Fill up the tank and plan essential trips for the next two days.',
-      fr: 'Les routes sont ouvertes. Faites le plein et prévoyez vos trajets essentiels des deux prochains jours.',
+      en: 'Roads are open as usual. Fill up the tank and get supplies now, before a possible Class II.',
+      fr: 'Les routes sont ouvertes normalement. Faites le plein et vos provisions dès maintenant, avant un éventuel passage en classe II.',
     },
   },
   class_2: {
@@ -32,7 +32,7 @@ export const CYCLONE_LEVELS = freeze({
     headline: { en: 'Cyclone warning Class II in force', fr: 'Avis de cyclone de classe II en vigueur' },
     advice: {
       en: 'Expect heavy traffic as people head home. Finish your trips early and avoid coastal roads.',
-      fr: 'Attendez-vous à des bouchons, chacun rentre chez soi. Terminez vos trajets tôt et évitez les routes côtières.',
+      fr: 'Attendez-vous à des embouteillages : beaucoup rentrent chez eux. Terminez vos trajets tôt et évitez les routes côtières.',
     },
   },
   class_3: {
@@ -41,7 +41,7 @@ export const CYCLONE_LEVELS = freeze({
     headline: { en: 'Cyclone warning Class III in force', fr: 'Avis de cyclone de classe III en vigueur' },
     advice: {
       en: 'Avoid all non-essential travel. Get home or to a shelter now and keep off flood-prone roads.',
-      fr: 'Évitez tout déplacement non essentiel. Rentrez ou rejoignez un abri maintenant, loin des routes inondables.',
+      fr: 'Évitez tout déplacement non essentiel. Rentrez chez vous ou rejoignez un centre de refuge dès maintenant, et évitez les routes inondables.',
     },
   },
   class_4: {
@@ -58,8 +58,8 @@ export const CYCLONE_LEVELS = freeze({
     drivingImpact: 'caution',
     headline: { en: 'Cyclone warnings lifted', fr: 'Fin des avis de cyclone' },
     advice: {
-      en: 'Drive slowly. Watch for fallen trees, power lines, debris and flooded roads. Wait for the all-clear before going out.',
-      fr: 'Roulez doucement. Attention aux arbres, câbles et débris tombés et aux routes inondées. Attendez le feu vert avant de sortir.',
+      en: 'Warnings are lifted, but roads may still be blocked. Go out only if you need to, drive slowly and watch for fallen trees, power lines, debris and flooded roads.',
+      fr: 'Les avis sont levés, mais des routes peuvent encore être bloquées. Ne sortez qu’en cas de besoin, roulez doucement et attention aux arbres et câbles électriques tombés, aux débris et aux routes inondées.',
     },
   },
 });
@@ -70,8 +70,8 @@ export const RAIN_LEVELS = freeze({
     drivingImpact: 'caution',
     headline: { en: 'Heavy rain warning in force', fr: 'Avis de fortes pluies en vigueur' },
     advice: {
-      en: 'Slow down and keep your distance. Expect water on low roads and poor visibility.',
-      fr: 'Ralentissez et gardez vos distances. Eau sur les routes basses et visibilité réduite.',
+      en: 'Slow down and keep your distance. Expect water on low-lying roads and poor visibility.',
+      fr: 'Ralentissez et gardez vos distances. Attendez-vous à de l’eau sur les routes en zone basse et à une visibilité réduite.',
     },
   },
   torrential: {
@@ -80,7 +80,7 @@ export const RAIN_LEVELS = freeze({
     headline: { en: 'Torrential rain warning in force', fr: 'Avis de pluies torrentielles en vigueur' },
     advice: {
       en: 'Avoid non-essential travel. Never drive through flooded roads, bridges or fords, and keep away from rivers.',
-      fr: 'Évitez les trajets non essentiels. Ne traversez jamais une route, un pont ou un radier inondé et éloignez-vous des rivières.',
+      fr: 'Évitez les trajets non essentiels. Ne traversez jamais une route, un pont ou un radier inondés, et éloignez-vous des rivières.',
     },
   },
 });
