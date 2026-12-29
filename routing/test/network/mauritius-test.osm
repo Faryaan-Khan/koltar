@@ -1,0 +1,186 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="make_network.py">
+  <node id="1001" version="1" lat="-20.2635656" lon="57.4500000"/>
+  <node id="1002" version="1" lat="-20.2500000" lon="57.4500000"/>
+  <node id="1003" version="1" lat="-20.2635656" lon="57.4356376"/>
+  <node id="1004" version="1" lat="-20.2726093" lon="57.4356376"/>
+  <node id="1005" version="1" lat="-20.2726093" lon="57.4500000"/>
+  <node id="1006" version="1" lat="-20.2500000" lon="57.4691499"/>
+  <node id="1007" version="1" lat="-20.2500000" lon="57.4882997"/>
+  <node id="1008" version="1" lat="-20.2500000" lon="57.5074496"/>
+  <node id="1009" version="1" lat="-20.2500000" lon="57.5265994"/>
+  <node id="1010" version="1" lat="-20.2364344" lon="57.4500000"/>
+  <node id="1011" version="1" lat="-20.2364344" lon="57.4691499"/>
+  <node id="1012" version="1" lat="-20.2364344" lon="57.4882997"/>
+  <node id="1013" version="1" lat="-20.2364344" lon="57.5074496"/>
+  <node id="1014" version="1" lat="-20.2364344" lon="57.5265994"/>
+  <node id="1015" version="1" lat="-20.2500000" lon="57.5403873"/>
+  <node id="1016" version="1" lat="-20.2496163" lon="57.5405555"/>
+  <node id="1017" version="1" lat="-20.2494574" lon="57.5409618"/>
+  <node id="1018" version="1" lat="-20.2496163" lon="57.5413681"/>
+  <node id="1019" version="1" lat="-20.2500000" lon="57.5415363"/>
+  <node id="1020" version="1" lat="-20.2503837" lon="57.5413681"/>
+  <node id="1021" version="1" lat="-20.2505426" lon="57.5409618"/>
+  <node id="1022" version="1" lat="-20.2503837" lon="57.5405555"/>
+  <node id="1023" version="1" lat="-20.2409563" lon="57.5409618"/>
+  <node id="1024" version="1" lat="-20.2500000" lon="57.5505367"/>
+  <node id="1025" version="1" lat="-20.2590437" lon="57.5409618"/>
+  <node id="1026" version="1" lat="-19.6800000" lon="63.4200000"/>
+  <node id="1027" version="1" lat="-19.6800000" lon="63.4390808"/>
+  <node id="1028" version="1" lat="-19.6709563" lon="63.4390808"/>
+  <node id="1029" version="1" lat="-20.2771312" lon="57.4212752"/>
+  <node id="1030" version="1" lat="-20.2771312" lon="57.5648991"/>
+  <node id="1031" version="1" lat="-20.2228688" lon="57.5648991"/>
+  <node id="1032" version="1" lat="-20.2228688" lon="57.4212752"/>
+  <node id="1033" version="1" lat="-19.6890437" lon="63.4104596"/>
+  <node id="1034" version="1" lat="-19.6890437" lon="63.4486211"/>
+  <node id="1035" version="1" lat="-19.6619126" lon="63.4486211"/>
+  <node id="1036" version="1" lat="-19.6619126" lon="63.4104596"/>
+  <way id="101" version="1">
+    <nd ref="1001"/>
+    <nd ref="1002"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Church Street"/>
+    <tag k="name:fr" v="Rue de l'Église"/>
+    <tag k="maxspeed" v="40"/>
+  </way>
+  <way id="102" version="1">
+    <nd ref="1003"/>
+    <nd ref="1001"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Desforges Street"/>
+    <tag k="name:fr" v="Rue Desforges"/>
+    <tag k="oneway" v="yes"/>
+    <tag k="maxspeed" v="40"/>
+  </way>
+  <way id="103" version="1">
+    <nd ref="1003"/>
+    <nd ref="1004"/>
+    <nd ref="1005"/>
+    <nd ref="1001"/>
+    <tag k="highway" v="residential"/>
+    <tag k="name" v="Corderie Street"/>
+    <tag k="name:fr" v="Rue de la Corderie"/>
+    <tag k="maxspeed" v="40"/>
+  </way>
+  <way id="104" version="1">
+    <nd ref="1002"/>
+    <nd ref="1006"/>
+    <nd ref="1007"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="ref" v="M1"/>
+    <tag k="oneway" v="no"/>
+    <tag k="maxspeed" v="110"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="105" version="1">
+    <nd ref="1007"/>
+    <nd ref="1008"/>
+    <nd ref="1009"/>
+    <tag k="highway" v="motorway"/>
+    <tag k="ref" v="M1"/>
+    <tag k="oneway" v="no"/>
+    <tag k="maxspeed" v="110"/>
+    <tag k="lanes" v="2"/>
+  </way>
+  <way id="106" version="1">
+    <nd ref="1002"/>
+    <nd ref="1010"/>
+    <nd ref="1011"/>
+    <nd ref="1012"/>
+    <nd ref="1013"/>
+    <nd ref="1014"/>
+    <nd ref="1009"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="ref" v="A1"/>
+    <tag k="name" v="Royal Road"/>
+    <tag k="name:fr" v="Route Royale"/>
+    <tag k="maxspeed" v="60"/>
+  </way>
+  <way id="107" version="1">
+    <nd ref="1015"/>
+    <nd ref="1016"/>
+    <nd ref="1017"/>
+    <nd ref="1018"/>
+    <nd ref="1019"/>
+    <nd ref="1020"/>
+    <nd ref="1021"/>
+    <nd ref="1022"/>
+    <nd ref="1015"/>
+    <tag k="highway" v="primary"/>
+    <tag k="junction" v="roundabout"/>
+    <tag k="name" v="Place d'Armes Roundabout"/>
+    <tag k="name:fr" v="Rond-point de la Place d'Armes"/>
+  </way>
+  <way id="108" version="1">
+    <nd ref="1009"/>
+    <nd ref="1015"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Victoria Avenue"/>
+    <tag k="name:fr" v="Avenue Victoria"/>
+    <tag k="maxspeed" v="60"/>
+  </way>
+  <way id="109" version="1">
+    <nd ref="1017"/>
+    <nd ref="1023"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Pope Hennessy Street"/>
+    <tag k="name:fr" v="Rue Pope Hennessy"/>
+    <tag k="maxspeed" v="60"/>
+  </way>
+  <way id="110" version="1">
+    <nd ref="1019"/>
+    <nd ref="1024"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="La Chaussée Street"/>
+    <tag k="name:fr" v="Rue La Chaussée"/>
+    <tag k="maxspeed" v="60"/>
+  </way>
+  <way id="111" version="1">
+    <nd ref="1021"/>
+    <nd ref="1025"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Edith Cavell Street"/>
+    <tag k="name:fr" v="Rue Edith Cavell"/>
+    <tag k="maxspeed" v="60"/>
+  </way>
+  <way id="112" version="1">
+    <nd ref="1026"/>
+    <nd ref="1027"/>
+    <nd ref="1028"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="Port Mathurin Road"/>
+    <tag k="name:fr" v="Route de Port-Mathurin"/>
+    <tag k="maxspeed" v="60"/>
+  </way>
+  <way id="113" version="1">
+    <nd ref="1029"/>
+    <nd ref="1030"/>
+    <nd ref="1031"/>
+    <nd ref="1032"/>
+    <nd ref="1029"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="admin_level" v="2"/>
+  </way>
+  <way id="114" version="1">
+    <nd ref="1033"/>
+    <nd ref="1034"/>
+    <nd ref="1035"/>
+    <nd ref="1036"/>
+    <nd ref="1033"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="admin_level" v="2"/>
+  </way>
+  <relation id="11" version="1">
+    <member type="way" ref="113" role="outer"/>
+    <member type="way" ref="114" role="outer"/>
+    <tag k="type" v="boundary"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="admin_level" v="2"/>
+    <tag k="name" v="Mauritius"/>
+    <tag k="name:en" v="Mauritius"/>
+    <tag k="name:fr" v="Maurice"/>
+    <tag k="ISO3166-1" v="MU"/>
+    <tag k="ISO3166-1:alpha2" v="MU"/>
+  </relation>
+</osm>
