@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made sample in the layout of the MMS CAP feed; not a real alert. -->
+<cap:alert xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+  <cap:identifier>urn:oid:sample.2027.2.9.12.0.0</cap:identifier>
+  <cap:sender>sample@example.invalid</cap:sender>
+  <cap:sent>2027-02-09T16:00:00+04:00</cap:sent>
+  <cap:status>Actual</cap:status>
+  <cap:msgType>Update</cap:msgType>
+  <cap:scope>Public</cap:scope>
+  <cap:references>sample@example.invalid,urn:oid:sample.2027.2.9.6.0.0,2027-02-09T10:00:00+04:00</cap:references>
+  <cap:info>
+    <cap:language>en</cap:language>
+    <cap:category>Met</cap:category>
+    <cap:event>cyclone, hurricane, typhoon</cap:event>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:severity>Extreme</cap:severity>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:onset>2027-02-09T16:00:00+04:00</cap:onset>
+    <cap:expires>2027-02-10T16:00:00+04:00</cap:expires>
+    <cap:senderName>Mauritius Meteorological Services</cap:senderName>
+    <cap:headline>Cyclone Warning Class 3 in force in Mauritius</cap:headline>
+    <cap:description>The storm keeps approaching. Gusts of 120 km/h are expected within 6 hours.</cap:description>
+    <cap:area>
+      <cap:areaDesc>Mauritius</cap:areaDesc>
+    </cap:area>
+  </cap:info>
+</cap:alert>
