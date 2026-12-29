@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Builds Koltar/Icons.xcassets from the icon set in design/icons.
+
+Usage (from the repository root or from ios/):
+    ios/scripts/import-icons [--icons PATH] [--check]
+
+--icons  folder of SVG files, default design/icons at the repository root
+--check  exit 1 when the catalogue is not what the icons produce, write nothing
+
+Each SVG becomes an image set named after its file (turn-left.svg becomes "turn-left"), kept
+as a vector. Glyphs are template images, tinted by the view; badges, pins and the location
+puck keep their own colours. Metadata blocks are dropped from the copies. When the icon
+folder is not there yet, the script says so and changes nothing: the app then draws its
+SF Symbol stand-ins (see Koltar/Theme/KoltarIcon.swift).
+"""
+
+import argparse
+import json
+import pathlib
+import re
+import shutil
+import sys
+
+IOS_DIR = pathlib.Path(__file__).resolve().parent.parent
+REPO_DIR = IOS_DIR.parent
+DEFAULT_ICONS = REPO_DIR / "design" / "icons"
+CATALOG = IOS_DIR / "Koltar" / "Icons.xcassets"
+
+ORIGINAL_PREFIXES = ("badge-", "pin-")
+ORIGINAL_NAMES = {"location-puck"}
+NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def rendering(name: str) -> str:
+    if name in ORIGINAL_NAMES or name.startswith(ORIGINAL_PREFIXES):
+        return "original"
+    return "template"
+
+
+def clean_svg(text: str) -> str:
+    text = re.sub(r"<metadata\b.*?</metadata>\s*", "", text, flags=re.DOTALL)
+    text = re.sub(r'\s+xmlns:c2pa="[^"]*"', "", text)
+    if "<svg" not in text:
+        raise ValueError("not an SVG file")
+    return text if text.endswith("\n") else text + "\n"
+
+
+def contents(entries: dict) -> str:
+    return json.dumps(entries, indent=2, sort_keys=True) + "\n"
+
+
+def build(icons_dir: pathlib.Path) -> dict:
+    """Returns {relative path: text} for the whole catalogue."""
+    files = {"Contents.json": contents({"info": {"author": "xcode", "version": 1}})}
+    for svg in sorted(icons_dir.glob("*.svg")):
+        name = svg.stem
+        if not NAME.match(name):
+            raise SystemExit(f"icon file name is not usable as an asset name: {svg.name}")
+        folder = f"{name}.imageset"
+        files[f"{folder}/{name}.svg"] = clean_svg(svg.read_text(encoding="utf-8"))
+        files[f"{folder}/Contents.json"] = contents({
+            "images": [{"filename": f"{name}.svg", "idiom": "universal"}],
+            "info": {"author": "xcode", "version": 1},
+            "properties": {
+                "preserves-vector-representation": True,
+                "template-rendering-intent": rendering(name),
+            },
+        })
+    return files
+
+
+def current(catalog: pathlib.Path) -> dict:
+    if not catalog.is_dir():
+        return {}
+    return {
+        str(path.relative_to(catalog)): path.read_text(encoding="utf-8")
+        for path in sorted(catalog.rglob("*"))
+        if path.is_file()
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--icons", type=pathlib.Path, default=DEFAULT_ICONS)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+
+    if not args.icons.is_dir():
+        print(f"no icon folder at {args.icons}; the app keeps its SF Symbol stand-ins")
+        return 0
+    wanted = build(args.icons)
+    if args.check:
+        if current(CATALOG) != wanted:
+            print(f"{CATALOG.relative_to(REPO_DIR)} is out of date; run ios/scripts/import-icons", file=sys.stderr)
+            return 1
+        return 0
+
+    if CATALOG.exists():
+        shutil.rmtree(CATALOG)
+    for relative, text in wanted.items():
+        path = CATALOG / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    count = sum(1 for key in wanted if key.endswith(".svg"))
+    print(f"wrote {count} icons to {CATALOG.relative_to(REPO_DIR)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

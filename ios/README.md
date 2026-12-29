@@ -1,6 +1,6 @@
 # Koltar for iPhone
 
-SwiftUI app for iOS 26 and later, with Liquid Glass controls over a MapLibre map.
+SwiftUI app for iOS 26 and later, with Liquid Glass controls over a full-screen MapLibre map.
 Routing and turn-by-turn guidance come from [Ferrostar](https://github.com/stadiamaps/ferrostar)
 0.61.0 against Koltar's routing gateway (Valhalla); search, closures, route options and route
 error reasons come from the shared Kotlin module (`../shared`) as the `KoltarShared`
@@ -47,18 +47,75 @@ speed. Search for Mahébourg, pick the route and press Start.
 
 | Folder | What is in it |
 |---|---|
-| `Koltar/App` | App entry, `AppModel` (search to preview to guidance), build configuration |
-| `Koltar/Core` | Language, string lookup, distance and time formatting, debounce, recent places |
+| `Koltar/App` | App entry, `AppModel` (search to preview to guidance), theme and glass rules at the root |
+| `Koltar/Core` | Language, string lookup, formatting, settings, Home and Work, connectivity, sunset, hyphenation |
 | `Koltar/Shared` | The only file that imports `KoltarShared`, behind small protocols |
-| `Koltar/Theme` | Colour, size and motion tokens from the design brief; glass buttons |
+| `Koltar/Theme` | Generated tokens, colour roles, type, motion, the four glass levels, icons and shared controls |
 | `Koltar/Location` | Location permission state |
-| `Koltar/Permission` | Location explanation screen and the banner shown after a refusal |
-| `Koltar/Map` | Home map, bottom panel, map style loading, route and closure drawing |
+| `Koltar/Permission` | Location explanation screen |
+| `Koltar/Map` | Home map, search capsule, shortcuts, banners, busy-map check, style loading, route and closure drawing |
 | `Koltar/Search` | Search sheet and its view model |
-| `Koltar/Route` | Route preview panel, view model and the Ferrostar route engine |
-| `Koltar/Navigation` | Turn-by-turn screen |
+| `Koltar/Route` | Route sheet, route list, route reveal, view model and the Ferrostar route engine |
+| `Koltar/Navigation` | Turn-by-turn: instruction panel, speed, trip bar, Drive details, Sound, overview, arrival |
+| `Koltar/Report` | Report sheet, the Undo bar with subtypes, and the report flow behind `ReportSubmitting` |
+| `Koltar/Settings` | Menu panel, Settings, Map display, Voice and sound, Language, About and licences |
 | `KoltarTests` | Swift Testing unit tests for the pure logic, view models and route parsing |
 | `KoltarTests/Fixtures` | Sample answers the tests read, such as a Valhalla OSRM route |
+| `scripts` | `generate-tokens` and `import-icons` |
+
+## Design tokens
+
+`Koltar/Theme/KoltarTokens.swift` is generated from `design/system/tokens.json` and is never edited
+by hand. After a change to the tokens, run from the repository root:
+
+```sh
+ios/scripts/generate-tokens            # writes the Swift file
+ios/scripts/generate-tokens --check    # exits 1 when the Swift file is out of date
+```
+
+Token names keep their design spelling in camel case: `koltar-900` is `KoltarPalette.koltar900`,
+`manoeuvre-distance` is `KoltarTypeScale.manoeuvreDistance`, `snappy` is `KoltarSprings.snappy`.
+Views use the colour roles in `KoltarColor` (ink, ink secondary, page, surface, tinted fill),
+which are built from those tokens, and `.koltarText(_:)` for type: the system font at the
+token size, scaled with Dynamic Type from the style's anchor and capped at its largest factor.
+
+## Glass
+
+Every floating control is drawn with `.koltarGlass(_:in:)` at one of the four levels from
+`design/system/materials.md`:
+
+| Level | Drawn with |
+|---|---|
+| clear, regular | `glassEffect(.regular.interactive(), in:)`. Apple's `Glass.clear` is for photos and video and would need a dimming layer over the map, so it is not used |
+| thick | `.regular.tint(...)`: white at 35% in light, koltar-700 at 45% in dark |
+| solid | the solid twin (white, koltar-700 in dark, or the surface's own fill) with the glass edge and shadow; `Glass.identity` keeps the layout |
+
+A control steps up one level while the route, a closure or a label lies under its bounds
+(checked with MapLibre's `visibleFeatures(in:styleLayerIdentifiers:)` at most every 500 ms and
+held for 2 s), and while the car moves faster than 10 km/h. Everything goes
+solid with Reduce Transparency, Low Power Mode, a serious thermal state, or Settings > Map
+display > Solid controls; with Increase Contrast, text surfaces go solid and glyph-only ones
+thick. Controls that grow into sheets share one `GlassEffectContainer` and a `glassEffectID`.
+
+## Icons
+
+Glyphs are referenced by their design file names through `KoltarIcon`. When the cleaned icon set
+is in `design/icons`, build the asset catalogue:
+
+```sh
+ios/scripts/import-icons           # writes Koltar/Icons.xcassets
+ios/scripts/import-icons --check   # exits 1 when the catalogue is out of date
+```
+
+Each SVG becomes a vector image set with the file's name. Glyphs are template images; badges,
+pins and the location puck keep their colours. Until the catalogue exists, each icon draws an
+SF Symbol stand-in with the same meaning.
+
+## Trying the report flow
+
+Reports go to the backend once driver sign-in is in place. Until then no sender is configured
+and Report is not shown. In Debug builds the launch argument `-KoltarPreviewReports YES` offers
+Report with a sender that keeps everything on the phone, to try the sheet and the Undo bar.
 
 ## Map tiles and style
 
@@ -91,5 +148,8 @@ failure).
 
 All user-facing text comes from `Localizable.xcstrings` through `L10n.string("key")`,
 with the same keys as `shared/strings`. Placeholders are `%@` and every argument is
-passed as text. The app follows the language chosen for Koltar in iOS Settings
-(English or French). Location permission texts live in `Koltar/InfoPlist.xcstrings`.
+passed as text. The app speaks the language picked in Settings > Language, or the one chosen
+for Koltar in iOS Settings; picking a language in the app switches the text, the map labels and
+the voice at once. Long French words in narrow columns (report badges and subtypes) get soft
+hyphens from the system's hyphenation dictionary, so they break with a hyphen instead of being
+cut. Location permission texts live in `Koltar/InfoPlist.xcstrings`.
