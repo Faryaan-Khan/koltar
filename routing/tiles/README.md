@@ -15,13 +15,10 @@ have no road link, so each pack works on its own.
 tiles/
   build.sh               build both packs from a country extract
   schema/basemap.yml     Planetiler schema: which OSM features go into which layer
-  style/day.json         MapLibre style, day
-  style/night.json       MapLibre style, night
-  style/make_styles.py   writes day.json and night.json from one layer list
-  style/make_sprite.py   draws the road shields and oneway arrows
-  style/sprite/          sprite sheet (mu.png, mu@2x.png and their .json)
+  style-draft/           draft day and night styles, sprite and their generator
+                         (the Design team owns the final styles; see its README)
   scripts/check_pmtiles.py  checks a built pack (layers, bounds, values)
-  scripts/check_style.py    checks the styles against the schema and the sprite
+  scripts/check_style.py    checks the draft styles against the schema and the sprite
   tests/                 unit tests and a synthetic extract for an end-to-end build
 ```
 
@@ -82,29 +79,29 @@ the same file works offline and over HTTP.
 
 - **Offline (Android app)**: download `mu.pmtiles` (and `rod.pmtiles` when the
   user wants Rodrigues) from the release assets into the app's files folder, then
-  point the style's source at it before loading the style:
-  `sources.mu.url = "pmtiles://file:///data/user/0/<app>/files/maps/mu.pmtiles"`.
+  point the style's `base` source at it before loading the style:
+  `sources.base.url = "pmtiles://file:///data/user/0/<app>/files/maps/mu.pmtiles"`.
   MapLibre Native reads `pmtiles://` sources directly in recent releases (11.8
   and later).
 - **Over HTTP (web map, or before the download finishes)**: serve the file from
   any host that supports `Range` requests and set
-  `sources.mu.url = "pmtiles://https://<tiles host>/mu.pmtiles"`. MapLibre GL JS
+  `sources.base.url = "pmtiles://https://<tiles host>/mu.pmtiles"`. MapLibre GL JS
   needs the `pmtiles` package registered once:
   `maplibregl.addProtocol("pmtiles", new pmtiles.Protocol().tile)`. Browsers also
   need CORS headers, which GitHub release downloads do not send, so the web map
   needs its own static host for the files.
 
-The committed styles use `pmtiles://asset://map/{mu,rod}.pmtiles` as a
-placeholder that the app always replaces. To write copies with real addresses:
+The draft styles use `pmtiles://asset://map/mu.pmtiles` as a placeholder that
+the app always replaces. To write copies with real addresses:
 
 ```sh
-python3 tiles/style/make_styles.py --out dist/style \
-  --tiles "pmtiles://https://tiles.example.org/{island}.pmtiles" \
+python3 tiles/style-draft/make_styles.py --out dist/style \
+  --tiles "pmtiles://https://tiles.example.org/mu.pmtiles" \
   --sprite https://tiles.example.org/sprite/mu \
   --glyphs "https://tiles.example.org/fonts/{fontstack}/{range}.pbf"
 ```
 
-The sprite (`style/sprite/`) ships in the app under `assets/map/sprite/`, which
+The draft sprite (`style-draft/sprite/`) ships in the app under `assets/map/sprite/`, which
 is what the default `asset://map/sprite/mu` points at. Labels use Noto Sans
 Regular, Medium and Italic; the default glyph address is the free Protomaps font
 host. For full offline use, bundle the glyph ranges `0-255`, `256-511` and
@@ -114,7 +111,7 @@ host. For full offline use, bundle the glyph ranges `0-255`, `256-511` and
 ## Label language
 
 Every label layer reads `name:en` or `name:fr` and falls back to `name` (in
-Mauritius `name` is usually the French form). The committed styles label in
+Mauritius `name` is usually the French form). The draft styles label in
 English. Two ways to switch:
 
 1. **At runtime (what the app does)**: the style's `metadata` lists the label
@@ -146,9 +143,11 @@ English. Two ways to switch:
 
 Road shields show the `ref` as signed (M1, A1, B28) in every language.
 
-## Style
+## Draft style
 
-Both styles come from `style/make_styles.py`; edit the palettes or layers there
+The final styles come from the Design team; `style-draft/` holds a working draft
+used to check the schema. Both draft styles come from
+`style-draft/make_styles.py`; edit the palettes or layers there
 and run it, never edit the JSON by hand (`check_style.py` fails when the JSON and
 the generator disagree). Look: sea and lagoon blue background, land in a pale
 grey green, sugar cane fields, forest and beaches in their own tones, reefs as a
@@ -157,13 +156,13 @@ roads amber with `A` shields, B roads white with `B` shields. The Metro Express
 line is drawn in its own colour, ferries as dashed blue lines. The night style
 keeps the same layers with dark land and brighter roads.
 
-Each style has one source per pack (`mu`, `rod`) and draws the same layers for
-both, so the app can load either or both packs with the same style.
+Each style has one vector source, `base`, and the same layers draw whichever
+pack the app points it at.
 
 Attribution: each source carries "© OpenStreetMap contributors", and so does
 each pack's metadata. The map must show it on screen.
 
-To refresh the sprite after changing a shield: `python3 tiles/style/make_sprite.py`
+To refresh the sprite after changing a shield: `python3 tiles/style-draft/make_sprite.py`
 (needs Pillow).
 
 ## Schema

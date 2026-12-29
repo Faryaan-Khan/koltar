@@ -47,7 +47,7 @@ jobs:
       - name: Styles pass the MapLibre style spec
         run: |
           for theme in day night; do
-            npx --yes -p "@maplibre/maplibre-gl-style-spec@${STYLE_SPEC_VERSION}" gl-style-validate "tiles/style/$theme.json"
+            npx --yes -p "@maplibre/maplibre-gl-style-spec@${STYLE_SPEC_VERSION}" gl-style-validate "tiles/style-draft/$theme.json"
           done
       - name: Unit tests
         run: python -m unittest discover -s tiles/tests -v

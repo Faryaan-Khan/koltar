@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Write the day and night MapLibre styles for the Mauritius basemap.
+"""Write the draft day and night MapLibre styles for the Mauritius basemap.
 
 Both styles come from the same layer list with two colour palettes, so they
-never drift apart. Run without arguments to refresh tiles/style/day.json and
-tiles/style/night.json; use the options to write copies with other tile, sprite
-or font addresses (for example a web build) or with French labels.
+never drift apart. Run without arguments to refresh tiles/style-draft/day.json
+and tiles/style-draft/night.json; use the options to write copies with other
+tile, sprite or font addresses (for example a web build) or with French labels.
+
+The styles draw one vector source named `base`, the name the app expects.
+The app points it at the pack it has loaded.
 
 Standard library only.
 """
@@ -18,14 +21,11 @@ FONT_ITALIC = ["Noto Sans Italic"]
 
 ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>'
 
-# One source per island pack. The app points these at the downloaded files.
-ISLANDS = {
-    "mu": "Mauritius",
-    "rod": "Rodrigues",
-}
+# The one vector source. The app replaces its URL with the pack it has loaded.
+SOURCE = "base"
 
 DEFAULTS = {
-    "tiles": "pmtiles://asset://map/{island}.pmtiles",
+    "tiles": "pmtiles://asset://map/mu.pmtiles",
     "sprite": "asset://map/sprite/mu",
     "glyphs": "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
 }
@@ -276,7 +276,7 @@ def halo(p, width=1.4):
 
 
 def layers_for(src, p, lang):
-    """All layers that draw one island source, bottom to top, grouped by draw stage."""
+    """All layers that draw the source, bottom to top, grouped by draw stage."""
     road_filter = ["match", road_class(), ROAD_KINDS, True, False]
     not_bridge_tunnel = ["all", ["!=", ["get", "bridge"], True], ["!=", ["get", "tunnel"], True]]
     stages = {}
@@ -438,21 +438,17 @@ def layers_for(src, p, lang):
                    "text-halo-color": p["halo"], "text-halo-width": 1.6, "text-halo-blur": 0.5}},
     ]
 
-    for stage, layers in stages.items():
+    for layers in stages.values():
         for layer in layers:
             layer["source"] = src
-            layer["id"] = f"{layer['id']}-{src}"
     return stages
 
 
 def build_style(theme, lang, urls):
     p = PALETTES[theme]
-    per_source = {src: layers_for(src, p, lang) for src in ISLANDS}
     layers = [{"id": "background", "type": "background", "paint": {"background-color": p["sea"]}}]
-    # Interleave the islands stage by stage so labels always sit above every island's roads.
-    for stage in per_source["mu"]:
-        for src in ISLANDS:
-            layers.extend(per_source[src][stage])
+    for stage in layers_for(SOURCE, p, lang).values():
+        layers.extend(stage)
 
     label_layers = [
         layer["id"] for layer in layers
@@ -473,8 +469,7 @@ def build_style(theme, lang, urls):
         "sprite": urls["sprite"],
         "glyphs": urls["glyphs"],
         "sources": {
-            src: {"type": "vector", "url": urls["tiles"].format(island=src), "attribution": ATTRIBUTION}
-            for src in ISLANDS
+            SOURCE: {"type": "vector", "url": urls["tiles"], "attribution": ATTRIBUTION},
         },
         "layers": layers,
     }
@@ -486,7 +481,7 @@ def main():
     parser.add_argument("--out", default=here, help="folder for day.json and night.json")
     parser.add_argument("--lang", choices=LANGUAGES, default="en", help="label language (default en)")
     parser.add_argument("--tiles", default=DEFAULTS["tiles"],
-                        help="tile URL template, {island} becomes mu or rod (default %(default)s)")
+                        help="URL of the pack for the base source (default %(default)s)")
     parser.add_argument("--sprite", default=DEFAULTS["sprite"], help="sprite URL without extension")
     parser.add_argument("--glyphs", default=DEFAULTS["glyphs"], help="glyph URL template")
     args = parser.parse_args()
