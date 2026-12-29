@@ -1,0 +1,23 @@
+// Koltar build settings shared by Debug and Release.
+//
+// The endpoint values below are placeholders. CI writes the actual values into
+// Config/Local.xcconfig from repository variables; on a Mac, copy
+// Config/Local.xcconfig.example to Config/Local.xcconfig and fill it in.
+// "//" starts a comment in xcconfig files, hence the "/$()/" in each URL.
+
+// Vector tiles for the map, as a PMTiles archive (https or file URL).
+TILES_URL = https:/$()/tiles.example.invalid/mauritius.pmtiles
+
+// Koltar backend (/v1).
+API_URL = https:/$()/api.example.invalid
+
+// Valhalla base URL; the app posts to $(ROUTING_URL)/route.
+ROUTING_URL = https:/$()/routing.example.invalid
+
+// Photon base URL.
+SEARCH_URL = https:/$()/search.example.invalid
+
+// Map label glyphs (Noto Sans, SIL Open Font License).
+GLYPHS_URL = https:/$()/protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf
+
+#include? "Local.xcconfig"
