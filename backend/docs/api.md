@@ -34,7 +34,31 @@ A "still there" vote pushes the end time out by the type's life again (capped at
 
 `subtype` may be left out for types with a single subtype (`police`, `closure`, `traffic_light`); `jam`, `accident`, `hazard`, `flood` and `camera` need it. A fixed camera and a mobile speed check are different things: they never merge into each other.
 
-Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account per rolling hour, all types. Over either limit the server answers `429` `rate_limited` with `Retry-After` in seconds.
+Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account in any hour, all types. Both are measured on report times (`fix.at`). Over either limit the server answers `429` `report_cooldown` with `Retry-After` in seconds. The full list is under Rate limits.
+
+## Rate limits
+
+An account is the anonymous Firebase user of one install, so "per account" is per install. The limits below come from `src/api/ratelimit.js` and `src/reports/abuse.js`. Request limits are token buckets: a burst of N, then refilled at a steady rate. They are kept per Worker instance, so treat them as the most a client may send; the Cloudflare rule in front (`docs/deployment.md`) may cut in earlier for a single IP.
+
+| Scope | Applies to | Limit | Over the limit |
+|---|---|---|---|
+| Per account | `POST /v1/reports`, `POST /v1/reports/{id}/votes` and `POST /v1/devices`, together | 10 at once, then 1 every 6 s (10 a minute; at most 610 in an hour) | `429` `rate_limited` |
+| Per account, reports | uploads accepted (merged ones included, retries of the same `clientId` not) | 40 per rolling hour of arrival | `429` `rate_limited` |
+| Per account, reports | same `type`, by report time | 1 per 2 min (`jam`, `accident`, `hazard`, `flood`); 1 per 5 min (`police`, `closure`, `traffic_light`, `camera`) | `429` `report_cooldown` |
+| Per account, reports | all types, by report time | 20 in any hour | `429` `report_cooldown` |
+| Per account, votes | | No limit of their own beyond the shared per-account bucket. One vote per account per report: a new vote replaces the earlier one. | |
+| Per IP | open data: `GET` routes and `POST /v1/reports/along-route` | 600 at once, then 10 a second | `429` `rate_limited` |
+| Per IP | driver and admin writes: reports, votes, devices, admin routes | 120 at once, then 2 a second | `429` `rate_limited` |
+| Per IP | `POST /v1/probes` | 600 at once, then 5 a second | `429` `rate_limited` |
+
+Probes have no account by design (`docs/privacy.md`), so their only limit is per IP, loose because many phones share one address behind mobile carrier NAT. There is no per App Check token limit: every install presents a token for the same Firebase app, and tokens are short-lived, so a limit keyed on the token would either be one bucket for every driver or reset each time the token changes. App Check decides whether a request comes from the genuine app; the per-IP bucket and the Cloudflare rule handle volume.
+
+What the app should do:
+
+- Read `Retry-After` (seconds) on every `429`.
+- `rate_limited`: keep the request (a queued report stays queued) and send it again after `Retry-After`.
+- `report_cooldown`: drop the report; its time is fixed, so it will not be accepted later. Use `Retry-After` to grey out that report button.
+- Keep its own limits the same as the server's, so drivers rarely see a refusal: at most 1 report of the same type per 2 min (5 min for `police`, `closure`, `traffic_light`, `camera`), at most 20 reports an hour, and when emptying the offline queue no more than 10 requests at once and then one every 6 s.
 
 ## Open data
 
