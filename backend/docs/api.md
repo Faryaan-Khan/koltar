@@ -89,7 +89,13 @@ Published, unexpired reports in the box (max box 0.5° × 0.5°). Cached 15 s.
 ```
 `heading` is the direction of travel of the reporter (degrees, 0 = north), so the app can show only reports on the driver's side of a dual carriageway. It is `null` when unknown.
 Closures also carry `"until"`: the end time the reporter gave, or `null` when none was given (the report then ends with its life).
-Fixed cameras appear here only once confirmed; until then only their reporter sees them, in the `POST` response.
+Fixed cameras appear here only once confirmed by three established accounts. Until then the open list never includes them; their reporter sees them in the `POST` response.
+
+Unconfirmed fixed cameras for established accounts: the request may carry the driver headers (`Authorization: Bearer <Firebase ID token>` and `X-Firebase-AppCheck`). Both are then checked as on any driver route, so a bad or missing token gives `401` `unauthenticated` or `app_check_failed`; leave `Authorization` off for the open list. When the account is established (trust 0.5 or more: a few days old with a clean record), the list also holds fixed cameras still waiting for confirmations, each with two more fields:
+```json
+{ "id": "r_Xc81...", "type": "camera", "subtype": "fixed", "...": "...", "unconfirmed": true, "confirmationsMissing": 2 }
+```
+The app shows them marked as unconfirmed and never speaks them in navigation. Reports without `unconfirmed` are confirmed. An answer to a request with a token is sent with `cache-control: private, no-store`; the open answer stays `public, max-age=15`. `POST /v1/reports/along-route`, the CAP feed and push never include unconfirmed cameras, whoever asks.
 
 ### `POST /v1/reports/along-route`
 Body: `{ "polyline6": "<encoded route, precision 6>", "bufferM": 60 }`. Returns the same shape as `GET /v1/reports`, ordered by distance along the route, each with `distanceAlongM`. For the app's "on your route" list and voice warnings.
@@ -170,7 +176,7 @@ Reports made with no signal: the app keeps the report in its queue with the fix 
 Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending" }, "merged": false }`. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
 
 ### `POST /v1/reports/{id}/votes`
-`{ "vote": "still_there" | "gone", "fix": { ... } }` — the voter must be within 1 km, with the same fix rules as for reports. Response: the updated report, or `{ "ok": true, "removed": true }`. Voting on a report that has expired or been taken down gives `409` `report_not_active`.
+`{ "vote": "still_there" | "gone", "fix": { ... } }` — the voter must be within 1 km, with the same fix rules as for reports. Response: the updated report, or `{ "ok": true, "removed": true }`. Voting on a report that has expired or been taken down gives `409` `report_not_active`. An unconfirmed fixed camera takes votes from established accounts only: anyone else gets `404` `report_not_found`, as if it did not exist. A `still_there` vote from an established account counts towards its three confirmations; the response then carries `unconfirmed` and `confirmationsMissing` until it is confirmed.
 
 ### Report error codes
 | Code | HTTP | When |
@@ -226,5 +232,5 @@ After map matching, the Routing job may post back edge speeds so the backend can
 - `GET /v1/closures.geojson` adds `generatedAt`; features carry `type` (`admin` | `closure` | `flood`), `until` (the closure's own end, or the report's expiry) and `count` for merged areas. Only reports that passed the routing evidence check are included.
 - `POST /v1/devices` returns `{ ok, topics, inSync }`; `POST /v1/probes` returns `202 { ok, kept, dropped }` and accepts `end: true` on the last batch of a drive; `POST /v1/internal/segment-speeds` needs `distinctTrips` (at least 3) and an optional `at: { lat, lng, bearing }` per speed, and returns `{ ok, stored, skipped, rescored }`. `GET /v1/internal/probes` takes `limit` 1 to 500.
 - Status codes: `405 method_not_allowed`, `500 internal_error`; a per-type report cooldown is `429 report_cooldown`, other limits `429 rate_limited`, both with `Retry-After`.
-- Fixed speed cameras stay hidden from the map, route list, CAP feed and push until three established accounts confirm them.
+- Fixed speed cameras stay hidden from the open map, route list, CAP feed and push until three established accounts confirm them (merged reports or `still_there` votes). Established accounts that send their driver token with `GET /v1/reports` see them before that, marked `unconfirmed`. A camera that ends before it is confirmed never appears in the CAP feed.
 - `HEAD` is answered like `GET`.

@@ -57,7 +57,7 @@ Prerequisites: a Cloudflare account, `wrangler` (`npx wrangler` is fine), a Fire
    Give `INTERNAL_TOKEN` to the Routing team through a password manager, never in chat or a repository.
 5. **Deploy.** `wrangler deploy`. Check `GET /v1/health`, `GET /v1/warnings` (after 5 minutes `source` should be `mms-cap`) and `GET /v1/.well-known/feed-signing-key.json`.
 6. **Go live with pushes.** Set `PUSH_MODE = "fcm"` and deploy. Set `CAP_STATUS = "Actual"` only when the service is announced.
-7. **Cloudflare rules** (dashboard, free): a cache rule for the open-data paths above (respect origin `cache-control`), and a rate-limiting rule on `/v1/*` per IP as a second layer behind the in-Worker limits.
+7. **Cloudflare rules** (dashboard, free): a cache rule for the open-data paths above (respect origin `cache-control`), and a rate-limiting rule on `/v1/*` per IP as a second layer behind the in-Worker limits. The cache rule must bypass the cache for requests with an `Authorization` header: `GET /v1/reports` with a driver token returns unconfirmed fixed cameras to established accounts only, so a cached open answer must never be served to it, nor its answer to anyone else.
 
 ## Local development
 

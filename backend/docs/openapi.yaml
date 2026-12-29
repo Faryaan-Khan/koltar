@@ -42,6 +42,11 @@ paths:
       tags: [open-data]
       operationId: listReports
       summary: Published, unexpired reports in a box (max 0.5 x 0.5 degrees). Cached 15 s.
+      description: |
+        Open data, no token needed. With the driver headers (ID token and App Check, both checked), an established
+        account also gets fixed cameras still waiting for confirmations, marked `unconfirmed: true` with
+        `confirmationsMissing`; that answer is `cache-control: private, no-store`.
+      security: [{}, { firebaseIdToken: [], appCheck: [] }]
       parameters:
         - name: bbox
           in: query
@@ -55,6 +60,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ReportList' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/TooMany' }
     post:
       tags: [driver]
@@ -620,6 +626,11 @@ components:
         confirmations: { type: integer, minimum: 0 }
         lastConfirmedAt: { $ref: '#/components/schemas/TimeOrNull' }
         text: { $ref: '#/components/schemas/Text' }
+        unconfirmed:
+          type: boolean
+          const: true
+          description: Only on fixed cameras still waiting for confirmations, sent to established accounts. Show marked; never voice in navigation.
+        confirmationsMissing: { type: integer, minimum: 1, description: With unconfirmed }
     AdminReport:
       allOf:
         - $ref: '#/components/schemas/Report'
