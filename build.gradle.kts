@@ -1,8 +1,4 @@
-// The Android Gradle plugin is applied in :app only, so the shared Kotlin modules
-// can be built on machines that have no Android SDK.
-plugins {
-    alias(libs.plugins.kotlin.jvm) apply false
-    alias(libs.plugins.kotlin.multiplatform) apply false
-    alias(libs.plugins.kotlin.compose) apply false
-    alias(libs.plugins.kotlin.serialization) apply false
-}
+// Plugins are applied in each module rather than declared here. The Android Gradle plugin's
+// built-in Kotlin support has to load the Kotlin Gradle plugin in the same class loader as
+// itself, which breaks if the root project has already loaded Kotlin, and the shared module
+// must still build on machines that have no Android SDK.
