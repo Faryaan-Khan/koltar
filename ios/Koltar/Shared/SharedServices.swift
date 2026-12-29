@@ -92,6 +92,13 @@ final class SharedServices: PlaceSearching, RouteOptionsProviding, ClosuresProvi
         }
     }
 
+    /// String key for a failed answer from the routing gateway: route.no_road_link,
+    /// route.blocked_by_closure, route.outside_coverage, or route.failed for anything else.
+    static func routeErrorKey(body: Data) -> String {
+        let text = String(decoding: body, as: UTF8.self)
+        return RouteError.companion.parse(body: text)?.stringKey ?? "route.failed"
+    }
+
     /// Turns a KoltarException into a CodedError so the UI can show `error.<code>`.
     private static func translate(_ error: any Error) -> any Error {
         if let kotlin = (error as NSError).kotlinException as? KoltarException {

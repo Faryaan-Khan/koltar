@@ -81,7 +81,8 @@ final class RoutePreviewViewModel {
         switch failure {
         case .noRoute: return "route.not_found"
         case .noRoadLink: return "route.no_road_link"
-        case .network, .server: return "route.failed"
+        case .network: return "route.failed"
+        case let .rejected(messageKey): return messageKey
         }
     }
 }

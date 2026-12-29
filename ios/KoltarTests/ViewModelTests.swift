@@ -215,7 +215,8 @@ struct RoutePreviewViewModelTests {
         (RouteFailure.noRoute, "route.not_found"),
         (.noRoadLink, "route.no_road_link"),
         (.network, "route.failed"),
-        (.server, "route.failed"),
+        (.rejected(messageKey: "route.blocked_by_closure"), "route.blocked_by_closure"),
+        (.rejected(messageKey: "route.outside_coverage"), "route.outside_coverage"),
     ])
     func failures(failure: RouteFailure, key: String) async {
         let (model, _, routes, _) = makeModel()
@@ -230,5 +231,20 @@ struct RoutePreviewViewModelTests {
         let (model, _, _, _) = makeModel()
         await model.load(from: .portLouis)
         #expect(model.phase == .failed(messageKey: "route.not_found"))
+    }
+}
+
+@Suite("Routing gateway errors")
+@MainActor
+struct RouteErrorKeyTests {
+    @Test("Gateway reasons map to their messages", arguments: [
+        (#"{"code":"NoRoute","error_code":442,"reason":"different_islands"}"#, "route.no_road_link"),
+        (#"{"code":"NoRoute","error_code":442,"reason":"blocked_by_closure","closure_ids":["c1"]}"#, "route.blocked_by_closure"),
+        (#"{"code":"NoRoute","error_code":442,"reason":"outside_coverage"}"#, "route.outside_coverage"),
+        (#"{"code":"NoRoute","error_code":442,"message":"No path could be found for input"}"#, "route.failed"),
+        ("Bad gateway", "route.failed"),
+    ])
+    func reasons(body: String, key: String) {
+        #expect(SharedServices.routeErrorKey(body: Data(body.utf8)) == key)
     }
 }

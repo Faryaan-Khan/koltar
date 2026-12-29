@@ -17,7 +17,9 @@ enum RouteFailure: Error, Equatable {
     case noRoute
     case noRoadLink
     case network
-    case server
+    /// The routing gateway answered with an error; the key says why (route.blocked_by_closure,
+    /// route.outside_coverage, route.no_road_link or route.failed).
+    case rejected(messageKey: String)
 }
 
 /// Wraps Ferrostar: route requests against Koltar's Valhalla, then turn-by-turn guidance
@@ -34,10 +36,19 @@ final class RouteEngine: RouteFetching {
     @ObservationIgnored private var core: FerrostarCore?
     @ObservationIgnored private var subscriptions = Set<AnyCancellable>()
     @ObservationIgnored private let speech: SpokenInstructionObserver
+    @ObservationIgnored private let session = RouteRequestSession()
+    /// Reads a failed route answer and returns the string key that explains it.
+    @ObservationIgnored private let explainRejection: @MainActor (Data) -> String
 
-    init(config: AppConfig, language: KoltarLanguage, locationProvider: LocationProviding) {
+    init(
+        config: AppConfig,
+        language: KoltarLanguage,
+        locationProvider: LocationProviding,
+        explainRejection: @escaping @MainActor (Data) -> String
+    ) {
         self.config = config
         self.locationProvider = locationProvider
+        self.explainRejection = explainRejection
         speech = SpokenInstructionObserver(
             synthesizer: VoiceSynthesizer(language: language),
             isMuted: false
@@ -59,6 +70,7 @@ final class RouteEngine: RouteFetching {
             ),
             locationProvider: locationProvider,
             navigationControllerConfig: Self.navigationConfig,
+            networkSession: session,
             spokenInstructionObserver: speech
         )
 
@@ -69,7 +81,7 @@ final class RouteEngine: RouteFetching {
                 waypoints: [Waypoint(coordinate: GeographicCoordinate(cl: destination.clCoordinate), kind: .break)]
             )
         } catch {
-            throw Self.failure(for: error)
+            throw failure(for: error)
         }
         guard !routes.isEmpty else { throw RouteFailure.noRoute }
 
@@ -136,18 +148,37 @@ final class RouteEngine: RouteFetching {
         )
     }
 
-    private static func failure(for error: any Error) -> RouteFailure {
-        if let coreError = error as? FerrostarCoreError {
-            switch coreError {
-            case let .httpStatusCode(code):
-                // Valhalla answers 400 when no path joins the two points.
-                return (400..<500).contains(code) ? .noRoute : .server
-            default:
-                return .server
-            }
+    private func failure(for error: any Error) -> RouteFailure {
+        if let rejected = error as? RouteRequestSession.Rejected {
+            return .rejected(messageKey: explainRejection(rejected.body))
         }
         if error is URLError { return .network }
+        // Anything else is an answer Ferrostar could not read as a route.
         return .noRoute
+    }
+}
+
+/// Loads route requests like URLSession, but turns an answer outside 2xx into an error that
+/// keeps the body. Ferrostar's own error for that case carries only the status code, and the
+/// body is where the routing gateway says why there is no route.
+final class RouteRequestSession: URLRequestLoading, Sendable {
+    struct Rejected: Error {
+        let statusCode: Int
+        let body: Data
+    }
+
+    private let session: URLSession
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    func loadData(with urlRequest: URLRequest) async throws -> (Data, URLResponse) {
+        let (data, response) = try await session.data(for: urlRequest)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw Rejected(statusCode: http.statusCode, body: data)
+        }
+        return (data, response)
     }
 }
 

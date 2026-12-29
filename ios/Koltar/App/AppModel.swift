@@ -64,7 +64,12 @@ final class AppModel {
         } else {
             provider = CoreLocationProvider(activityType: .automotiveNavigation, allowBackgroundLocationUpdates: true)
         }
-        engine = RouteEngine(config: config, language: language, locationProvider: provider)
+        engine = RouteEngine(
+            config: config,
+            language: language,
+            locationProvider: provider,
+            explainRejection: { SharedServices.routeErrorKey(body: $0) }
+        )
     }
 
     var currentCoordinate: Coordinate? {
