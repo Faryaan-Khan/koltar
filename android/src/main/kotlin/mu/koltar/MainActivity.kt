@@ -14,11 +14,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import mu.koltar.data.ThemeChoice
+import mu.koltar.perf.FrameTimeMonitor
 import mu.koltar.permission.LocationStep
 import mu.koltar.permission.PermissionRules
 import mu.koltar.ui.KoltarRoot
@@ -29,6 +32,11 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: MainViewModel by viewModels { MainViewModel.Factory(graph) }
 
     private var locationStep by mutableStateOf(LocationStep.DONE)
+
+    private var reduceMotion by mutableStateOf(false)
+
+    /** Frame times for QA, in debug builds only (adb logcat -s KoltarFrames). */
+    private val frameMonitor = if (BuildConfig.DEBUG) FrameTimeMonitor() else null
 
     /** The driver chose "Not now" on the explanation screen during this app run. */
     private var locationDeferred by mutableStateOf(false)
@@ -52,10 +60,17 @@ class MainActivity : AppCompatActivity() {
         )
         super.onCreate(savedInstanceState)
         viewModel.setLanguage(resources.configuration.locales[0].toLanguageTag())
+        reduceMotion = readReduceMotion()
         refreshLocationStep()
 
         setContent {
-            KoltarTheme {
+            val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+            val dark = when (preferences.theme) {
+                ThemeChoice.AUTO -> isSystemInDarkTheme()
+                ThemeChoice.LIGHT -> false
+                ThemeChoice.DARK -> true
+            }
+            KoltarTheme(dark = dark, reduceMotion = reduceMotion) {
                 val screen by viewModel.screen.collectAsStateWithLifecycle()
                 KoltarRoot(
                     viewModel = viewModel,
@@ -67,6 +82,7 @@ class MainActivity : AppCompatActivity() {
                     onAskLocationAgain = { locationDeferred = false },
                     onOpenSettings = ::openAppSettings,
                     onStartNavigation = ::startNavigationAskingNotifications,
+                    onFrameLabel = { frameMonitor?.label = it },
                 )
             }
         }
@@ -74,9 +90,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // The driver may have changed the permission in Settings while away.
+        // The driver may have changed the permission or "Remove animations" in Settings while away.
         refreshLocationStep()
+        reduceMotion = readReduceMotion()
+        frameMonitor?.start(this)
     }
+
+    override fun onPause() {
+        frameMonitor?.stop()
+        super.onPause()
+    }
+
+    /** "Remove animations" (animator duration scale 0): every motion becomes a short crossfade. */
+    private fun readReduceMotion(): Boolean =
+        Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
     private fun hasLocation(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||

@@ -1,91 +1,172 @@
 package mu.koltar.ui.theme
 
-import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-
-/** Glass material values, in one place so Design can tune them. */
-object GlassTokens {
-    /** Tint opacity where the sheen layer can be blurred (Android 12 and later). */
-    const val TINT_ALPHA = 0.74f
-
-    /** Frosted solid fallback for Android 10 and 11, close to opaque so text stays readable. */
-    const val FALLBACK_TINT_ALPHA = 0.94f
-
-    const val SHEEN_ALPHA = 0.5f
-    const val SHEEN_BLUR_PX = 28f
-    val EdgeWidth = 1.dp
-    val Shadow = 3.dp
-}
-
-private val blurAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 
 /**
- * A translucent surface floating over the map, in the iOS 26 glass style: a tinted layer the map
- * shows through, a soft light sheen along the top (softened with a RenderEffect blur on Android 12
- * and later) and a hairline edge that is brighter at the top. On Android 10 and 11 the tint is
- * nearly opaque and the sheen is left out.
- *
- * The map is drawn by OpenGL in its own surface, which Compose cannot sample, so the map behind
- * the glass shows through the tint rather than being blurred.
+ * The glass levels of design/system/materials.md. The driving panel and other solid surfaces
+ * use [SolidSurface] instead.
+ */
+enum class GlassLevel(val token: GlassToken) {
+    /** Icon-only map buttons over a calm map. Glyphs only, no text. */
+    Clear(DesignGlass.Clear),
+
+    /** Search capsule, route top bar, snackbar, map buttons when the map is busy. */
+    Regular(DesignGlass.Regular),
+
+    /** Open sheets, alerts, any glass over a busy map. */
+    Thick(DesignGlass.Thick);
+
+    /** One level up, for a busy map under the control; thick is the top. */
+    fun up(): GlassLevel = when (this) {
+        Clear -> Regular
+        Regular, Thick -> Thick
+    }
+}
+
+/**
+ * What the glass on screen can do now: blur the map through [hazeState], or draw every surface
+ * as its solid twin ([GlassMode.Solid]).
+ */
+@Immutable
+data class GlassEnvironment(val hazeState: HazeState?, val mode: GlassMode, val dark: Boolean) {
+    val blurs: Boolean get() = mode == GlassMode.Blur && hazeState != null
+}
+
+val LocalGlass = staticCompositionLocalOf { GlassEnvironment(hazeState = null, mode = GlassMode.Solid, dark = false) }
+
+/** Points the press adds to a glass tint, so a pressed control reads as pressed (materials.md). */
+private const val PRESS_TINT_RISE = 0.08f
+
+/** The solid twin of every glass surface: white, koltar-700 in dark. */
+fun solidTwin(dark: Boolean): Color = if (dark) DesignColors.Koltar700 else DesignColors.White
+
+/** The tint laid over the blurred map for [level], raised for the length of a press. */
+fun glassTint(level: GlassLevel, dark: Boolean, pressed: Boolean): Color {
+    val tint = level.token.tint(dark)
+    return if (pressed) tint.copy(alpha = (tint.alpha + PRESS_TINT_RISE).coerceAtMost(1f)) else tint
+}
+
+/**
+ * A control or sheet floating over the map as glass: the map behind it blurred (Haze, Android
+ * 12 and later), lifted in colour by the level's saturation, tinted, with the edge highlight
+ * and the soft shadow of materials.md. When the glass mode is solid it draws the solid twin in
+ * the same shape, so nothing moves when the mode changes. [raised] steps the level up for a
+ * busy map; the tint change crossfades over 200 ms.
  */
 @Composable
 fun GlassSurface(
+    level: GlassLevel,
     shape: Shape,
     modifier: Modifier = Modifier,
-    elevation: Dp = GlassTokens.Shadow,
+    raised: Boolean = false,
+    pressed: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val colors = Koltar.colors
-    val shadowColor = KoltarTokens.Koltar900.copy(alpha = 0.28f)
+    val env = LocalGlass.current
+    val effective = if (raised) level.up() else level
+    val target = if (env.blurs) glassTint(effective, env.dark, pressed) else solidTwin(env.dark)
+    val tint by animateColorAsState(target, tween(DesignMotion.LevelChangeMs, easing = DesignMotion.EaseInOut), label = "glassTint")
+    val base = modifier.glassShadow(shape, env.dark).clip(shape)
+    val surface = if (env.blurs) {
+        val tintState = rememberUpdatedState(tint)
+        val token = effective.token
+        val style = remember(token, env.dark) {
+            HazeBlurStyle {
+                blurRadius(token.blurRadius)
+                noiseFactor(0f)
+                backgroundColor(solidTwin(env.dark))
+                colorEffects(
+                    listOf(
+                        HazeColorEffect.colorFilter(ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(token.saturation) })),
+                        HazeColorEffect.tint(tintState.value),
+                    ),
+                )
+            }
+        }
+        base.hazeBlur(input = HazeInput.Sources(env.hazeState!!), style = style)
+    } else {
+        base.background(tint)
+    }
+    Box(surface.glassEdge(shape, env.dark), content = content)
+}
+
+/**
+ * A solid surface in the glass family's shape, edge and shadow: the driving panel, the Then
+ * row, End, MMS banners. [color] is the token fill.
+ */
+@Composable
+fun SolidSurface(
+    color: Color,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val dark = LocalGlass.current.dark
     Box(
         modifier
-            .shadow(elevation, shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor)
-            .clip(shape),
-    ) {
-        val tintAlpha = if (blurAvailable) GlassTokens.TINT_ALPHA else GlassTokens.FALLBACK_TINT_ALPHA
-        Box(Modifier.matchParentSize().background(colors.glassTint.copy(alpha = tintAlpha)))
-        if (blurAvailable) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        renderEffect = BlurEffect(GlassTokens.SHEEN_BLUR_PX, GlassTokens.SHEEN_BLUR_PX, TileMode.Decal)
-                    }
-                    .background(
-                        Brush.verticalGradient(
-                            0f to colors.glassEdge.copy(alpha = GlassTokens.SHEEN_ALPHA),
-                            0.4f to Color.Transparent,
-                        ),
-                    ),
-            )
-        }
-        Box(
-            Modifier
-                .matchParentSize()
-                .border(
-                    GlassTokens.EdgeWidth,
-                    Brush.verticalGradient(
-                        0f to colors.glassEdge.copy(alpha = 0.8f),
-                        1f to colors.glassEdge.copy(alpha = 0.15f),
-                    ),
-                    shape,
-                ),
-        )
-        content()
+            .glassShadow(shape, dark)
+            .clip(shape)
+            .background(color)
+            .glassEdge(shape, dark = true),
+        content = content,
+    )
+}
+
+/** The two-layer soft shadow of materials.md, never coloured. */
+fun Modifier.glassShadow(shape: Shape, dark: Boolean): Modifier {
+    val layers = if (dark) DesignGlass.ShadowDark else DesignGlass.ShadowLight
+    return layers.fold(this) { m, layer ->
+        m.dropShadow(shape, Shadow(radius = layer.blur, color = layer.color, offset = DpOffset(layer.x, layer.y)))
+    }
+}
+
+/**
+ * The 1 dp edge highlight that catches light from above (white 70% to 20% in light, 22% to 6% in
+ * dark) and, in light, a 0.5 dp koltar-900 hairline at 8% so white glass still parts from a white
+ * road. Drawn on the clipped shape, so each stroke shows its inner half.
+ */
+fun Modifier.glassEdge(shape: Shape, dark: Boolean): Modifier = drawWithCache {
+    val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val highlight = if (dark) {
+        Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 1f to Color.White.copy(alpha = 0.06f))
+    } else {
+        Brush.verticalGradient(0f to Color.White.copy(alpha = 0.70f), 1f to Color.White.copy(alpha = 0.20f))
+    }
+    val edge = Stroke(width = 2.dp.toPx())
+    val hairline = Stroke(width = 1.dp.toPx())
+    onDrawWithContent {
+        drawContent()
+        drawPath(path, highlight, style = edge)
+        if (!dark) drawPath(path, DesignColors.Koltar900.copy(alpha = 0.08f), style = hairline)
     }
 }

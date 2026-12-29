@@ -12,10 +12,15 @@ import com.stadiamaps.ferrostar.googleplayservices.FusedNavigationLocationProvid
 import java.time.Duration
 import java.util.Locale
 import mu.koltar.config.Endpoints
+import mu.koltar.data.AppSettings
 import mu.koltar.data.PermissionMemory
+import mu.koltar.data.PrefsSettingsStore
+import mu.koltar.data.SavedPlaces
 import mu.koltar.data.PrefsRecentPlacesStore
 import mu.koltar.data.RecentPlaces
 import mu.koltar.data.SharedGateway
+import mu.koltar.report.LocalReportSink
+import mu.koltar.report.ReportSink
 import mu.koltar.route.KoltarRouteProvider
 import okhttp3.OkHttpClient
 import uniffi.ferrostar.CourseFiltering
@@ -37,6 +42,12 @@ class AppGraph(context: Context) {
 
     val recentPlaces = RecentPlaces(PrefsRecentPlacesStore(appContext))
     val permissionMemory = PermissionMemory(appContext)
+    private val settingsStore = PrefsSettingsStore(appContext)
+    val appSettings = AppSettings(settingsStore)
+    val savedPlaces = SavedPlaces(settingsStore)
+
+    /** Reports stay on the phone until the shared ReportsService is wired in. */
+    val reportSink: ReportSink = LocalReportSink()
     val locationProvider = FusedNavigationLocationProvider(appContext)
 
     private val http by lazy {
