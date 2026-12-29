@@ -11,15 +11,40 @@ import kotlinx.coroutines.launch
 import mu.koltar.model.LatLng
 import mu.koltar.shared.reports.ReportType
 
-/** The seven types in the report sheet, in its order (Hick's law: no more than seven). */
-enum class SheetReport(val type: ReportType, val subtypes: List<String>) {
-    JAM(ReportType.JAM, listOf("moderate", "heavy", "standstill")),
-    POLICE(ReportType.POLICE, listOf("my_side", "other_side")),
-    ACCIDENT(ReportType.ACCIDENT, listOf("minor", "major", "other_side")),
-    HAZARD(ReportType.HAZARD, listOf("object", "pothole", "stopped_vehicle", "animal")),
-    FLOOD(ReportType.FLOOD, listOf("passable", "impassable")),
-    CLOSED(ReportType.CLOSURE, listOf("both_directions")),
+/**
+ * A choice on the Undo bar after a one-tap report: a [subtype], or for police and accidents the
+ * [side] of the road. Both are optional on the wire (`PATCH /v1/reports/{id}`).
+ */
+data class ReportChoice(val subtype: String? = null, val side: String? = null) {
+    companion object {
+        const val MY_SIDE = "my_side"
+        const val OTHER_SIDE = "other_side"
+    }
+}
+
+private fun subtypeChoices(vararg ids: String) = ids.map { ReportChoice(subtype = it) }
+
+private fun sideChoices(vararg ids: String) = ids.map { ReportChoice(side = it) }
+
+/**
+ * The seven types in the report sheet, in its order (Hick's law: no more than seven), with the
+ * choices the Undo bar offers. Every type goes out on one tap with no subtype.
+ */
+enum class SheetReport(val type: ReportType, val choices: List<ReportChoice>) {
+    JAM(ReportType.JAM, subtypeChoices("moderate", "heavy", "standstill")),
+    POLICE(ReportType.POLICE, sideChoices(ReportChoice.MY_SIDE, ReportChoice.OTHER_SIDE)),
+    ACCIDENT(ReportType.ACCIDENT, subtypeChoices("minor", "major") + sideChoices(ReportChoice.OTHER_SIDE)),
+    HAZARD(ReportType.HAZARD, subtypeChoices("object", "pothole", "stopped_vehicle", "animal")),
+    FLOOD(ReportType.FLOOD, subtypeChoices("passable", "impassable")),
+    CLOSED(ReportType.CLOSURE, emptyList()),
     SIGNAL(ReportType.TRAFFIC_LIGHT, emptyList()),
+    ;
+
+    /** The subtypes among [choices], as the backend names them. */
+    val subtypes: List<String> get() = choices.mapNotNull { it.subtype }
+
+    /** The sides of the road among [choices]. */
+    val sides: List<String> get() = choices.mapNotNull { it.side }
 }
 
 /** The phone's position when Report was tapped, which goes with the report. */
@@ -31,33 +56,37 @@ data class OutgoingReport(val kind: SheetReport, val fix: ReportFix)
 data class ReportReceipt(val id: String)
 
 /**
- * Where a report goes. A report is sent on the first tap; the subtype chosen on the Undo bar
- * refines it, and Undo takes it back. The backend client (shared ReportsService through
- * ReportQueue) implements this; [LocalReportSink] keeps reports on the phone until then.
+ * Where a report goes. A report is sent on the first tap with no subtype; what is chosen on the
+ * Undo bar refines it (subtype and side, either may be null), and Undo takes it back. The
+ * backend client (shared ReportsService through ReportQueue, then `PATCH /v1/reports/{id}`)
+ * implements this; [LocalReportSink] keeps reports on the phone until then.
  */
 interface ReportSink {
     suspend fun send(report: OutgoingReport): ReportReceipt
-    suspend fun refine(receipt: ReportReceipt, subtype: String)
+    suspend fun refine(receipt: ReportReceipt, subtype: String?, side: String?)
     suspend fun undo(receipt: ReportReceipt)
 }
+
+/** A report as [LocalReportSink] holds it. */
+data class SentReport(val report: OutgoingReport, val subtype: String? = null, val side: String? = null)
 
 /** Accepts every report on the phone and sends nothing over the network. */
 class LocalReportSink : ReportSink {
     private var next = 0
-    private val _sent = linkedMapOf<String, Pair<OutgoingReport, String?>>()
+    private val _sent = linkedMapOf<String, SentReport>()
 
-    /** What has been sent and not taken back, with the chosen subtype. */
-    val sent: List<Pair<OutgoingReport, String?>> get() = _sent.values.toList()
+    /** What has been sent and not taken back, with what was chosen on the Undo bar. */
+    val sent: List<SentReport> get() = _sent.values.toList()
 
     override suspend fun send(report: OutgoingReport): ReportReceipt {
         val id = "local-${next++}"
-        _sent[id] = report to null
+        _sent[id] = SentReport(report)
         return ReportReceipt(id)
     }
 
-    override suspend fun refine(receipt: ReportReceipt, subtype: String) {
+    override suspend fun refine(receipt: ReportReceipt, subtype: String?, side: String?) {
         val current = _sent[receipt.id] ?: return
-        _sent[receipt.id] = current.first to subtype
+        _sent[receipt.id] = current.copy(subtype = subtype, side = side)
     }
 
     override suspend fun undo(receipt: ReportReceipt) {
@@ -69,17 +98,27 @@ class LocalReportSink : ReportSink {
 sealed interface ReportBar {
     val kind: SheetReport
 
-    /** Sent; the subtype may still be chosen until the 5 s timer runs out. */
-    data class Sent(override val kind: SheetReport, val road: String?, val subtype: String?, val startedAtMs: Long) : ReportBar
+    /** Sent; a subtype or side may still be chosen until the 5 s timer runs out. */
+    data class Sent(
+        override val kind: SheetReport,
+        val road: String?,
+        val subtype: String?,
+        val startedAtMs: Long,
+        val side: String? = null,
+    ) : ReportBar {
+        /** Whether [choice] is the one chosen. */
+        fun isChosen(choice: ReportChoice): Boolean =
+            (choice.subtype != null && choice.subtype == subtype) || (choice.side != null && choice.side == side)
+    }
 
     /** The sender failed; the bar becomes a retry line. */
     data class Failed(override val kind: SheetReport, val road: String?) : ReportBar
 }
 
 /**
- * Sends a report the moment its badge is tapped and shows the Undo bar at once, before the
- * sender answers (Doherty threshold). The bar holds for [undoMs]; a subtype tapped on it refines
- * the report; Undo takes it back.
+ * Sends a report the moment its badge is tapped, with no subtype, and shows the Undo bar at
+ * once, before the sender answers (Doherty threshold). The bar holds for [undoMs]; a subtype or
+ * side tapped on it refines the report, keeping what was chosen before; Undo takes it back.
  */
 class ReportController(
     private val scope: CoroutineScope,
@@ -108,13 +147,14 @@ class ReportController(
         }
     }
 
-    fun refine(subtype: String) {
+    fun refine(choice: ReportChoice) {
         val current = _bar.value as? ReportBar.Sent ?: return
-        if (subtype !in current.kind.subtypes) return
-        _bar.value = current.copy(subtype = subtype)
+        if (choice !in current.kind.choices) return
+        val next = current.copy(subtype = choice.subtype ?: current.subtype, side = choice.side ?: current.side)
+        _bar.value = next
         scope.launch {
             sending?.join()
-            receipt?.let { runCatchingSink { sink.refine(it, subtype) } }
+            receipt?.let { runCatchingSink { sink.refine(it, next.subtype, next.side) } }
         }
     }
 

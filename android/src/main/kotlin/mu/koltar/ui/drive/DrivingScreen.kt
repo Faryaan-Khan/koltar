@@ -97,6 +97,7 @@ import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.RouteChoice
 import mu.koltar.report.ReportBar
+import mu.koltar.report.ReportChoice
 import mu.koltar.report.RoadForm
 import mu.koltar.report.RoadNames
 import mu.koltar.report.SheetReport
@@ -162,7 +163,7 @@ fun DrivingScreen(
     reportBar: ReportBar?,
     onReport: (SheetReport, String?) -> Boolean,
     onUndoReport: () -> Unit,
-    onRefineReport: (String) -> Unit,
+    onRefineReport: (ReportChoice) -> Unit,
     onRetryReport: () -> Unit,
     onVoiceMode: (VoiceMode) -> Unit,
     onOpenPage: (Page) -> Unit,

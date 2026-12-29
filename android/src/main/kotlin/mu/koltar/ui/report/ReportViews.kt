@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import mu.koltar.R
 import mu.koltar.report.ReportBar
+import mu.koltar.report.ReportChoice
 import mu.koltar.report.ReportController
 import mu.koltar.report.RoadForm
 import mu.koltar.report.RoadNames
@@ -107,26 +108,33 @@ private val SheetReport.question: Int?
         SheetReport.ACCIDENT -> R.string.q_accident
         SheetReport.HAZARD -> R.string.q_hazard
         SheetReport.FLOOD -> R.string.q_flood
-        SheetReport.CLOSED -> R.string.ui_cl_q
-        SheetReport.SIGNAL -> null
+        SheetReport.CLOSED, SheetReport.SIGNAL -> null
     }
 
-private fun subtypeLabel(kind: SheetReport, subtype: String): Int = when (kind to subtype) {
-    SheetReport.JAM to "moderate" -> R.string.sub_jam_moderate
-    SheetReport.JAM to "heavy" -> R.string.sub_jam_heavy
-    SheetReport.JAM to "standstill" -> R.string.sub_jam_standstill
-    SheetReport.POLICE to "my_side" -> R.string.sub_police_mine
-    SheetReport.POLICE to "other_side" -> R.string.sub_police_other
-    SheetReport.ACCIDENT to "minor" -> R.string.sub_acc_minor
-    SheetReport.ACCIDENT to "major" -> R.string.sub_acc_major
-    SheetReport.ACCIDENT to "other_side" -> R.string.sub_acc_other
-    SheetReport.HAZARD to "object" -> R.string.sub_haz_object
-    SheetReport.HAZARD to "pothole" -> R.string.report_hazard_pothole
-    SheetReport.HAZARD to "stopped_vehicle" -> R.string.sub_haz_vehicle
-    SheetReport.HAZARD to "animal" -> R.string.sub_haz_animal
-    SheetReport.FLOOD to "passable" -> R.string.sub_flood_water
-    SheetReport.FLOOD to "impassable" -> R.string.sub_flood_impassable
-    else -> R.string.ui_cl_both
+/** The capsule text for a choice on the Undo bar, or null for one this version has no text for. */
+private fun choiceLabel(kind: SheetReport, choice: ReportChoice): Int? {
+    choice.side?.let { side ->
+        return when (kind to side) {
+            SheetReport.POLICE to ReportChoice.MY_SIDE -> R.string.sub_police_mine
+            SheetReport.POLICE to ReportChoice.OTHER_SIDE -> R.string.sub_police_other
+            SheetReport.ACCIDENT to ReportChoice.OTHER_SIDE -> R.string.sub_acc_other
+            else -> null
+        }
+    }
+    return when (kind to choice.subtype) {
+        SheetReport.JAM to "moderate" -> R.string.sub_jam_moderate
+        SheetReport.JAM to "heavy" -> R.string.sub_jam_heavy
+        SheetReport.JAM to "standstill" -> R.string.sub_jam_standstill
+        SheetReport.ACCIDENT to "minor" -> R.string.sub_acc_minor
+        SheetReport.ACCIDENT to "major" -> R.string.sub_acc_major
+        SheetReport.HAZARD to "object" -> R.string.sub_haz_object
+        SheetReport.HAZARD to "pothole" -> R.string.report_hazard_pothole
+        SheetReport.HAZARD to "stopped_vehicle" -> R.string.sub_haz_vehicle
+        SheetReport.HAZARD to "animal" -> R.string.sub_haz_animal
+        SheetReport.FLOOD to "passable" -> R.string.sub_flood_water
+        SheetReport.FLOOD to "impassable" -> R.string.sub_flood_impassable
+        else -> null
+    }
 }
 
 /** "Traffic jam reported on M1." in the right form for the road, or "here" with no road name. */
@@ -221,15 +229,16 @@ private fun BadgeTile(kind: SheetReport, onClick: () -> Unit, modifier: Modifier
 
 /**
  * The Undo bar after a report: thick glass, the badge and the sent line, Undo, the question and
- * the subtype capsules, and a dashed timer that shortens from right to left over 5 s. A failure
- * turns it into a retry line.
+ * the capsules for its subtypes and sides, wrapping onto more rows when French needs the room,
+ * and a dashed timer that shortens from right to left over 5 s. The report has already gone
+ * with no subtype; a capsule refines it. A failure turns it into a retry line.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReportSentBar(
     bar: ReportBar?,
     onUndo: () -> Unit,
-    onRefine: (String) -> Unit,
+    onRefine: (ReportChoice) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -269,24 +278,21 @@ fun ReportSentBar(
                     current.kind.question?.let { question ->
                         Text(stringResource(question), style = type.body, color = colors.ink)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            current.kind.subtypes.forEach { subtype ->
-                                var pulse by remember(subtype) { mutableIntStateOf(0) }
-                                val chosen = current.subtype == subtype
+                            val labelled = current.kind.choices.mapNotNull { choice -> choiceLabel(current.kind, choice)?.let { choice to it } }
+                            labelled.forEach { (choice, label) ->
+                                var pulse by remember(choice) { mutableIntStateOf(0) }
                                 CapsuleButton(
-                                    text = stringResource(subtypeLabel(current.kind, subtype)),
+                                    text = stringResource(label),
                                     onClick = {
-                                        onRefine(subtype)
+                                        onRefine(choice)
                                         pulse++
                                         view.confirmHaptic()
                                     },
-                                    kind = if (chosen) ButtonKind.Strong else ButtonKind.Tinted,
+                                    kind = if (current.isChosen(choice)) ButtonKind.Strong else ButtonKind.Tinted,
                                     minHeight = DesignShape.TargetMin,
                                     pulse = pulse,
                                 )
                             }
-                        }
-                        if (current.kind == SheetReport.CLOSED) {
-                            Text(stringResource(R.string.ui_cl_note), style = type.secondary, color = colors.ink2)
                         }
                     }
                     UndoTimer(startedAtMs = current.startedAtMs)
