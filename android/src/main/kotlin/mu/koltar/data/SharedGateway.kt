@@ -10,7 +10,7 @@ import mu.koltar.shared.RouteOptions
 import mu.koltar.shared.geo.GeoPoint
 import mu.koltar.shared.geo.Region
 import mu.koltar.shared.i18n.AppLanguage
-import mu.koltar.shared.routing.Costing
+import mu.koltar.shared.Costing
 
 /**
  * The one place the app touches the shared Kotlin module. Everything else in the app works with
