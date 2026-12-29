@@ -5,7 +5,7 @@
 // that drivers keep confirming stays visible, and a pothole nobody confirms
 // fades out on its own.
 import { isValidPoint } from '../lib/geo.js';
-import { toMs, muTime, MINUTE, HOUR } from '../lib/time.js';
+import { toMs, muTime, frTime, MINUTE, HOUR } from '../lib/time.js';
 
 const t = (en, fr) => Object.freeze({ en, fr });
 const DAY = 24 * HOUR;
@@ -236,9 +236,9 @@ export function validateReportInput(body, now) {
 function untilText(until, from) {
   const iso = muTime(until); // 2026-12-30T18:00:00+04:00
   const hm = iso.slice(11, 16);
-  if (until - from <= 24 * HOUR) return { en: hm, fr: hm.replace(':', 'h') };
+  if (until - from <= 24 * HOUR) return { en: hm, fr: frTime(hm) };
   const dm = `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-  return { en: `${dm} ${hm}`, fr: `${dm} à ${hm.replace(':', 'h')}` };
+  return { en: `${dm} ${hm}`, fr: `${dm} à ${frTime(hm)}` };
 }
 
 /** Bilingual one-line description of a report, e.g. { en: 'Heavy traffic jam', fr: 'Embouteillage important' }. */

@@ -16,5 +16,8 @@ export function muTime(v) {
   return local.toISOString().replace(/\.\d{3}Z$/, '+04:00');
 }
 
+/** French clock time from 'HH:MM': '18:00' -> '18h00', as Mauritian papers print it. */
+export const frTime = (hm) => hm.replace(':', 'h');
+
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
