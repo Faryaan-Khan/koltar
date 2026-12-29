@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-made sample in the layout of the MMS CAP feed; not a real alert. -->
+<cap:alert xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+  <cap:identifier>urn:oid:sample.2027.3.2.13.0.0</cap:identifier>
+  <cap:sender>sample@example.invalid</cap:sender>
+  <cap:sent>2027-03-02T17:00:00+04:00</cap:sent>
+  <cap:status>Actual</cap:status>
+  <cap:msgType>Cancel</cap:msgType>
+  <cap:scope>Public</cap:scope>
+  <cap:references>sample@example.invalid,urn:oid:sample.2027.3.2.10.0.0,2027-03-02T14:00:00+04:00</cap:references>
+  <cap:info>
+    <cap:language>en</cap:language>
+    <cap:category>Met</cap:category>
+    <cap:event>Torrential rain</cap:event>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:severity>Minor</cap:severity>
+    <cap:certainty>Likely</cap:certainty>
+    <cap:senderName>Mauritius Meteorological Services</cap:senderName>
+    <cap:headline>Torrential Rain Warning for Mauritius lifted</cap:headline>
+    <cap:description>The torrential rain warning has been lifted.</cap:description>
+    <cap:area>
+      <cap:areaDesc>Mauritius</cap:areaDesc>
+    </cap:area>
+  </cap:info>
+</cap:alert>
