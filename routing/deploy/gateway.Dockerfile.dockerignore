@@ -1,6 +1,7 @@
 *
 !gateway/mu_gateway/
 !search/mu_search/
+!valhalla/mu_routing/
 !search/local-names.csv
 !search/build/local-names.resolved.json
 **/__pycache__

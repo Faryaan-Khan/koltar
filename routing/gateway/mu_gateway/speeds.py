@@ -43,6 +43,7 @@ class Trace:
 
     points: tuple[TracePoint, ...]
     island: str  # "mu" or "rod"
+    trip: str | None = None  # optional per-trip token so one driver counts once per road
 
 
 @runtime_checkable
@@ -113,7 +114,10 @@ def _trace(raw: Any) -> Trace | None:
             return None
         island, last_t = here, t
         points.append(TracePoint(lat=lat, lon=lon, t=t))
-    return Trace(points=tuple(points), island=island)
+    trip = raw.get("trip")
+    if not (isinstance(trip, str) and 0 < len(trip) <= 64):
+        trip = None
+    return Trace(points=tuple(points), island=island, trip=trip)
 
 
 def parse_traces(body: Any) -> tuple[list[Trace], int]:

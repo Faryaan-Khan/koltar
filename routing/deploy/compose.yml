@@ -51,7 +51,7 @@ services:
       PHOTON_URL: http://photon:2322
       BACKEND_URL: ${BACKEND_URL:-}
       ROUTING_INGEST_TOKEN: ${ROUTING_INGEST_TOKEN:-}
-      SPEED_SINK: ${SPEED_SINK:-}
+      SPEED_SINK: ${SPEED_SINK:-mu_routing.sink:factory}
       TRAFFIC_TAR: /data/traffic.tar
       MAX_EXCLUDE_LENGTH_M: ${MAX_EXCLUDE_LENGTH_M:-200000}
       MAX_EXCLUDE_VERTICES: ${MAX_EXCLUDE_VERTICES:-5000}

@@ -8,8 +8,8 @@
 #
 #   docker build -f deploy/gateway.Dockerfile -t mu-gateway:local .
 #
-# The live speed sink from the routing engine (SPEED_SINK) is copied in here once it exists,
-# with any packages it needs.
+# The live speed sink (mu_routing.sink, set by SPEED_SINK) ships in the same image; it needs
+# only the standard library.
 FROM python:3.13-slim-bookworm
 
 LABEL org.opencontainers.image.title="mu-gateway" \
@@ -22,6 +22,7 @@ RUN groupadd --system --gid 10001 routing \
 WORKDIR /app
 COPY search/mu_search ./mu_search
 COPY gateway/mu_gateway ./mu_gateway
+COPY valhalla/mu_routing ./mu_routing
 # local-names.csv always exists, so the optional resolved file can be matched by a pattern.
 COPY search/local-names.csv search/buil[d]/local-names.resolved.jso[n] ./data/
 
