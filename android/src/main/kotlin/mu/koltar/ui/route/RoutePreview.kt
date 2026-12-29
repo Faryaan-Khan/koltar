@@ -128,7 +128,7 @@ fun RoutePreviewChrome(
         ) {
             MapButton(KoltarIcon.Layers, stringResource(R.string.ui_cd_map_layers), onClick = onLayers, raised = true)
             if (ready != null && ready.routes.size > 1) {
-                MapButton(KoltarIcon.ListView, stringResource(R.string.ui_cd_route_list), onClick = { listOpen = true }, raised = true)
+                MapButton(KoltarIcon.ListView, stringResource(R.string.cd_route_list), onClick = { listOpen = true }, raised = true)
             }
         }
         AnimatedContent(
@@ -186,8 +186,8 @@ private fun TopBar(destination: String, onBack: () -> Unit, modifier: Modifier =
                 KoltarGlyph(KoltarIcon.Back, stringResource(R.string.common_back), colors.ink)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FromToLine(label = stringResource(R.string.ui_route_from), value = stringResource(R.string.map_my_location), destination = false)
-                FromToLine(label = stringResource(R.string.ui_route_to), value = destination, destination = true)
+                FromToLine(label = stringResource(R.string.route_from), value = stringResource(R.string.map_my_location), destination = false)
+                FromToLine(label = stringResource(R.string.route_to), value = destination, destination = true)
             }
         }
     }
@@ -284,7 +284,7 @@ private fun ReadySummary(state: RoutePreviewState.Ready) {
     Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(arrivalClock(route.durationSeconds, now), style = type.etaFigure, color = colors.ink)
-            Text(stringResource(R.string.ui_arrival_label), style = type.secondary, color = colors.ink, modifier = Modifier.padding(bottom = 4.dp))
+            Text(stringResource(R.string.arrival_label), style = type.secondary, color = colors.ink, modifier = Modifier.padding(bottom = 4.dp))
         }
         Text(routeSummary(route.durationSeconds, route.distanceMetres, route.mainRoad), style = type.body, color = colors.ink)
     }
@@ -333,7 +333,7 @@ fun LoadingStrip(modifier: Modifier = Modifier) {
             }
         }
         AnimatedVisibility(visible = slow, enter = fadeIn(tween(DesignMotion.FocusShiftMs))) {
-            Text(stringResource(R.string.ui_route_loading_slow), style = Koltar.type.secondary, color = colors.ink2)
+            Text(stringResource(R.string.route_loading_slow), style = Koltar.type.secondary, color = colors.ink2)
         }
     }
 }
@@ -364,12 +364,12 @@ private fun RouteListSheet(
             SheetHandle(Modifier.align(Alignment.CenterHorizontally))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.ui_routes_to, state.destination.name),
+                    stringResource(R.string.routes_to, state.destination.name),
                     style = type.sheetTitle,
                     color = colors.ink,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
-                CapsuleButton(stringResource(R.string.ui_route_map), onClick = onMap, kind = ButtonKind.Tinted, minHeight = DesignShape.TargetMin, icon = KoltarIcon.MapView)
+                CapsuleButton(stringResource(R.string.route_map), onClick = onMap, kind = ButtonKind.Tinted, minHeight = DesignShape.TargetMin, icon = KoltarIcon.MapView)
             }
             LazyColumn(Modifier.weight(1f).selectableGroup().then(with(visibility) { Modifier.sheetMask() })) {
                 items(state.routes, key = { it.index }) { route ->
@@ -416,7 +416,7 @@ private fun RouteRow(route: RouteChoice, selected: Boolean, fastest: Boolean, no
                 if (fastest) Text(stringResource(R.string.ui_route_fastest), style = type.secondary.copy(fontWeight = type.headline.fontWeight), color = colors.ink, modifier = Modifier.padding(bottom = 3.dp))
             }
             Text(
-                stringResource(R.string.ui_list_and, stringResource(R.string.ui_route_arrive_at, arrivalClock(route.durationSeconds, now)), viaDistance(route.mainRoad, route.distanceMetres)),
+                stringResource(R.string.list_and, stringResource(R.string.route_arrive_at, arrivalClock(route.durationSeconds, now)), viaDistance(route.mainRoad, route.distanceMetres)),
                 style = type.secondary,
                 color = colors.ink2,
             )

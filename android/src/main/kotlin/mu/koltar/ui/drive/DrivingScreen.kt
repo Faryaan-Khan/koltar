@@ -378,7 +378,7 @@ private fun InstructionPanel(ui: NavigationUiState, compact: Boolean, modifier: 
         ) {
             SolidPanel(colors.thenRow, Modifier.padding(top = 6.dp, start = 12.dp, end = 12.dp), corner = 20.dp) {
                 Text(
-                    stringResource(R.string.ui_then_instruction, DriveRules.thenText(then.orEmpty())),
+                    stringResource(R.string.then_instruction, DriveRules.thenText(then.orEmpty())),
                     style = type.headline,
                     color = colors.onPanel,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -552,14 +552,14 @@ private fun SpeedCluster(speedKmh: Int?, limitKmh: Int?) {
         }
         if (speedKmh != null) {
             val label = if (speeding) {
-                stringResource(R.string.ui_cd_current_speed, speedKmh.toString()) + ", " + stringResource(R.string.ui_cd_speeding)
+                stringResource(R.string.ui_cd_current_speed, speedKmh.toString()) + ", " + stringResource(R.string.cd_speeding)
             } else {
                 stringResource(R.string.ui_cd_current_speed, speedKmh.toString())
             }
             val content: @Composable () -> Unit = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(speedKmh.toString(), style = type.speedFigure, color = if (speeding) DesignColors.Flamboyant300 else colors.ink)
-                    Text(stringResource(R.string.ui_speed_unit), style = type.caption, color = if (speeding) DesignColors.Koltar200 else colors.ink)
+                    Text(stringResource(R.string.speed_unit), style = type.caption, color = if (speeding) DesignColors.Koltar200 else colors.ink)
                 }
             }
             val disc = Modifier.size(DesignShape.TargetDriving).semantics(mergeDescendants = true) { contentDescription = label }
@@ -593,7 +593,7 @@ private fun TripCapsule(ui: NavigationUiState, full: Boolean, onOpen: () -> Unit
     val progress = ui.progress ?: return
     val now = remember(progress.durationRemaining.roundToInt() / 30) { Instant.now() }
     val arrival = arrivalClock(progress.durationRemaining, now)
-    val label = stringResource(R.string.ui_cd_drive_details, arrival)
+    val label = stringResource(R.string.cd_drive_details, arrival)
     GlassSurface(
         level = GlassLevel.Thick,
         shape = RoundedCornerShape(percent = 50),
@@ -611,11 +611,11 @@ private fun TripCapsule(ui: NavigationUiState, full: Boolean, onOpen: () -> Unit
             ) {
                 Column {
                     Text(arrival, style = type.etaFigure, color = colors.ink)
-                    Text(stringResource(R.string.ui_arrival_label), style = type.label, color = colors.ink)
+                    Text(stringResource(R.string.arrival_label), style = type.label, color = colors.ink)
                 }
                 if (full) {
                     Text(
-                        stringResource(R.string.ui_time_left, durationText(progress.durationRemaining), distanceText(progress.distanceRemaining)),
+                        stringResource(R.string.time_left, durationText(progress.durationRemaining), distanceText(progress.distanceRemaining)),
                         style = type.secondary,
                         color = colors.ink,
                         modifier = Modifier.widthIn(max = 120.dp),
@@ -624,7 +624,7 @@ private fun TripCapsule(ui: NavigationUiState, full: Boolean, onOpen: () -> Unit
             }
             if (full) {
                 CapsuleButton(
-                    text = stringResource(R.string.ui_end),
+                    text = stringResource(R.string.end),
                     onClick = onEnd,
                     kind = ButtonKind.Destructive,
                     minHeight = DesignShape.TargetDriving,
@@ -648,12 +648,12 @@ private fun OverviewBar(ui: NavigationUiState, onRecentre: () -> Unit) {
             Column(Modifier.padding(end = 12.dp)) {
                 Text(arrivalClock(progress.durationRemaining, now), style = type.etaFigure, color = colors.ink)
                 Text(
-                    stringResource(R.string.ui_time_left, durationText(progress.durationRemaining), distanceText(progress.distanceRemaining)),
+                    stringResource(R.string.time_left, durationText(progress.durationRemaining), distanceText(progress.distanceRemaining)),
                     style = type.secondary,
                     color = colors.ink,
                 )
             }
-            CapsuleButton(stringResource(R.string.ui_ov_recentre), onClick = onRecentre, kind = ButtonKind.Strong, minHeight = DesignShape.TargetDriving)
+            CapsuleButton(stringResource(R.string.ov_recentre), onClick = onRecentre, kind = ButtonKind.Strong, minHeight = DesignShape.TargetDriving)
         }
     }
 }
@@ -699,10 +699,10 @@ private fun SharedTransitionScope.DriveDetailsSheet(
                     if (progress != null) {
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(arrivalClock(progress.durationRemaining, now), style = type.etaFigure, color = colors.ink, modifier = Modifier.semantics { heading() })
-                            Text(stringResource(R.string.ui_arrival_label), style = type.secondary, color = colors.ink, modifier = Modifier.padding(bottom = 4.dp))
+                            Text(stringResource(R.string.arrival_label), style = type.secondary, color = colors.ink, modifier = Modifier.padding(bottom = 4.dp))
                         }
                         Text(
-                            stringResource(R.string.ui_time_left, durationText(progress.durationRemaining), distanceText(progress.distanceRemaining)),
+                            stringResource(R.string.time_left, durationText(progress.durationRemaining), distanceText(progress.distanceRemaining)),
                             style = type.body,
                             color = colors.ink,
                         )
@@ -710,11 +710,11 @@ private fun SharedTransitionScope.DriveDetailsSheet(
                     if (!destinationName.isNullOrBlank()) Text(destinationName, style = type.headline, color = colors.ink)
                     viaLine(ui.currentStepRoadName)?.let { Text(it, style = type.secondary, color = colors.ink2) }
                     Spacer(Modifier.height(8.dp))
-                    DetailsRow(KoltarIcon.Overview, stringResource(R.string.ui_dd_overview), value = null, onClick = onOverview)
-                    DetailsRow(KoltarIcon.VolumeOn, stringResource(R.string.ui_dd_sound), value = stringResource(voiceLabel(voice)), onClick = onSound)
+                    DetailsRow(KoltarIcon.Overview, stringResource(R.string.dd_overview), value = null, onClick = onOverview)
+                    DetailsRow(KoltarIcon.VolumeOn, stringResource(R.string.dd_sound), value = stringResource(voiceLabel(voice)), onClick = onSound)
                     Spacer(Modifier.height(8.dp))
                     CapsuleButton(
-                        text = stringResource(R.string.ui_end),
+                        text = stringResource(R.string.end),
                         onClick = onEnd,
                         kind = ButtonKind.Destructive,
                         minHeight = DesignShape.TargetDriving,
@@ -729,8 +729,8 @@ private fun SharedTransitionScope.DriveDetailsSheet(
 
 @Composable
 private fun viaLine(road: String?): String? = when (RoadNames.form(road)) {
-    RoadForm.NUMBERED -> stringResource(R.string.ui_dd_via, road!!)
-    RoadForm.NAMED -> stringResource(R.string.ui_dd_via_named, road!!)
+    RoadForm.NUMBERED -> stringResource(R.string.dd_via, road!!)
+    RoadForm.NAMED -> stringResource(R.string.dd_via_named, road!!)
     RoadForm.NONE -> null
 }
 
@@ -766,9 +766,9 @@ private fun SharedTransitionScope.SoundSheet(
     val bottom = concentricBottomRadius()
     val shape = RoundedCornerShape(DesignShape.RadiusSheetTop, DesignShape.RadiusSheetTop, bottom, bottom)
     val rows = listOf(
-        Triple(VoiceMode.ON, R.string.ui_snd_on, R.string.ui_snd_on_sub),
+        Triple(VoiceMode.ON, R.string.ui_snd_on, R.string.snd_on_sub),
         Triple(VoiceMode.ALERTS_ONLY, R.string.ui_snd_alerts, R.string.ui_snd_alerts_sub),
-        Triple(VoiceMode.MUTE, R.string.ui_snd_mute, R.string.ui_snd_mute_sub),
+        Triple(VoiceMode.MUTE, R.string.ui_snd_mute, R.string.snd_mute_sub),
     )
     Box(Modifier.fillMaxSize()) {
         Scrim(Color.Transparent, onDismiss = onClose)
@@ -785,7 +785,7 @@ private fun SharedTransitionScope.SoundSheet(
         ) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 SheetHandle(Modifier.align(Alignment.CenterHorizontally))
-                Text(stringResource(R.string.ui_snd_title), style = type.sheetTitle, color = colors.ink, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.snd_title), style = type.sheetTitle, color = colors.ink, modifier = Modifier.semantics { heading() })
                 Column(with(visibility) { Modifier.sheetMask() }.padding(top = 8.dp).selectableGroup()) {
                     rows.forEach { (mode, title, sub) ->
                         val chosen = mode == voice
@@ -807,7 +807,7 @@ private fun SharedTransitionScope.SoundSheet(
                             }
                         }
                     }
-                    Text(stringResource(R.string.ui_snd_lang), style = type.secondary, color = colors.ink2, modifier = Modifier.padding(top = 8.dp))
+                    Text(stringResource(R.string.snd_lang), style = type.secondary, color = colors.ink2, modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }

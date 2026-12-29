@@ -74,8 +74,8 @@ fun routeSummary(durationSeconds: Double, distanceMetres: Double, road: String?)
     val duration = durationText(durationSeconds)
     val distance = distanceText(distanceMetres)
     return when (RoadNames.form(road)) {
-        RoadForm.NUMBERED -> stringResource(R.string.ui_route_summary, duration, distance, road!!)
-        RoadForm.NAMED -> stringResource(R.string.ui_route_summary_named, duration, distance, road!!)
+        RoadForm.NUMBERED -> stringResource(R.string.route_summary, duration, distance, road!!)
+        RoadForm.NAMED -> stringResource(R.string.route_summary_named, duration, distance, road!!)
         RoadForm.NONE -> stringResource(R.string.ui_la_left, duration, distance)
     }
 }
@@ -85,8 +85,8 @@ fun routeSummary(durationSeconds: Double, distanceMetres: Double, road: String?)
 fun viaDistance(road: String?, distanceMetres: Double): String {
     val distance = distanceText(distanceMetres)
     return when (RoadNames.form(road)) {
-        RoadForm.NUMBERED -> stringResource(R.string.ui_route_via_distance, road!!, distance)
-        RoadForm.NAMED -> stringResource(R.string.ui_route_via_distance_named, road!!, distance)
+        RoadForm.NUMBERED -> stringResource(R.string.route_via_distance, road!!, distance)
+        RoadForm.NAMED -> stringResource(R.string.route_via_distance_named, road!!, distance)
         RoadForm.NONE -> distance
     }
 }

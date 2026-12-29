@@ -82,11 +82,11 @@ import mu.koltar.ui.theme.Koltar
 
 /** The five categories, in the spec's order, and no more than six ever. */
 private val Categories = listOf(
-    KoltarIcon.Petrol to R.string.ui_cat_petrol,
-    KoltarIcon.Parking to R.string.ui_cat_parking,
-    KoltarIcon.Hospital to R.string.ui_cat_hospital,
-    KoltarIcon.Pharmacy to R.string.ui_cat_pharmacy,
-    KoltarIcon.Supermarket to R.string.ui_cat_supermarket,
+    KoltarIcon.Petrol to R.string.cat_petrol,
+    KoltarIcon.Parking to R.string.cat_parking,
+    KoltarIcon.Hospital to R.string.cat_hospital,
+    KoltarIcon.Pharmacy to R.string.cat_pharmacy,
+    KoltarIcon.Supermarket to R.string.cat_supermarket,
 )
 
 /**
@@ -157,7 +157,7 @@ fun SharedTransitionScope.SearchSheet(
                         if (s.places.isNotEmpty()) {
                             item {
                                 Text(
-                                    stringResource(R.string.ui_recent_heading),
+                                    stringResource(R.string.recent_heading),
                                     style = type.headline,
                                     color = colors.ink,
                                     modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
@@ -225,7 +225,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onBack: 
         }
         Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
             if (query.isEmpty()) {
-                Text(stringResource(R.string.ui_search_placeholder), style = type.body, color = colors.ink2)
+                Text(stringResource(R.string.search_placeholder), style = type.body, color = colors.ink2)
             }
             BasicTextField(
                 value = query,
@@ -316,7 +316,7 @@ fun PlaceRow(
 ) {
     val colors = Koltar.colors
     val type = Koltar.type
-    val removeLabel = stringResource(R.string.ui_recent_remove)
+    val removeLabel = stringResource(R.string.recent_remove)
     Row(
         Modifier
             .fillMaxWidth()

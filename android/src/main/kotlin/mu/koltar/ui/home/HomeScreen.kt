@@ -364,7 +364,7 @@ private fun SharedTransitionScope.HomeControls(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     MapButton(
                         icon = if (following) KoltarIcon.DriveHere else KoltarIcon.Locate,
-                        contentDescription = stringResource(R.string.ui_cd_locate),
+                        contentDescription = stringResource(R.string.cd_locate),
                         onClick = onLocate,
                         raised = locateProbe.raised,
                         modifier = Modifier.busyProbe(locateProbe),
@@ -445,7 +445,7 @@ private fun SharedTransitionScope.SearchCapsule(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 KoltarGlyph(KoltarIcon.Search, contentDescription = null, tint = colors.ink)
-                Text(stringResource(R.string.ui_where_to), style = Koltar.type.headline, color = colors.ink, modifier = Modifier.padding(vertical = 14.dp))
+                Text(stringResource(R.string.where_to), style = Koltar.type.headline, color = colors.ink, modifier = Modifier.padding(vertical = 14.dp))
             }
             Box(
                 Modifier
@@ -454,7 +454,7 @@ private fun SharedTransitionScope.SearchCapsule(
                     .clip(RoundedCornerShape(1.dp))
                     .background(colors.outline.copy(alpha = 0.35f)),
             )
-            val menuLabel = stringResource(R.string.ui_cd_open_menu)
+            val menuLabel = stringResource(R.string.cd_open_menu)
             Box(
                 Modifier
                     .then(morph("menu", visibility, RoundedCornerShape(24.dp)))
@@ -488,7 +488,7 @@ private fun ShortcutCapsule(
     val name = stringResource(if (role == PlaceRole.HOME) R.string.search_home else R.string.search_work)
     val time = minutes?.let { stringResource(R.string.ui_shortcut_minutes, it.toString()) }
     val label = when {
-        !isSet -> stringResource(if (role == PlaceRole.HOME) R.string.ui_cd_set_home else R.string.ui_cd_set_work)
+        !isSet -> stringResource(if (role == PlaceRole.HOME) R.string.cd_set_home else R.string.cd_set_work)
         time != null -> "$name, $time"
         else -> name
     }

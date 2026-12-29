@@ -97,50 +97,50 @@ private val SheetReport.label: Int
         SheetReport.HAZARD -> R.string.report_type_hazard
         SheetReport.FLOOD -> R.string.report_flood
         SheetReport.CLOSED -> R.string.ui_report_closed
-        SheetReport.SIGNAL -> R.string.ui_report_signal
+        SheetReport.SIGNAL -> R.string.report_signal
     }
 
 private val SheetReport.question: Int?
     get() = when (this) {
-        SheetReport.JAM -> R.string.ui_q_jam
-        SheetReport.POLICE -> R.string.ui_q_police
-        SheetReport.ACCIDENT -> R.string.ui_q_accident
-        SheetReport.HAZARD -> R.string.ui_q_hazard
-        SheetReport.FLOOD -> R.string.ui_q_flood
+        SheetReport.JAM -> R.string.q_jam
+        SheetReport.POLICE -> R.string.q_police
+        SheetReport.ACCIDENT -> R.string.q_accident
+        SheetReport.HAZARD -> R.string.q_hazard
+        SheetReport.FLOOD -> R.string.q_flood
         SheetReport.CLOSED -> R.string.ui_cl_q
         SheetReport.SIGNAL -> null
     }
 
 private fun subtypeLabel(kind: SheetReport, subtype: String): Int = when (kind to subtype) {
-    SheetReport.JAM to "moderate" -> R.string.ui_sub_jam_moderate
-    SheetReport.JAM to "heavy" -> R.string.ui_sub_jam_heavy
-    SheetReport.JAM to "standstill" -> R.string.ui_sub_jam_standstill
-    SheetReport.POLICE to "my_side" -> R.string.ui_sub_police_mine
-    SheetReport.POLICE to "other_side" -> R.string.ui_sub_police_other
-    SheetReport.ACCIDENT to "minor" -> R.string.ui_sub_acc_minor
-    SheetReport.ACCIDENT to "major" -> R.string.ui_sub_acc_major
-    SheetReport.ACCIDENT to "other_side" -> R.string.ui_sub_acc_other
-    SheetReport.HAZARD to "object" -> R.string.ui_sub_haz_object
+    SheetReport.JAM to "moderate" -> R.string.sub_jam_moderate
+    SheetReport.JAM to "heavy" -> R.string.sub_jam_heavy
+    SheetReport.JAM to "standstill" -> R.string.sub_jam_standstill
+    SheetReport.POLICE to "my_side" -> R.string.sub_police_mine
+    SheetReport.POLICE to "other_side" -> R.string.sub_police_other
+    SheetReport.ACCIDENT to "minor" -> R.string.sub_acc_minor
+    SheetReport.ACCIDENT to "major" -> R.string.sub_acc_major
+    SheetReport.ACCIDENT to "other_side" -> R.string.sub_acc_other
+    SheetReport.HAZARD to "object" -> R.string.sub_haz_object
     SheetReport.HAZARD to "pothole" -> R.string.report_hazard_pothole
-    SheetReport.HAZARD to "stopped_vehicle" -> R.string.ui_sub_haz_vehicle
-    SheetReport.HAZARD to "animal" -> R.string.ui_sub_haz_animal
-    SheetReport.FLOOD to "passable" -> R.string.ui_sub_flood_water
-    SheetReport.FLOOD to "impassable" -> R.string.ui_sub_flood_impassable
+    SheetReport.HAZARD to "stopped_vehicle" -> R.string.sub_haz_vehicle
+    SheetReport.HAZARD to "animal" -> R.string.sub_haz_animal
+    SheetReport.FLOOD to "passable" -> R.string.sub_flood_water
+    SheetReport.FLOOD to "impassable" -> R.string.sub_flood_impassable
     else -> R.string.ui_cl_both
 }
 
 /** "Traffic jam reported on M1." in the right form for the road, or "here" with no road name. */
 @Composable
 private fun sentLine(kind: SheetReport, road: String?): String {
-    if (kind == SheetReport.SIGNAL) return stringResource(R.string.ui_sent_signal)
+    if (kind == SheetReport.SIGNAL) return stringResource(R.string.sent_signal)
     val form = RoadNames.form(road)
     val id = when (kind) {
-        SheetReport.JAM -> listOf(R.string.ui_sent_jam, R.string.ui_sent_jam_named, R.string.ui_sent_jam_here)
-        SheetReport.POLICE -> listOf(R.string.ui_sent_police, R.string.ui_sent_police_named, R.string.ui_sent_police_here)
-        SheetReport.ACCIDENT -> listOf(R.string.ui_sent_accident, R.string.ui_sent_accident_named, R.string.ui_sent_accident_here)
-        SheetReport.HAZARD -> listOf(R.string.ui_sent_hazard, R.string.ui_sent_hazard_named, R.string.ui_sent_hazard_here)
-        SheetReport.FLOOD -> listOf(R.string.ui_sent_flood, R.string.ui_sent_flood_named, R.string.ui_sent_flood_here)
-        SheetReport.CLOSED -> listOf(R.string.ui_cl_sent, R.string.ui_cl_sent_named, R.string.ui_cl_sent_here)
+        SheetReport.JAM -> listOf(R.string.sent_jam, R.string.sent_jam_named, R.string.sent_jam_here)
+        SheetReport.POLICE -> listOf(R.string.sent_police, R.string.sent_police_named, R.string.sent_police_here)
+        SheetReport.ACCIDENT -> listOf(R.string.sent_accident, R.string.sent_accident_named, R.string.sent_accident_here)
+        SheetReport.HAZARD -> listOf(R.string.sent_hazard, R.string.sent_hazard_named, R.string.sent_hazard_here)
+        SheetReport.FLOOD -> listOf(R.string.sent_flood, R.string.sent_flood_named, R.string.sent_flood_here)
+        SheetReport.CLOSED -> listOf(R.string.cl_sent, R.string.cl_sent_named, R.string.cl_sent_here)
         SheetReport.SIGNAL -> error("handled above")
     }
     return when (form) {
@@ -181,8 +181,8 @@ fun SharedTransitionScope.ReportSheet(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(R.string.ui_report_title), style = type.sheetTitle, color = colors.ink, modifier = Modifier.semantics { heading() })
-                        Text(stringResource(R.string.ui_report_safety), style = type.secondary, color = colors.ink)
+                        Text(stringResource(R.string.report_title), style = type.sheetTitle, color = colors.ink, modifier = Modifier.semantics { heading() })
+                        Text(stringResource(R.string.report_safety), style = type.secondary, color = colors.ink)
                     }
                     TintedCircleButton(KoltarIcon.Close, stringResource(R.string.common_close), onClick = onClose)
                 }
@@ -341,7 +341,7 @@ fun NeedsFixNotice(trigger: Int, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(horizontal = DesignShape.EdgeInset).fillMaxWidth(),
         ) {
             Text(
-                stringResource(R.string.ui_nogps_report_needs_fix),
+                stringResource(R.string.nogps_report_needs_fix),
                 style = Koltar.type.body,
                 color = Koltar.colors.ink,
                 modifier = Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },

@@ -59,7 +59,7 @@ private data class MenuRow(val icon: KoltarIcon, val label: Int, val page: Page)
  */
 private val MenuRows = listOf(
     MenuRow(KoltarIcon.Settings, R.string.settings_title, Page.SETTINGS),
-    MenuRow(KoltarIcon.Info, R.string.ui_menu_about, Page.ABOUT),
+    MenuRow(KoltarIcon.Info, R.string.menu_about, Page.ABOUT),
 )
 
 /**
@@ -109,7 +109,7 @@ fun SharedTransitionScope.MenuPanel(
                         color = colors.ink,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    TintedCircleButton(KoltarIcon.Close, stringResource(R.string.ui_cd_close_menu), onClick = onClose, size = 44.dp)
+                    TintedCircleButton(KoltarIcon.Close, stringResource(R.string.cd_close_menu), onClick = onClose, size = 44.dp)
                 }
                 Column(with(visibility) { Modifier.sheetMask() }) {
                     MenuRows.forEachIndexed { index, row ->
