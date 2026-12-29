@@ -12,7 +12,7 @@ on:
       - "*.gradle.kts"
       - "gradle.properties"
       - "gradlew"
-      - ".github/workflows/apps.yml"
+      - ".github/workflows/mobile.yml"
   push:
     branches: [main]
     paths:
@@ -23,7 +23,7 @@ on:
       - "*.gradle.kts"
       - "gradle.properties"
       - "gradlew"
-      - ".github/workflows/apps.yml"
+      - ".github/workflows/mobile.yml"
   workflow_dispatch:
     inputs:
       skip_ios:
@@ -73,7 +73,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  android:
+  android-build:
     name: Android build, unit tests and lint
     runs-on: ubuntu-latest
     needs: shared-tests
@@ -136,7 +136,7 @@ jobs:
   # private repo (each macOS minute counts as ten Linux minutes). Skip this job
   # with the skip_ios input on a manual run, or by adding the "skip-ios" label to
   # a pull request before its next push.
-  ios:
+  ios-build:
     name: iOS build and tests
     runs-on: macos-26
     needs: shared-tests

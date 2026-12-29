@@ -1,6 +1,6 @@
 # Continuous integration for the apps
 
-`.github/workflows/apps.yml` builds and tests the shared Kotlin module, the Android
+`.github/workflows/mobile.yml` builds and tests the shared Kotlin module, the Android
 app and the iOS app. It runs on pull requests and on pushes to `main` that touch
 `shared/`, `android/`, `ios/`, `gradle/`, the root Gradle files or the workflow
 itself, and can be started by hand from the Actions tab.
