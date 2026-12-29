@@ -22,6 +22,13 @@ interface DriverCredentials {
 
     /** App Check token, sent as `X-Firebase-AppCheck`. */
     suspend fun appCheckToken(): String?
+
+    /**
+     * Called once after a 401. [errorCode] is `unauthenticated` (refresh the Firebase ID token
+     * or sign in again) or `app_check_failed` (get a new App Check token); the request is then
+     * tried one more time.
+     */
+    suspend fun refresh(errorCode: String)
 }
 
 /** The one entry point of the shared module. Each platform creates it once at start-up. */

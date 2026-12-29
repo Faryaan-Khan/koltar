@@ -20,8 +20,12 @@ internal class ApiClient(
 ) {
     private val base = baseUrl.trimEnd('/')
 
-    /** Who may call an endpoint, as in the backend's auth groups. */
-    enum class Auth { NONE, DRIVER, APP_CHECK }
+    /**
+     * Who may call an endpoint, as in the backend's auth groups. [DRIVER_IF_SIGNED_IN] sends the
+     * driver headers when the app has them (GET /v1/reports then also returns unconfirmed fixed
+     * cameras to established accounts) and does not count against the account limit.
+     */
+    enum class Auth { NONE, DRIVER, DRIVER_IF_SIGNED_IN, APP_CHECK }
 
     suspend fun get(path: String, auth: Auth = Auth.NONE): JsonElement = call(HttpMethod.GET, path, null, auth)
 
@@ -47,12 +51,14 @@ internal class ApiClient(
                 throw KoltarException(KoltarException.RATE_LIMITED, "local limit", retryAfterMs = waitMs)
             }
         }
-        val headers = buildMap {
-            put("Accept", "application/json")
-            if (body != null) put("Content-Type", "application/json")
-            putAll(authHeaders(auth))
+        var response = send(request(method, path, body, auth))
+        if (response.status == 401 && auth != Auth.NONE && credentials != null) {
+            val error = errorFor(response)
+            if (error.code == UNAUTHENTICATED || error.code == APP_CHECK_FAILED) {
+                credentials.refresh(error.code)
+                response = send(request(method, path, body, auth))
+            }
         }
-        val response = send(HttpRequest(method, base + path, headers, body))
         if (response.status !in 200..299) throw errorFor(response)
         return try {
             json.parseToJsonElement(response.body)
@@ -61,11 +67,22 @@ internal class ApiClient(
         }
     }
 
+    private suspend fun request(method: HttpMethod, path: String, body: String?, auth: Auth): HttpRequest {
+        val headers = buildMap {
+            put("Accept", "application/json")
+            if (body != null) put("Content-Type", "application/json")
+            putAll(authHeaders(auth))
+        }
+        return HttpRequest(method, base + path, headers, body)
+    }
+
     private suspend fun authHeaders(auth: Auth): Map<String, String> {
         val c = credentials ?: return emptyMap()
         if (auth == Auth.NONE) return emptyMap()
         return buildMap {
-            if (auth == Auth.DRIVER) c.idToken()?.let { put("Authorization", "Bearer $it") }
+            if (auth == Auth.DRIVER || auth == Auth.DRIVER_IF_SIGNED_IN) {
+                c.idToken()?.let { put("Authorization", "Bearer $it") }
+            }
             c.appCheckToken()?.let { put("X-Firebase-AppCheck", it) }
         }
     }
@@ -86,6 +103,9 @@ internal class ApiClient(
             explicitNulls = false
             coerceInputValues = true
         }
+
+        const val UNAUTHENTICATED = "unauthenticated"
+        const val APP_CHECK_FAILED = "app_check_failed"
 
         private val CODE = Regex("[a-z][a-z0-9_]{0,63}")
 

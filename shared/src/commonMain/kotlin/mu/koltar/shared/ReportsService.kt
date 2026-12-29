@@ -44,10 +44,14 @@ sealed interface VoteResult {
 
 class ReportsService internal constructor(private val api: ApiClient) {
 
-    /** `GET /v1/reports?bbox=west,south,east,north`. The server allows boxes up to 0.5° on each side. */
+    /**
+     * `GET /v1/reports?bbox=west,south,east,north`. The server allows boxes up to 0.5° on each side.
+     * Sends the driver headers when signed in, so established accounts also get unconfirmed fixed
+     * cameras ([Report.unconfirmed]); show those on the map only.
+     */
     @Throws(KoltarException::class, CancellationException::class)
     suspend fun inArea(bbox: BoundingBox): ReportsSnapshot =
-        api.decode(api.get("/v1/reports?bbox=${bbox.toQuery()}"), ::readSnapshot)
+        api.decode(api.get("/v1/reports?bbox=${bbox.toQuery()}", ApiClient.Auth.DRIVER_IF_SIGNED_IN), ::readSnapshot)
 
     /**
      * `POST /v1/reports/along-route`: reports within [bufferM] metres of [route], nearest along
