@@ -18,8 +18,8 @@ Base URL: `https://<routing host>` (host is still to be chosen). All responses a
 
 | id | Area | Map pack | Routing |
 |---|---|---|---|
-| `mu` | Mauritius main island | `mu.pmtiles` | yes |
-| `rod` | Rodrigues | `rod.pmtiles` | yes (no road link to `mu`) |
+| `mu` | Mauritius main island | `mauritius.pmtiles` | yes |
+| `rod` | Rodrigues | `rodrigues.pmtiles` | yes (no road link to `mu`) |
 
 A route whose start and end are on different islands returns error 442 with `"reason": "different_islands"`
 (the gateway checks this before asking Valhalla), which the app shows as
@@ -66,9 +66,12 @@ What the gateway adds before passing the request to Valhalla:
 
 Response header `X-Closures-Applied: <count>` tells the app how many closures were avoided.
 
-## 2. Search: `GET /search`
+## 2. Search: `GET /search` (also `GET /api`)
 
 `/search?q=caudan&lang=fr&lat=-20.16&lon=57.50&limit=8&island=mu`
+
+The same search answers at Photon's own path with Photon's parameters, so a client written for Photon works
+unchanged: `/api?q=caudan&lang=fr&limit=8&bbox=56.5,-20.6,63.6,-19.6&lat=-20.16&lon=57.50`.
 
 | param | required | notes |
 |---|---|---|
@@ -77,6 +80,7 @@ Response header `X-Closures-Applied: <count>` tells the app how many closures we
 | `lat`, `lon` | no | bias results toward the user |
 | `limit` | no | 1 to 20, default 8 |
 | `island` | no | `mu` or `rod` to keep results on one island |
+| `bbox` | no | `minLon,minLat,maxLon,maxLat` (Photon's order); only results inside it. With `island`, the overlap of the two. A box that misses both islands, or has min above max, is a `400` |
 
 Response: GeoJSON FeatureCollection (Photon's format). Each feature's `properties` has at least
 `name`, `osm_type`, `osm_id`, `osm_key`, `osm_value`, `city`, `district`, `island`, and `source`

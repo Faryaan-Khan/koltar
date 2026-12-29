@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the Mauritius (mu) and Rodrigues (rod) basemap packs from an
 # OpenStreetMap extract with Planetiler and tiles/schema/basemap.yml.
+# Packs are named after the island: mauritius.pmtiles and rodrigues.pmtiles.
 #
 # Usage: tiles/build.sh [options]
 #   -i, --input FILE     country extract (.osm.pbf)   [data/osm/mauritius-latest.osm.pbf]
@@ -9,6 +10,9 @@
 #       --island NAME    mu, rod or all               [all]
 #       --download       fetch the extract and the land polygons when missing
 #       --no-check       skip tiles/scripts/check_pmtiles.py
+#       --version DATE   data version for the manifest, YYYY-MM-DD
+#                        [date of the extract's replication timestamp]
+#       --manifest FILE  where to write the manifest  [tiles/manifest.json]
 #   -h, --help
 #
 # Environment:
@@ -18,13 +22,17 @@
 #   JAVA_OPTS            JVM options                            [-Xmx2g]
 #   PYTHON               Python 3 for the checks                [python3]
 #
-# Outputs <out>/mu.pmtiles and <out>/rod.pmtiles plus a JSON summary of each.
+# Outputs <out>/mauritius.pmtiles and <out>/rodrigues.pmtiles plus a JSON summary
+# of each (<out>/mauritius.json, <out>/rodrigues.json). With --island all it also
+# writes the manifest the app reads (tiles/scripts/make_manifest.py); its URLs
+# are placeholders that the release step fills in.
 # Agaléga and St Brandon are outside both boxes and are left out.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCHEMA="$ROOT/tiles/schema/basemap.yml"
 CHECK="$ROOT/tiles/scripts/check_pmtiles.py"
+MANIFEST_TOOL="$ROOT/tiles/scripts/make_manifest.py"
 
 GEOFABRIK_URL="https://download.geofabrik.de/africa/mauritius-latest.osm.pbf"
 LAND_URL="https://osmdata.openstreetmap.de/download/land-polygons-split-3857.zip"
@@ -39,14 +47,21 @@ OUT="$ROOT/build/tiles"
 ISLAND="all"
 DOWNLOAD=0
 RUN_CHECK=1
+VERSION=""
+MANIFEST="$ROOT/tiles/manifest.json"
 
 # Generous boxes around each island and its offshore islets (min_lon,min_lat,max_lon,max_lat).
 # mu covers Round Island and Serpent Island in the north and Île aux Aigrettes in the south east.
+declare -A FILE=(
+  [mu]="mauritius"
+  [rod]="rodrigues"
+)
 declare -A BOUNDS=(
   [mu]="57.20,-20.62,57.90,-19.75"
   [rod]="63.20,-19.90,63.60,-19.55"
 )
-# Layers each pack must contain, and values the app relies on.
+# Layers each pack must contain, and values the app relies on. Every layer name
+# must be one of the Protomaps basemap v4 set (checked with --only-protomaps).
 declare -A LAYERS=(
   [mu]="earth,water,landuse,roads,transit,pois,places"
   [rod]="earth,roads,places"
@@ -56,7 +71,7 @@ declare -A EXPECT=(
   [rod]="--expect places.name"
 )
 
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p;}' "$0"; }
 log() { printf '[tiles] %s\n' "$*" >&2; }
 die() { printf '[tiles] error: %s\n' "$*" >&2; exit 1; }
 
@@ -68,6 +83,8 @@ while [[ $# -gt 0 ]]; do
     --island) ISLAND="$2"; shift 2 ;;
     --download) DOWNLOAD=1; shift ;;
     --no-check) RUN_CHECK=0; shift ;;
+    --version) VERSION="$2"; shift 2 ;;
+    --manifest) MANIFEST="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
   esac
@@ -120,7 +137,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/tiles.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 for island in "${ISLANDS[@]}"; do
-  target="$OUT/$island.pmtiles"
+  target="$OUT/${FILE[$island]}.pmtiles"
   log "building $island (${BOUNDS[$island]}) -> $target"
   # shellcheck disable=SC2086
   java $JAVA_OPTS -jar "$JAR" generate-custom \
@@ -139,9 +156,18 @@ for island in "${ISLANDS[@]}"; do
     "$PYTHON" -I "$CHECK" "$target" \
       --bbox "${BOUNDS[$island]}" \
       --layers "${LAYERS[$island]}" \
+      --only-protomaps \
       ${EXPECT[$island]} \
-      --summary "$OUT/$island.json"
+      --summary "$OUT/${FILE[$island]}.json"
   fi
 done
+
+if [[ "$ISLAND" == "all" ]]; then
+  if [[ -n "$VERSION" ]]; then
+    "$PYTHON" -I "$MANIFEST_TOOL" build --packs "$OUT" --version "$VERSION" --out "$MANIFEST"
+  else
+    "$PYTHON" -I "$MANIFEST_TOOL" build --packs "$OUT" --osm-pbf "$INPUT" --out "$MANIFEST"
+  fi
+fi
 
 ls -l "$OUT"/*.pmtiles >&2

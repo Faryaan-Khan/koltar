@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Write the day and night MapLibre styles for the Mauritius basemap.
+"""Write the draft day and night MapLibre styles for the Mauritius basemap.
 
 Both styles come from the same layer list with two colour palettes, so they
-never drift apart. Run without arguments to refresh tiles/style/day.json and
-tiles/style/night.json; use the options to write copies with other tile, sprite
-or font addresses (for example a web build) or with French labels.
+never drift apart. Run without arguments to refresh tiles/style-draft/day.json
+and tiles/style-draft/night.json; use the options to write copies with other
+tile, sprite or font addresses (for example a web build) or with French labels.
+
+The styles draw one vector source named `base`, the name the app expects.
+The app points it at the pack it has loaded.
 
 Standard library only.
 """
@@ -18,14 +21,11 @@ FONT_ITALIC = ["Noto Sans Italic"]
 
 ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>'
 
-# One source per island pack. The app points these at the downloaded files.
-ISLANDS = {
-    "mu": "Mauritius",
-    "rod": "Rodrigues",
-}
+# The one vector source. The app replaces its URL with the pack it has loaded.
+SOURCE = "base"
 
 DEFAULTS = {
-    "tiles": "pmtiles://asset://map/{island}.pmtiles",
+    "tiles": "pmtiles://asset://map/mauritius.pmtiles",
     "sprite": "asset://map/sprite/mu",
     "glyphs": "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
 }
@@ -81,6 +81,7 @@ PALETTES = {
             "path": "#a8977a",
         },
         "rail": "#8c8d96",
+        "boundary": "#a7a2b5",
         "metro": "#7a4fa3",
         "ferry": "#3d7da7",
         "runway": "#cdd2d9",
@@ -152,6 +153,7 @@ PALETTES = {
             "path": "#5a5446",
         },
         "rail": "#5d6370",
+        "boundary": "#4f5566",
         "metro": "#9c78c4",
         "ferry": "#3f7fa9",
         "runway": "#2c333c",
@@ -176,6 +178,10 @@ PALETTES = {
         "oneway": "oneway-night",
     },
 }
+
+# Water polygons and waterway lines share the water layer, as in Protomaps.
+AREA = ["==", ["geometry-type"], "Polygon"]
+LINE = ["==", ["geometry-type"], "LineString"]
 
 ROAD_KINDS = ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service", "track"]
 MINOR_KINDS = ["unclassified", "residential", "living_street", "road", "busway"]
@@ -276,7 +282,7 @@ def halo(p, width=1.4):
 
 
 def layers_for(src, p, lang):
-    """All layers that draw one island source, bottom to top, grouped by draw stage."""
+    """All layers that draw the source, bottom to top, grouped by draw stage."""
     road_filter = ["match", road_class(), ROAD_KINDS, True, False]
     not_bridge_tunnel = ["all", ["!=", ["get", "bridge"], True], ["!=", ["get", "tunnel"], True]]
     stages = {}
@@ -287,10 +293,11 @@ def layers_for(src, p, lang):
          "paint": {"fill-color": landuse_colour(p),
                    "fill-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 10, 1]}},
         {"id": "water", "type": "fill", "source-layer": "water",
-         "filter": ["!=", ["get", "kind"], "reef"], "paint": {"fill-color": p["water"]}},
-        {"id": "water-reef", "type": "fill", "source-layer": "water", "filter": ["==", ["get", "kind"], "reef"],
+         "filter": ["all", AREA, ["!=", ["get", "kind"], "reef"]], "paint": {"fill-color": p["water"]}},
+        {"id": "water-reef", "type": "fill", "source-layer": "water",
+         "filter": ["all", AREA, ["==", ["get", "kind"], "reef"]],
          "paint": {"fill-color": p["reef"], "fill-outline-color": p["reef_line"]}},
-        {"id": "waterways", "type": "line", "source-layer": "waterways", "minzoom": 10,
+        {"id": "waterways", "type": "line", "source-layer": "water", "minzoom": 10, "filter": LINE,
          "layout": {"line-cap": "round", "line-join": "round"},
          "paint": {"line-color": p["waterway"],
                    "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 10, 0.6, 14,
@@ -306,6 +313,15 @@ def layers_for(src, p, lang):
         {"id": "buildings", "type": "fill", "source-layer": "buildings", "minzoom": 14,
          "paint": {"fill-color": p["building"], "fill-outline-color": p["building_line"],
                    "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0.5, 16, 1]}},
+    ]
+
+    stages["boundaries"] = [
+        {"id": "boundaries", "type": "line", "source-layer": "boundaries", "minzoom": 8,
+         "filter": ["all", ["!=", ["get", "maritime"], True],
+                    ["match", ["get", "kind"], ["region", "county"], True, False]],
+         "layout": {"line-join": "round"},
+         "paint": {"line-color": p["boundary"], "line-dasharray": [3, 2],
+                   "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 14, 1.4]}},
     ]
 
     stages["tunnels"] = [
@@ -368,13 +384,13 @@ def layers_for(src, p, lang):
     ]
 
     stages["labels"] = [
-        {"id": "label-waterways", "type": "symbol", "source-layer": "waterways", "minzoom": 13,
-         "filter": ["has", "name"],
+        {"id": "label-waterways", "type": "symbol", "source-layer": "water", "minzoom": 13,
+         "filter": ["all", LINE, ["has", "name"]],
          "layout": {"symbol-placement": "line", "text-field": label_name(lang), "text-font": FONT_ITALIC,
                     "text-size": 11, "text-letter-spacing": 0.05},
          "paint": {"text-color": p["water_text"], "text-halo-color": p["halo"], "text-halo-width": 1}},
         {"id": "label-water", "type": "symbol", "source-layer": "water", "minzoom": 11,
-         "filter": ["all", ["has", "name"], ["!=", ["get", "kind"], "reef"]],
+         "filter": ["all", AREA, ["has", "name"], ["!=", ["get", "kind"], "reef"]],
          "layout": {"text-field": label_name(lang), "text-font": FONT_ITALIC, "text-size": 12,
                     "text-max-width": 8},
          "paint": {"text-color": p["water_text"], "text-halo-color": p["halo"], "text-halo-width": 1}},
@@ -438,21 +454,17 @@ def layers_for(src, p, lang):
                    "text-halo-color": p["halo"], "text-halo-width": 1.6, "text-halo-blur": 0.5}},
     ]
 
-    for stage, layers in stages.items():
+    for layers in stages.values():
         for layer in layers:
             layer["source"] = src
-            layer["id"] = f"{layer['id']}-{src}"
     return stages
 
 
 def build_style(theme, lang, urls):
     p = PALETTES[theme]
-    per_source = {src: layers_for(src, p, lang) for src in ISLANDS}
     layers = [{"id": "background", "type": "background", "paint": {"background-color": p["sea"]}}]
-    # Interleave the islands stage by stage so labels always sit above every island's roads.
-    for stage in per_source["mu"]:
-        for src in ISLANDS:
-            layers.extend(per_source[src][stage])
+    for stage in layers_for(SOURCE, p, lang).values():
+        layers.extend(stage)
 
     label_layers = [
         layer["id"] for layer in layers
@@ -473,8 +485,7 @@ def build_style(theme, lang, urls):
         "sprite": urls["sprite"],
         "glyphs": urls["glyphs"],
         "sources": {
-            src: {"type": "vector", "url": urls["tiles"].format(island=src), "attribution": ATTRIBUTION}
-            for src in ISLANDS
+            SOURCE: {"type": "vector", "url": urls["tiles"], "attribution": ATTRIBUTION},
         },
         "layers": layers,
     }
@@ -486,7 +497,7 @@ def main():
     parser.add_argument("--out", default=here, help="folder for day.json and night.json")
     parser.add_argument("--lang", choices=LANGUAGES, default="en", help="label language (default en)")
     parser.add_argument("--tiles", default=DEFAULTS["tiles"],
-                        help="tile URL template, {island} becomes mu or rod (default %(default)s)")
+                        help="URL of the pack for the base source (default %(default)s)")
     parser.add_argument("--sprite", default=DEFAULTS["sprite"], help="sprite URL without extension")
     parser.add_argument("--glyphs", default=DEFAULTS["glyphs"], help="glyph URL template")
     args = parser.parse_args()

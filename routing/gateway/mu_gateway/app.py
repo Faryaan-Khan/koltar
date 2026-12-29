@@ -1,6 +1,7 @@
 """HTTP front of the routing server (docs/api.md).
 
-POST /route, GET /search, GET /reverse, GET /health, GET /status.
+POST /route, GET /search (also at Photon's path, GET /api), GET /reverse, GET /health,
+GET /status.
 Standard library only: ``ThreadingHTTPServer`` with one handler class.
 """
 
@@ -129,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         self._begin()
         path = urllib.parse.urlsplit(self.path).path
-        if path == "/search":
+        if path in ("/search", "/api"):
             self._search()
         elif path == "/reverse":
             self._reverse()

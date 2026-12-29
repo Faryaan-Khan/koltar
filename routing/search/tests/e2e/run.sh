@@ -22,6 +22,7 @@ export PHOTON_DB_URL="file://$WORK/photon-db-mu-latest.tar.bz2"
 export BUILD_DIR="$WORK/build"
 export IMAGE="mu-photon:e2e"
 export PORT="${PORT:-23222}"
+export ALIASES_OUT="$WORK/aliases.json"
 
 "$SEARCH/build.sh" all
 
@@ -33,5 +34,14 @@ assert resolved["SSR International Airport"] == 9006, resolved
 assert resolved["Grand Bay"] == 9007, resolved
 assert resolved["Caudan"] == 9010, resolved
 print(f"e2e ok: {len(resolved)} local names resolved, {len(data['unresolved'])} left for review")
+PY
+
+python3 - "$ALIASES_OUT" <<'PY'
+import json, sys
+entries = json.load(open(sys.argv[1], encoding="utf-8"))
+assert entries and all(list(e) == ["id", "names", "aliases", "lat", "lng", "kind"] for e in entries), entries
+ids = {e["id"] for e in entries}
+assert "ssr-international-airport" in ids, ids
+print(f"e2e ok: {len(entries)} places in aliases.json")
 PY
 docker image rm "$IMAGE" > /dev/null
