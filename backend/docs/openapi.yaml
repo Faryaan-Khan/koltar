@@ -88,9 +88,11 @@ paths:
                     allOf:
                       - $ref: '#/components/schemas/Report'
                       - type: object
-                        required: [status]
+                        required: [status, receivedAt, editableUntil]
                         properties:
                           status: { type: string, enum: [published, pending] }
+                          receivedAt: { type: string, format: date-time, description: When the server got the report (Mauritius Time). Reporter only. }
+                          editableUntil: { type: string, format: date-time, description: receivedAt + 60 s, end of the PATCH window. Reporter only. }
         '200':
           description: Same type within 150 m in the same direction; counted as a confirmation of that report.
           content:
@@ -182,9 +184,11 @@ paths:
                     allOf:
                       - $ref: '#/components/schemas/Report'
                       - type: object
-                        required: [status]
+                        required: [status, receivedAt, editableUntil]
                         properties:
                           status: { type: string, enum: [published, pending] }
+                          receivedAt: { type: string, format: date-time, description: When the server got the report (Mauritius Time). Reporter only. }
+                          editableUntil: { type: string, format: date-time, description: receivedAt + 60 s, end of the PATCH window. Reporter only. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }

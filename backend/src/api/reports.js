@@ -29,7 +29,8 @@ export const MAX_BBOX_DEG = 0.5;
 export const MAX_ROUTE_POINTS = 20_000;
 // The reporter may refine a new report's subtype or side from the app's Undo
 // bar for this long after it arrived (receivedAt, not the fix time).
-export const EDIT_WINDOW_MS = 60_000;
+export { EDIT_WINDOW_MS } from '../reports/lifecycle.js';
+import { EDIT_WINDOW_MS } from '../reports/lifecycle.js';
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const maxLifeMs = Math.max(...Object.values(REPORT_TYPES).map((d) => d.lifeMs)) * MAX_LIFE_FACTOR;
 

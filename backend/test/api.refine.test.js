@@ -274,3 +274,20 @@ test('refine works the life out again from createdAt and the last confirmation',
   assert.deepEqual(validateRefinement({ type: 'police', subtype: null, side: 'other_side' }, { subtype: 'visible' }).value, { subtype: 'visible', side: 'other_side' });
   assert.deepEqual(validateRefinement({ type: 'jam', subtype: 'heavy', side: null }, { side: null }).value, { subtype: 'heavy', side: null });
 });
+
+test('the reporter sees receivedAt and editableUntil on POST and PATCH; others do not', async () => {
+  const h = makeHarness({ now: NOW });
+  const r = await post(h, 'u_a', { fix: fixAt(PAILLES_M1, NOW - 20 * M), clientId: 'c_recv_001' });
+  assert.equal(r.status, 201);
+  const received = Date.parse(r.body.report.receivedAt);
+  assert.equal(received, h.clock.now, 'arrival time, not the queued fix time');
+  assert.equal(Date.parse(r.body.report.editableUntil), received + EDIT_WINDOW_MS);
+  assert.match(r.body.report.receivedAt, /\+04:00$/);
+  const p = await patch(h, 'u_a', r.body.report.id, { subtype: 'standstill' });
+  assert.equal(p.status, 200);
+  assert.equal(p.body.report.receivedAt, r.body.report.receivedAt);
+  assert.equal(p.body.report.editableUntil, r.body.report.editableUntil);
+  const list = await h.call('GET', '/v1/reports?bbox=57.4,-20.3,57.6,-20.1', { appCheck: false });
+  const seen = list.body.reports.find((x) => x.id === r.body.report.id);
+  assert.ok(seen && !('receivedAt' in seen) && !('editableUntil' in seen));
+});

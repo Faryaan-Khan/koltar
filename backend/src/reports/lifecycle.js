@@ -255,6 +255,9 @@ export function unconfirmedView(report) {
  * reporter's own POST response, together with `awaitingConfirmations` for
  * types that are shown only once confirmed (fixed cameras).
  */
+/** How long after arrival the reporter may refine a report with PATCH. */
+export const EDIT_WINDOW_MS = 60_000;
+
 export function publicView(report, { withStatus = false } = {}) {
   const out = {
     id: report.id,
@@ -274,6 +277,10 @@ export function publicView(report, { withStatus = false } = {}) {
   if (report.type === 'closure') out.until = report.until ? muTime(report.until) : null;
   if (withStatus) {
     out.status = report.status;
+    // The reporter's own view carries the server's arrival time, so the app
+    // counts the refine window from it rather than from its own send time.
+    out.receivedAt = report.receivedAt == null ? null : muTime(report.receivedAt);
+    out.editableUntil = report.receivedAt == null ? null : muTime(report.receivedAt + EDIT_WINDOW_MS);
     if (confirmationsToShow(report) > 0) out.awaitingConfirmations = confirmationsMissing(report);
   }
   return out;
