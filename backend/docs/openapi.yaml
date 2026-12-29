@@ -97,6 +97,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/TooOld' }
         '429': { $ref: '#/components/responses/TooMany' }
   /v1/reports/along-route:
     post:
@@ -548,8 +549,11 @@ components:
     TooLarge:
       description: Body over 32 KB (payload_too_large)
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooOld:
+      description: report_too_old. The report arrived more than 24 h after its fix time or after its life ended; drop it from the queue.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     TooMany:
-      description: rate_limited or report_cooldown
+      description: rate_limited (retry after Retry-After) or report_cooldown (drop the report; Retry-After is the wait before a new report of that type)
       headers:
         Retry-After: { schema: { type: integer }, description: Seconds }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -562,7 +566,7 @@ components:
         error:
           type: string
           description: Stable code
-          examples: [invalid_bbox, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, stale_fix, poor_accuracy, too_far_from_fix, report_cooldown, rate_limited, report_not_found, report_not_active, invalid_vote, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, not_reviewable, closure_not_found, unauthenticated, app_check_failed, admin_required, second_factor_required, payload_too_large, invalid_json, not_found, method_not_allowed, internal_error]
+          examples: [invalid_bbox, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, stale_fix, report_too_old, poor_accuracy, too_far_from_fix, report_cooldown, rate_limited, report_not_found, report_not_active, invalid_vote, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, not_reviewable, closure_not_found, unauthenticated, app_check_failed, admin_required, second_factor_required, payload_too_large, invalid_json, not_found, method_not_allowed, internal_error]
         message: { type: string, description: English, for developers }
     Time: { type: string, format: date-time, example: '2026-12-30T08:15:00+04:00' }
     TimeOrNull: { type: [string, 'null'], format: date-time }
@@ -580,7 +584,9 @@ components:
         lng: { type: number }
         accuracyM: { type: number, minimum: 0 }
         speedKph: { type: [number, 'null'], minimum: 0 }
-        at: { $ref: '#/components/schemas/Time' }
+        at:
+          $ref: '#/components/schemas/Time'
+          description: When the fix was taken. For a report this is the report time, kept when the report waits in the offline queue; at most 30 s in the future. A vote's fix must be under 2 min old.
     ReportType:
       type: string
       enum: [jam, police, accident, hazard, flood, closure, traffic_light, camera]
@@ -634,8 +640,8 @@ components:
       required: [id, kind, level, area, issuedAt, expiresAt, severity, drivingImpact, headline, advice]
       properties:
         id: { type: string, example: w_cyclone_mauritius_alvin }
-        kind: { type: string, enum: [cyclone, rain] }
-        level: { type: string, enum: [class_1, class_2, class_3, class_4, termination, heavy, torrential] }
+        kind: { type: string, enum: [cyclone, rain], description: Stable; new kinds may be added. Clients ignore warnings of a kind they do not know. }
+        level: { type: string, enum: [class_1, class_2, class_3, class_4, termination, heavy, torrential], description: Stable; new levels may be added. Clients ignore a level they do not know and still show the warning text. }
         area: { type: string, enum: [mauritius, rodrigues] }
         system: { type: [string, 'null'] }
         issuedAt: { $ref: '#/components/schemas/TimeOrNull' }

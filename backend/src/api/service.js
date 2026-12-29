@@ -5,7 +5,7 @@
 //   push.send(fcmBodies) -> { sent, failed }
 //   defer(promise) keeps work running after the response (waitUntil on Workers)
 import { withNeighbours } from '../lib/geohash.js';
-import { REPORT_TYPES } from '../reports/types.js';
+import { REPORT_TYPES, lifeOf } from '../reports/types.js';
 import { accountTrust, newAccount } from '../reports/abuse.js';
 import { assess } from '../reports/score.js';
 import { applyAssessment, isActive, isPublic, publicView } from '../reports/lifecycle.js';
@@ -62,8 +62,7 @@ async function liveSpeedAt(store, report, now) {
 
 /** Everything score.assess needs, loaded from the store. */
 export async function assessContext(store, report, now, { account = accountCache(store, now), warnings } = {}) {
-  const def = REPORT_TYPES[report.type];
-  const nearby = (await store.reportsInCells(withNeighbours(report.gh5), { since: report.createdAt - def.lifeMs })).filter(
+  const nearby = (await store.reportsInCells(withNeighbours(report.gh5), { since: report.createdAt - lifeOf(report) })).filter(
     (r) => r.type === report.type && r.id !== report.id,
   );
   const votes = [];
@@ -119,8 +118,7 @@ export async function reassess(ctx, report, now, opts = {}) {
 
 /** Re-scores the other active reports of the same type around `report` (a new nearby report). */
 export async function reassessNeighbours(ctx, report, now, opts = {}) {
-  const def = REPORT_TYPES[report.type];
-  const around = await ctx.store.reportsInCells(withNeighbours(report.gh5), { since: now - 3 * def.lifeMs });
+  const around = await ctx.store.reportsInCells(withNeighbours(report.gh5), { since: now - 3 * lifeOf(report) });
   const out = [];
   for (const r of around) {
     if (r.id === report.id || r.type !== report.type || !isActive(r, now)) continue;
@@ -174,10 +172,15 @@ function sendLater(ctx, bodies, what) {
   return bodies;
 }
 
+// A report that arrives late from the offline queue may have only minutes left;
+// an alert for something about to leave the map is noise.
+export const MIN_LIFE_TO_PUSH_MS = 5 * 60_000;
+
 /** FCM bodies for a newly published report, sent in the background. Returns the bodies. */
 export function pushReport(ctx, report, now) {
   // Fixed cameras waiting for confirmations are not public yet, so they are not pushed.
   if (!isPublic(report, now)) return [];
+  if (report.expiresAt - now < MIN_LIFE_TO_PUSH_MS) return [];
   const bodies = fcmMessages(reportAlert(publicView(report)), { cells: cellsForReport(report) }, { now });
   return sendLater(ctx, bodies, `report ${report.id}`);
 }

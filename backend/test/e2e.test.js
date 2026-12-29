@@ -42,7 +42,7 @@ test('report lifecycle: create, merge, two gone votes, removal', async () => {
 
   // Two established drivers pass and say it has cleared.
   for (const uid of ['u_gone_1', 'u_gone_2']) {
-    await h.store.putAccount({ uid, createdAt: NOW - 30 * D, published: 4, rejected: 0, gone: 0, goneContradicted: 0, lastByType: {}, recentAt: [] });
+    await h.store.putAccount({ uid, createdAt: NOW - 30 * D, published: 4, rejected: 0, gone: 0, goneContradicted: 0, recentReports: [], recentUploads: [] });
   }
   h.clock.now += 5 * M;
   const vote = (uid) => h.call('POST', `/v1/reports/${id}/votes`, { uid, body: { vote: 'gone', fix: fixAt(PAILLES_M1, h.clock.now - 1000) } });
