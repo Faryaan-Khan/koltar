@@ -35,7 +35,7 @@ export function createLimits(limits = DEFAULT_LIMITS, { enabled = true } = {}) {
     check(kind, key, now) {
       if (!enabled) return;
       const r = l[kind](key, now);
-      if (!r.ok) throw fail(429, 'rate_limited', { retryAfterS: r.retryAfterS });
+      if (!r.ok) throw fail(429, 'rate_limited', { retryAfterS: r.retryAfterS, now });
     },
   };
 }

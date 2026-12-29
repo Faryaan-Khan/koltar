@@ -153,7 +153,9 @@ test('isActive and isPublic', () => {
 test('publicView matches the API shape and hides account data', () => {
   const r = applyVote(make({ type: 'accident', subtype: 'major', heading: 182 }), { uid: 'u_a', kind: 'still_there' }, NOW + 11 * M);
   const v = publicView(r);
-  assert.deepEqual(Object.keys(v), ['id', 'type', 'subtype', 'lat', 'lng', 'heading', 'createdAt', 'expiresAt', 'confidence', 'confirmations', 'lastConfirmedAt', 'text']);
+  assert.deepEqual(Object.keys(v), ['id', 'type', 'subtype', 'lat', 'lng', 'heading', 'side', 'createdAt', 'expiresAt', 'confidence', 'confirmations', 'lastConfirmedAt', 'text']);
+  assert.equal(v.side, 'my_side');
+  assert.ok(!('side' in publicView(make())), 'a jam takes no side');
   assert.equal(v.createdAt, '2026-12-30T08:00:00+04:00');
   assert.equal(v.expiresAt, '2026-12-30T09:41:00+04:00');
   assert.equal(v.lastConfirmedAt, '2026-12-30T08:11:00+04:00');

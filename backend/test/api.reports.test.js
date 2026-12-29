@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { makeHarness } from './helpers/app.js';
 import { NOW, PAILLES_M1, body, iso, offset } from './helpers.js';
 import { encodePolyline6 } from '../src/alerts/route.js';
+import { muTime } from '../src/lib/time.js';
 
 const M = 60_000;
 const D = 24 * 3600_000;
@@ -264,4 +265,26 @@ test('a duplicate is not merged across directions or types', async () => {
   assert.equal(other.status, 201);
   const acc = await h.call('POST', '/v1/reports', { uid: 'u_c', body: body({ type: 'accident', subtype: 'minor', clientId: 'c_accident' }) });
   assert.equal(acc.status, 201);
+});
+
+test('429 replies carry retryAt, the Mauritius time the block lifts', async () => {
+  const h = makeHarness({ now: NOW + 400, rateLimits: true, limits: { ipRead: { capacity: 1, refillPerSec: 0.1 } } });
+  await h.call('GET', '/v1/health');
+  const limited = await h.call('GET', '/v1/health');
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error, 'rate_limited');
+  const wait = Number(limited.headers.get('retry-after'));
+  assert.equal(wait, 10);
+  // Arrival 08:00:00.400 plus 10 s, rounded up to the next second.
+  assert.equal(limited.body.retryAt, '2026-12-30T08:00:11+04:00');
+  assert.deepEqual(Object.keys(limited.body).sort(), ['error', 'message', 'ok', 'retryAt']);
+
+  const c = makeHarness({ now: NOW });
+  await c.call('POST', '/v1/reports', { uid: 'u_a', body: body() });
+  const far = offset(PAILLES_M1, -3000);
+  const cool = await c.call('POST', '/v1/reports', { uid: 'u_a', body: body({ ...far, clientId: 'c_second01', fix: fixAt(far, NOW - 1000) }) });
+  assert.equal(cool.body.error, 'report_cooldown');
+  const s = Number(cool.headers.get('retry-after'));
+  assert.equal(cool.body.retryAt, muTime(NOW + s * 1000));
+  assert.match(cool.body.retryAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00$/);
 });
