@@ -9,6 +9,14 @@ Run the tests on any machine with Java 21:
 KOLTAR_SHARED_ONLY=true ./gradlew :shared:jvmTest
 ```
 
+Two tests read files from the routing folder and are skipped when those are missing:
+`ReferenceRequestsTest` (`routing/docs/reference-requests`, or `-Pkoltar.referenceRequests=<dir>`)
+and `RouteFixtureTest`, which checks the captured gateway answer
+`routing/test/fixtures/route-port-louis-mahebourg.osrm.json` (or `-Pkoltar.routeFixtures=<dir>`):
+code `Ok`, a polyline6 shape inside Mauritius whose length matches the route distance, a
+manoeuvre and banner and voice instruction lists on every step (filled on every step before the
+arrival), step distances in metres adding up to the route, and English voice text.
+
 The iOS klibs also compile on Linux (`:shared:compileKotlinIosArm64`); the framework itself is
 linked on macOS:
 
