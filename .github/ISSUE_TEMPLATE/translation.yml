@@ -1,0 +1,27 @@
+name: Translation
+description: English or French wording that is wrong, unclear or missing.
+labels: ["type: translation", "area: i18n"]
+body:
+  - type: dropdown
+    id: lang
+    attributes:
+      label: Language
+      options: [English, French, Both]
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen or string key
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: Current text
+  - type: textarea
+    id: better
+    attributes:
+      label: Suggested text
+    validations:
+      required: true

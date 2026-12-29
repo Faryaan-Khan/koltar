@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-checks:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate YAML files
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys, yaml
+          bad = []
+          for p in list(pathlib.Path('.github').rglob('*.yml')) + list(pathlib.Path('.').glob('*.yml')):
+              try:
+                  yaml.safe_load(p.read_text())
+              except yaml.YAMLError as e:
+                  bad.append(f"{p}: {e}")
+          print("\n".join(bad) or "All YAML files parse.")
+          sys.exit(1 if bad else 0)
+          PY
+      - name: Check English and French string catalogues match
+        run: |
+          if [ -f shared/strings/en.json ] && [ -f shared/strings/fr.json ]; then
+            python3 -c "import json,sys; en=set(json.load(open('shared/strings/en.json'))); fr=set(json.load(open('shared/strings/fr.json'))); d=sorted(en^fr); print('\n'.join(d) or 'Catalogues match.'); sys.exit(1 if d else 0)"
+          else
+            echo "No string catalogue yet."
+          fi

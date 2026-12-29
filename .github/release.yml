@@ -1,0 +1,18 @@
+changelog:
+  exclude:
+    labels: ["skip-changelog"]
+  categories:
+    - title: New features
+      labels: ["type: feature"]
+    - title: Fixes
+      labels: ["type: bug"]
+    - title: Road data
+      labels: ["type: road data"]
+    - title: Translations
+      labels: ["type: translation"]
+    - title: Documentation
+      labels: ["type: docs"]
+    - title: Dependencies and CI
+      labels: ["type: dependencies", "area: ci"]
+    - title: Other changes
+      labels: ["*"]
