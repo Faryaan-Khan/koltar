@@ -1,0 +1,168 @@
+// Report routes: map list, along-route list, create, vote.
+import { AREAS } from '../lib/geo.js';
+import { encode, withNeighbours, AREA_PRECISION } from '../lib/geohash.js';
+import { REPORT_TYPES, MAX_LIFE_FACTOR, validateReportInput } from '../reports/types.js';
+import { accountTrust, checkFix, cooldownOk, noteReport } from '../reports/abuse.js';
+import { applyVote, findDuplicate, newReport, publicView, voteAllowed } from '../reports/lifecycle.js';
+import { decodePolyline6, reportsAlongRoute, MAX_BUFFER_M } from '../alerts/route.js';
+import { muTime } from '../lib/time.js';
+import { fail, json, readJson } from './http.js';
+import { accountCache, contradictGoneVotes, loadAccount, reassess, reassessNeighbours, pushReport } from './service.js';
+
+export const MAX_BBOX_DEG = 0.5;
+export const MAX_ROUTE_POINTS = 20_000;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const maxLifeMs = Math.max(...Object.values(REPORT_TYPES).map((d) => d.lifeMs)) * MAX_LIFE_FACTOR;
+
+const listBody = (reports, now) => ({ generatedAt: muTime(now), reports });
+
+/** 'west,south,east,north' -> box, or throws invalid_bbox. */
+export function parseBbox(value) {
+  const parts = String(value ?? '').split(',');
+  if (parts.length !== 4) throw fail(400, 'invalid_bbox');
+  const [west, south, east, north] = parts.map((p) => (p.trim() === '' ? NaN : Number(p)));
+  const ok =
+    [west, south, east, north].every(Number.isFinite) &&
+    west < east && south < north &&
+    east - west <= MAX_BBOX_DEG && north - south <= MAX_BBOX_DEG &&
+    Math.abs(south) <= 90 && Math.abs(north) <= 90 && Math.abs(west) <= 180 && Math.abs(east) <= 180;
+  if (!ok) throw fail(400, 'invalid_bbox');
+  return { west, south, east, north };
+}
+
+const intersectsServiceArea = (b) =>
+  Object.values(AREAS).some((a) => b.south <= a.north && b.north >= a.south && b.west <= a.east && b.east >= a.west);
+
+export async function listReports(req, c) {
+  const box = parseBbox(c.url.searchParams.get('bbox'));
+  const reports = intersectsServiceArea(box) ? await c.store.reportsInBox(box, { now: c.now }) : [];
+  return json(listBody(reports.map((r) => publicView(r)), c.now), 200, { 'cache-control': 'public, max-age=15, s-maxage=15' });
+}
+
+export async function alongRoute(req, c) {
+  const body = await readJson(req);
+  let points;
+  try {
+    points = decodePolyline6(body?.polyline6);
+  } catch {
+    throw fail(400, 'invalid_polyline');
+  }
+  if (points.length < 2 || points.length > MAX_ROUTE_POINTS) throw fail(400, 'invalid_polyline');
+  const bufferM = body.bufferM ?? 60;
+  if (typeof bufferM !== 'number' || !Number.isFinite(bufferM) || bufferM < 0 || bufferM > MAX_BUFFER_M) throw fail(400, 'invalid_buffer');
+
+  let south = Infinity, north = -Infinity, west = Infinity, east = -Infinity;
+  for (const p of points) {
+    south = Math.min(south, p.lat);
+    north = Math.max(north, p.lat);
+    west = Math.min(west, p.lng);
+    east = Math.max(east, p.lng);
+  }
+  const pad = 0.01; // ~1 km, more than the largest buffer
+  const box = { south: south - pad, north: north + pad, west: west - pad, east: east + pad };
+  const stored = intersectsServiceArea(box) ? await c.store.reportsInBox(box, { now: c.now }) : [];
+  const matched = reportsAlongRoute(points, stored, { bufferM, now: c.now });
+  const reports = matched.map((r) => ({ ...publicView(r), distanceAlongM: r.distanceAlongM }));
+  return json(listBody(reports, c.now));
+}
+
+async function replay(c, record) {
+  const report = await c.store.getReport(record.reportId);
+  if (!report) return null;
+  if (record.merged) return json({ ok: true, report: publicView(report), merged: true }, 200);
+  return json({ ok: true, report: publicView(report, { withStatus: true }), merged: false }, 201);
+}
+
+export async function createReport(req, c) {
+  const user = await c.auth.driver(req);
+  c.limits.check('account', `u:${user.uid}`, c.now);
+  const body = await readJson(req);
+  const v = validateReportInput(body, c.now);
+  if (!v.ok) throw fail(400, v.error);
+  const value = v.value;
+  const { store, now } = c;
+
+  // A retry from the offline queue: same account and clientId. Checked before
+  // the GPS fix, which is stale by the time a queued report is sent again.
+  const seen = await store.getIdempotency(user.uid, value.clientId);
+  if (seen) {
+    const res = await replay(c, seen);
+    if (res) return res;
+  }
+
+  const fix = checkFix(value, now);
+  if (!fix.ok) throw fail(400, fix.error);
+
+  const account = await loadAccount(store, user.uid, now);
+  const cool = cooldownOk(account, value.type, now);
+  if (!cool.ok) throw fail(429, 'report_cooldown', { retryAfterS: cool.retryAfterS });
+
+  const gh5 = encode(value.lat, value.lng, AREA_PRECISION);
+  const candidates = await store.reportsInCells(withNeighbours(gh5), { since: now - maxLifeMs });
+  const dup = findDuplicate(value, candidates, now);
+  if (dup) {
+    // Counted as a confirmation of the existing report.
+    const prev = (await store.votesFor(dup.id)).find((x) => x.uid === user.uid);
+    const voted = applyVote(dup, { uid: user.uid, kind: 'still_there', previousKind: prev?.kind ?? null }, now);
+    if (user.uid !== dup.uid) {
+      await store.putVote({ reportId: dup.id, uid: user.uid, kind: 'still_there', at: now, contradicted: false });
+      await contradictGoneVotes(c, dup, user.uid, now);
+      if (prev?.kind === 'gone') await bumpGone(store, user.uid, now, -1);
+    }
+    await store.putAccount(noteReport(account, value.type, now));
+    const { report } = await reassess(c, voted, now, { account: accountCache(store, now) });
+    await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: true, at: now });
+    return json({ ok: true, report: publicView(report), merged: true }, 200);
+  }
+
+  const trust = accountTrust(account, now);
+  let report = newReport(value, { id: c.newId('r'), uid: user.uid, now, reporterTrust: trust, reporterPublished: account.published ?? 0 });
+  report = { ...report, routable: false, publishedAt: report.status === 'published' ? now : null, endedAt: null, settledAt: null };
+  await store.putReport(report);
+  await store.putAccount(noteReport(account, value.type, now));
+  await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: false, at: now });
+
+  const wasPublished = report.status === 'published';
+  ({ report } = await reassess(c, report, now));
+  if (wasPublished && report.status === 'published') pushReport(c, report, now);
+  await reassessNeighbours(c, report, now, { account: accountCache(store, now) });
+
+  return json({ ok: true, report: publicView(report, { withStatus: true }), merged: false }, 201);
+}
+
+async function bumpGone(store, uid, now, by) {
+  const a = await loadAccount(store, uid, now);
+  a.gone = Math.max(0, (a.gone ?? 0) + by);
+  await store.putAccount(a);
+}
+
+export async function voteReport(req, c) {
+  const user = await c.auth.driver(req);
+  c.limits.check('account', `u:${user.uid}`, c.now);
+  const id = c.params.id;
+  if (!ID_RE.test(id)) throw fail(400, 'invalid_id');
+  const body = await readJson(req);
+  if (body?.vote !== 'still_there' && body?.vote !== 'gone') throw fail(400, 'invalid_vote');
+  const { store, now } = c;
+
+  const report = await store.getReport(id);
+  if (!report || report.status === 'rejected') throw fail(404, 'report_not_found');
+  const allowed = voteAllowed(report, body.fix, now);
+  if (!allowed.ok) throw fail(allowed.error === 'report_not_active' ? 409 : 400, allowed.error);
+
+  const prev = (await store.votesFor(id)).find((x) => x.uid === user.uid);
+  const kind = body.vote;
+  let next = report;
+  const ownConfirmation = kind === 'still_there' && user.uid === report.uid;
+  if (!ownConfirmation) {
+    next = applyVote(report, { uid: user.uid, kind, previousKind: prev?.kind ?? null }, now);
+    await store.putVote({ reportId: id, uid: user.uid, kind, at: now, contradicted: false });
+    if (kind === 'gone' && prev?.kind !== 'gone') await bumpGone(store, user.uid, now, 1);
+    if (kind === 'still_there' && prev?.kind === 'gone') await bumpGone(store, user.uid, now, -1);
+    if (kind === 'still_there') await contradictGoneVotes(c, report, user.uid, now);
+  }
+
+  const { report: after, removed } = await reassess(c, next, now);
+  if (removed) return json({ ok: true, removed: true });
+  return json({ ok: true, report: publicView(after) });
+}
