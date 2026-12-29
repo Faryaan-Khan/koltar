@@ -41,6 +41,9 @@ internal data class ReportDto(
     val status: String? = null,
     val distanceAlongM: Double? = null,
     val until: String? = null,
+    /** Set on fixed cameras still waiting for confirmations, sent only to established accounts. */
+    val unconfirmed: Boolean = false,
+    val confirmationsMissing: Int? = null,
 ) {
     /**
      * Null when the type or subtype is unknown to this app version. Throws
@@ -64,6 +67,8 @@ internal data class ReportDto(
             distanceAlongM = distanceAlongM,
             status = ReportStatus.fromWireId(status),
             untilMs = IsoTime.parseOrNull(until),
+            unconfirmed = unconfirmed,
+            confirmationsMissing = confirmationsMissing,
         )
     }
 }

@@ -80,6 +80,15 @@ enum MapStyleProvider {
         return "pmtiles://\(endpoints.tilesBase)/\(id).pmtiles"
     }
 
+    /// Ids of the layers the style's metadata lists as label layers, for the busy-map check.
+    static func labelLayerIDs(style: Data) -> [String] {
+        guard let root = (try? JSONSerialization.jsonObject(with: style)) as? [String: Any],
+              let metadata = root["metadata"] as? [String: Any],
+              let ids = metadata[labelLayersKey] as? [String]
+        else { return [] }
+        return ids
+    }
+
     /// Sets `text-field` on the layers the style's metadata lists as label layers.
     static func applyLabelLanguage(_ language: KoltarLanguage, to root: inout [String: Any]) {
         guard var metadata = root["metadata"] as? [String: Any],

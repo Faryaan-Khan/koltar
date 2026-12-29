@@ -1,25 +1,33 @@
 package mu.koltar.map
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import mu.koltar.Fix
-import mu.koltar.R
 import mu.koltar.model.ClosureZone
+import mu.koltar.model.RouteChoice
 import mu.koltar.route.RoutePreviewState
 import mu.koltar.shared.i18n.AppLanguage
+import mu.koltar.ui.icons.KoltarIcon
+import mu.koltar.ui.icons.KoltarIcons
+import mu.koltar.ui.theme.DesignColors
+import mu.koltar.ui.theme.DesignMotion
 import mu.koltar.ui.theme.Koltar
 import mu.koltar.ui.theme.KoltarColors
-import mu.koltar.ui.theme.KoltarTokens
+import mu.koltar.ui.theme.LocalReduceMotion
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraState
 import org.maplibre.compose.expressions.ast.Expression
@@ -42,6 +50,7 @@ import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.map.MapOptions
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.OrnamentOptions
+import org.maplibre.compose.map.RenderOptions
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.GeoJsonOptions
 import org.maplibre.compose.sources.Source
@@ -57,11 +66,25 @@ val PortLouis = Position(longitude = 57.5012, latitude = -20.1609)
 
 fun initialCamera() = CameraPosition(target = PortLouis, zoom = 13.0)
 
+/** Layer ids of the route strip and its alternates, for the busy-map check under glass. */
+val RouteLayerIds = setOf("koltar-route-strip", "koltar-route-centre", "koltar-alt", "koltar-nav-strip")
+
+/**
+ * Map options for every Koltar map: MapLibre's own ornaments off (the screens draw the
+ * attribution), and the map in a TextureView when glass blurs it, because Haze can only blur
+ * what Compose draws and a SurfaceView is drawn outside Compose.
+ */
+fun koltarMapOptions(textureView: Boolean): MapOptions = MapOptions(
+    renderOptions = RenderOptions(
+        renderMode = if (textureView) RenderOptions.RenderMode.TextureView else RenderOptions.RenderMode.SurfaceView,
+    ),
+    ornamentOptions = OrnamentOptions.AllDisabled,
+)
+
 /**
  * The map for the home, search and route preview screens: Koltar's style over the PMTiles
- * archive, reported closures, the location puck, and the routes of the preview drawn as tarmac
- * strips over the closures.
- * Attribution is drawn by the screen in Compose, so MapLibre's own ornaments are turned off.
+ * archive, reported closures, the location puck, and the preview's routes as tarmac strips.
+ * The chosen route draws itself along the road when a new set arrives.
  */
 @Composable
 fun KoltarMap(
@@ -70,6 +93,7 @@ fun KoltarMap(
     closures: List<ClosureZone>,
     preview: RoutePreviewState,
     languageTag: String,
+    textureView: Boolean,
     onSelectRoute: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -78,7 +102,7 @@ fun KoltarMap(
         modifier = modifier,
         baseStyle = rememberMapStyle(colors.isDark, languageTag),
         cameraState = cameraState,
-        options = MapOptions(ornamentOptions = OrnamentOptions.AllDisabled),
+        options = koltarMapOptions(textureView),
     ) {
         ClosureAreas(closures)
         if (preview is RoutePreviewState.Ready) {
@@ -89,9 +113,8 @@ fun KoltarMap(
 }
 
 /**
- * Reported closures and floods in the brief's danger colour: a low-opacity fill with a solid
- * outline. Declared before the routes so they are drawn underneath them. Nothing is drawn when
- * the list is empty, which includes a closure list that could not be loaded.
+ * Reported closures and floods in the danger colour: a low-opacity fill with a solid outline,
+ * under the routes. Nothing is drawn when the list is empty, including when it could not load.
  */
 @Composable
 @MaplibreComposable
@@ -101,13 +124,13 @@ fun ClosureAreas(closures: List<ClosureZone>) {
     FillLayer(
         id = "koltar-closures-fill",
         source = source,
-        color = const(KoltarTokens.Flamboyant),
+        color = const(DesignColors.Flamboyant),
         opacity = const(0.18f),
     )
     LineLayer(
         id = "koltar-closures-outline",
         source = source,
-        color = const(KoltarTokens.Flamboyant),
+        color = const(DesignColors.Flamboyant),
         width = const(2.dp),
         join = const(LineJoin.Round),
     )
@@ -119,15 +142,40 @@ fun ClosureAreas(closures: List<ClosureZone>) {
  */
 @Composable
 fun rememberMapStyle(dark: Boolean, languageTag: String): BaseStyle {
+    val json = rememberMapStyleJson(dark, languageTag)
+    return remember(json) { BaseStyle.Json(json) }
+}
+
+@Composable
+fun rememberMapStyleJson(dark: Boolean, languageTag: String): String {
     val context = LocalContext.current
     val language = AppLanguage.fromLocaleTag(languageTag)
-    return remember(dark, language) { BaseStyle.Json(MapStyles.load(context, dark, language.tag)) }
+    return remember(dark, language) { MapStyles.load(context, dark, language.tag) }
 }
 
 @Composable
 @MaplibreComposable
 private fun PreviewRoutes(state: RoutePreviewState.Ready, colors: KoltarColors, onSelectRoute: (Int) -> Unit) {
-    val routes = rememberGeoJsonSource(GeoJsonData.JsonString(RouteGeoJson.routes(state.routes, state.selected)))
+    val reduceMotion = LocalReduceMotion.current
+    // A new set of routes draws the chosen one along the road; picking another route swaps at once.
+    val reveal = remember(state.routes) { Animatable(if (reduceMotion) 1f else 0f) }
+    val alternates = remember(state.routes) { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(state.routes) {
+        if (reduceMotion) return@LaunchedEffect
+        reveal.animateTo(1f, tween(DesignMotion.RouteRevealMs, easing = DesignMotion.EaseOut))
+    }
+    LaunchedEffect(state.routes) {
+        if (reduceMotion) return@LaunchedEffect
+        delay(DesignMotion.RouteRevealMs + 120L)
+        alternates.animateTo(1f, tween(150))
+    }
+    val step = RouteReveal.stepped(reveal.value)
+    val drawn: List<RouteChoice> = remember(state.routes, state.selected, step) {
+        state.routes.map { route ->
+            if (route.index == state.selected && step < 1f) route.copy(geometry = RouteReveal.slice(route.geometry, step)) else route
+        }
+    }
+    val routes = rememberGeoJsonSource(GeoJsonData.JsonString(RouteGeoJson.routes(drawn, state.selected)))
     val selected = feature[RouteGeoJson.PROP_SELECTED].asBoolean()
     val pick: FeaturesClickHandler = { features ->
         val index = features.firstNotNullOfOrNull { it.properties?.get(RouteGeoJson.PROP_INDEX)?.jsonPrimitive?.intOrNull }
@@ -139,13 +187,14 @@ private fun PreviewRoutes(state: RoutePreviewState.Ready, colors: KoltarColors, 
         }
     }
 
-    // Alternates: koltar-300 with a 2 dp edge; tap one to choose it.
+    // Alternatives: koltar-300, 7 wide, with an edge; tap one to choose it.
     LineLayer(
         id = "koltar-alt-edge",
         source = routes,
         filter = !selected,
-        color = const(colors.alternateCasing),
-        width = const(12.dp),
+        color = const(colors.alternateEdge),
+        opacity = const(alternates.value),
+        width = const(10.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
         onClick = pick,
@@ -155,7 +204,8 @@ private fun PreviewRoutes(state: RoutePreviewState.Ready, colors: KoltarColors, 
         source = routes,
         filter = !selected,
         color = const(colors.alternateRoute),
-        width = const(8.dp),
+        opacity = const(alternates.value),
+        width = const(7.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
         onClick = pick,
@@ -166,7 +216,7 @@ private fun PreviewRoutes(state: RoutePreviewState.Ready, colors: KoltarColors, 
     CircleLayer(
         id = "koltar-destination",
         source = destination,
-        color = const(colors.routeStrip),
+        color = const(DesignColors.Koltar900),
         radius = const(9.dp),
         strokeColor = const(Color.White),
         strokeWidth = const(2.dp),
@@ -174,14 +224,14 @@ private fun PreviewRoutes(state: RoutePreviewState.Ready, colors: KoltarColors, 
     CircleLayer(
         id = "koltar-destination-centre",
         source = destination,
-        color = const(colors.routeCentreLine),
+        color = const(DesignColors.PaintYellow),
         radius = const(3.5.dp),
     )
 }
 
 /**
- * The selected route as a strip of tarmac with a dashed yellow centre line. [dash] is the length
- * of each dash and gap in dp (7 in the overview, 9 while driving).
+ * The route as a strip of tarmac with a dashed paint-yellow centre line, 2.5 wide. [dash] is
+ * each dash and gap in dp: 7 on 7 in the preview, 9 on 9 while driving.
  */
 @Composable
 @MaplibreComposable
@@ -220,7 +270,7 @@ fun TarmacStrip(
         id = "$idPrefix-centre",
         source = source,
         filter = filter,
-        color = const(colors.routeCentreLine),
+        color = const(colors.routeCentre),
         width = const(centreWidth.dp),
         // Dash lengths are in multiples of the line width.
         dasharray = const(listOf(dash / centreWidth, dash / centreWidth)),
@@ -240,7 +290,7 @@ private fun LocationPuck(fix: Fix) {
         id = "koltar-puck",
         source = source,
         iconImage = image(
-            value = painterResource(R.drawable.ic_location_puck),
+            value = KoltarIcons.painter(KoltarIcon.LocationPuck),
             size = DpSize(44.dp, 44.dp),
             drawAsSdf = false,
         ),
@@ -254,5 +304,5 @@ private fun LocationPuck(fix: Fix) {
 }
 
 /** Padding that keeps a fitted route clear of the floating controls and the sheet. */
-fun routePadding(sheetHeightDp: Float, topDp: Float = 96f) =
+fun routePadding(sheetHeightDp: Float, topDp: Float = 120f) =
     PaddingValues(start = 48.dp, top = topDp.dp, end = 80.dp, bottom = (sheetHeightDp + 24f).dp)

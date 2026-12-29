@@ -1,22 +1,41 @@
 @preconcurrency import FerrostarCore
 @preconcurrency import FerrostarCoreFFI
 import FerrostarMapLibreUI
+import MapLibre
 import MapLibreSwiftDSL
 import MapLibreSwiftUI
 import SwiftUI
 import UIKit
 
-/// Turn-by-turn: the next manoeuvre in a dark panel at the top, the route as a wide tarmac
-/// strip, and the two controls a driver needs (voice, End) as 64 pt targets at the bottom.
+/// Turn-by-turn. The instruction panel holds the focus; the map buttons collapse to Voice and
+/// Report on the right edge while the car moves; the arrival time sits at the bottom and opens
+/// Drive details, where End lives until the car has been stopped for 5 s.
 struct NavigationScreen: View {
     let model: AppModel
     let engine: RouteEngine
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.koltarGlass) private var parentGlass
+    @Namespace private var glassSpace
+    @Namespace private var reportSpace
+
     @State private var camera: MapViewCamera = .automotiveNavigation()
     @State private var styleURL: URL?
+    @State private var motion = DriveMotion()
+    @State private var now = Date()
+    @State private var panel: Panel?
+    @State private var overview = false
+
+    enum Panel: Equatable {
+        case details
+        case sound
+        case report
+    }
 
     private var state: NavigationState? { engine.navigationState }
+    private var summary: GuidanceSummary { GuidanceSummary(state: state) }
+    private var parked: Bool { motion.isParked(at: now) }
 
     private var styleKey: MapStyleProvider.Key {
         MapStyleProvider.Key(appearance: colorScheme == .dark ? .dark : .light, language: model.language)
@@ -30,30 +49,84 @@ struct NavigationScreen: View {
     var body: some View {
         ZStack {
             map
-            VStack(spacing: 0) {
-                InstructionPanel(state: state, arrived: hasArrived, language: model.language)
-                Spacer(minLength: 0)
-                HStack {
-                    MapAttributionLabel()
-                    Spacer()
+            // One container, so Voice grows into the Sound sheet and the arrival time into
+            // Drive details. Shapes closer than 4 pt blend; the controls sit further apart.
+            GlassEffectContainer(spacing: 4) {
+                ZStack {
+                    controls
+                    if panel != nil {
+                        panelLayer
+                    }
                 }
-                .padding(.horizontal, KoltarMetrics.edge - 4)
-                .padding(.bottom, 8)
-                TripBar(
-                    state: state,
-                    isMuted: engine.isMuted,
-                    language: model.language,
-                    onMute: { engine.toggleMute() },
-                    onEnd: { model.endNavigation() }
-                )
             }
         }
+        .environment(\.koltarGlass, glassEnvironment)
         .task(id: styleKey) {
             styleURL = try? MapStyleProvider.styleURL(for: styleKey, config: model.config)
         }
+        .task { await tick() }
+        .onChange(of: state?.preferredUserLocation?.speed?.value) { _, speed in
+            motion.update(speed: speed, at: .now)
+        }
+        .onChange(of: overview) { _, on in
+            if !on { camera = .automotiveNavigation() }
+        }
+        .task(id: overview) {
+            guard overview else { return }
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { overview = false }
+        }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .animation(springFor(.driving), value: parked)
+        .animation(springFor(.driving), value: panel)
+        .animation(springFor(.standard), value: overview)
+        .animation(springFor(.standard), value: model.reports?.bar)
     }
+
+    private var glassEnvironment: GlassEnvironment {
+        var environment = parentGlass
+        environment.moving = !parked
+        return environment
+    }
+
+    private func springFor(_ name: SpringName) -> Animation {
+        // Nothing overshoots while the car moves.
+        let token = parked ? name.token : KoltarSprings.driving
+        return KoltarMotion.spring(token, reduceMotion: reduceMotion)
+    }
+
+    enum SpringName {
+        case standard
+        case driving
+        case morph
+
+        var token: KoltarSpringToken {
+            switch self {
+            case .standard: KoltarSprings.standard
+            case .driving: KoltarSprings.driving
+            case .morph: KoltarSprings.morph
+            }
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: KoltarShape.edgeInset) {
+            InstructionPanel(
+                summary: summary,
+                arrived: hasArrived,
+                rerouting: state?.isCalculatingNewRoute == true,
+                language: model.language,
+                compact: overview
+            )
+            .padding(.horizontal, KoltarShape.edgeInset)
+            .padding(.top, 4)
+            Spacer(minLength: 0)
+            bottom
+        }
+    }
+
+    // MARK: Map
 
     @ViewBuilder
     private var map: some View {
@@ -80,139 +153,213 @@ struct NavigationScreen: View {
             .mapUserAnnotationStyle(.koltar)
             .ignoresSafeArea()
         } else {
-            Color(hex: colorScheme == .dark ? 0x14171A : 0xEEF1F2).ignoresSafeArea()
+            KoltarColor.mapLand.ignoresSafeArea()
         }
     }
-}
 
-/// The next manoeuvre: glyph, distance (largest), then the instruction, wrapping as needed.
-private struct InstructionPanel: View {
-    let state: NavigationState?
-    let arrived: Bool
-    let language: KoltarLanguage
+    // MARK: Bottom
 
-    @ScaledMetric(relativeTo: .largeTitle) private var distanceSize: CGFloat = 44
-    @ScaledMetric(relativeTo: .largeTitle) private var glyphSize: CGFloat = 56
-
-    var body: some View {
-        HStack(alignment: .top, spacing: KoltarMetrics.edge) {
-            Image(systemName: glyph)
-                .font(.system(size: glyphSize * 0.7, weight: .bold))
-                .frame(width: glyphSize, height: glyphSize)
-                .contentTransition(.symbolEffect(.replace))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                if arrived {
-                    Text(L10n.string("nav.arrived"))
-                        .font(KoltarFont.streetName)
-                } else {
-                    if let metres = state?.currentProgress?.distanceToNextManeuver {
-                        Text(DistanceText.string(metres: metres, language: language))
-                            .font(.system(size: distanceSize, weight: .bold).monospacedDigit())
-                            .contentTransition(.numericText())
-                    }
-                    Text(instruction)
-                        .font(KoltarFont.streetName)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if state?.isCalculatingNewRoute == true {
-                        Text(L10n.string("nav.rerouting"))
-                            .font(KoltarFont.body)
-                            .foregroundStyle(Color(hex: 0xC9D0D7))
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            // Runs up behind the status bar; only the bottom corners are rounded.
-            UnevenRoundedRectangle(
-                bottomLeadingRadius: KoltarMetrics.sheetCorner,
-                bottomTrailingRadius: KoltarMetrics.sheetCorner
+    @ViewBuilder
+    private var bottom: some View {
+        if hasArrived {
+            ArrivalCard(
+                destination: model.preview?.destination.name ?? "",
+                summary: arrivalSummary,
+                onDone: { model.endNavigation() }
             )
-            .fill(KoltarColor.koltar900)
-            .ignoresSafeArea(edges: .top)
-        )
-        .accessibilityElement(children: .combine)
-    }
-
-    private var content: VisualInstructionContent? {
-        state?.currentVisualInstruction?.primaryContent
-    }
-
-    private var glyph: String {
-        if arrived { return ManeuverSymbol.name(type: "arrive", modifier: nil) }
-        return ManeuverSymbol.name(
-            type: content?.maneuverType.map { String(describing: $0) },
-            modifier: content?.maneuverModifier.map { String(describing: $0) }
-        )
-    }
-
-    private var instruction: String {
-        content?.text ?? L10n.string("nav.unnamed_road")
-    }
-}
-
-/// Arrival time, time and distance left, voice and End. Every control here is 64 pt.
-private struct TripBar: View {
-    let state: NavigationState?
-    let isMuted: Bool
-    let language: KoltarLanguage
-    let onMute: () -> Void
-    let onEnd: () -> Void
-
-    var body: some View {
-        GlassEffectContainer(spacing: 4) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let progress = state?.currentProgress {
-                        Text(ArrivalText.string(after: progress.durationRemaining, language: language))
-                            .font(KoltarFont.arrival)
-                            .contentTransition(.numericText())
-                        Text(
-                            [
-                                DurationText.string(seconds: progress.durationRemaining),
-                                DistanceText.string(metres: progress.distanceRemaining, language: language),
-                            ].joined(separator: ", ")
-                        )
-                        .font(KoltarFont.summary)
-                        .foregroundStyle(KoltarColor.secondaryText)
+            .padding(.horizontal, KoltarShape.edgeInset)
+            .padding(.bottom, 4)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else {
+            VStack(spacing: KoltarShape.edgeInset) {
+                if let notice = model.notice {
+                    MapSnackbar(text: L10n.string(notice)) { model.notice = nil }
+                        .padding(.horizontal, KoltarShape.edgeInset)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if let reports = model.reports, let bar = reports.bar {
+                    ReportSentBar(model: reports, bar: bar)
+                        .padding(.horizontal, KoltarShape.edgeInset)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SpeedCluster(speedKmh: speedKmh, limitKmh: SpeedLimitReading.kmh(annotationJSON: state?.currentAnnotationJSON))
+                        MapAttribution()
                     }
+                    .padding(.leading, KoltarShape.edgeInset)
+                    Spacer(minLength: 12)
+                    drivingColumn
                 }
-                .foregroundStyle(KoltarColor.primaryText)
-                .padding(.horizontal, KoltarMetrics.edge)
-                .frame(maxWidth: .infinity, minHeight: KoltarMetrics.drivingButton, alignment: .leading)
-                .padding(.vertical, 6)
-                .glassEffect(.regular, in: .rect(cornerRadius: KoltarMetrics.sheetCorner))
-
-                MapCircleButton(
-                    systemImage: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                    label: L10n.string(isMuted ? "nav.voice_unmute" : "nav.voice_mute"),
-                    size: KoltarMetrics.drivingButton,
-                    action: onMute
-                )
-
-                Button(action: onEnd) {
-                    Text(L10n.string("nav.stop"))
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, KoltarMetrics.edge)
-                        .frame(minWidth: 96, minHeight: KoltarMetrics.drivingButton)
-                        .contentShape(.rect(cornerRadius: KoltarMetrics.buttonCorner))
+                if overview {
+                    OverviewBar(arrival: arrival, timeLeft: timeLeft) { overview = false }
+                        .padding(.horizontal, KoltarShape.edgeInset)
+                } else if panel != .details {
+                    TripBar(
+                        arrival: arrival,
+                        timeLeft: timeLeft,
+                        parked: parked,
+                        onDetails: { open(.details) },
+                        onEnd: { model.endNavigation() }
+                    )
+                    .glassEffectID("trip", in: glassSpace)
+                    .padding(.horizontal, KoltarShape.edgeInset)
                 }
-                .buttonStyle(.plain)
-                .glassEffect(
-                    .regular.tint(KoltarColor.flamboyantInk).interactive(),
-                    in: .rect(cornerRadius: KoltarMetrics.buttonCorner)
-                )
+            }
+            .padding(.bottom, 4)
+        }
+    }
+
+    /// Voice and Report, 64 each, centred 40 from the right edge.
+    private var drivingColumn: some View {
+        VStack(spacing: 12) {
+            if panel != .sound {
+                MapButton(
+                    icon: model.settings.sound.icon,
+                    label: L10n.string(model.settings.sound.titleKey),
+                    size: KoltarShape.targetDriving,
+                    level: .regular
+                ) {
+                    open(.sound)
+                }
+                .glassEffectID("voice", in: glassSpace)
+            } else {
+                Color.clear.frame(width: KoltarShape.targetDriving, height: KoltarShape.targetDriving)
+            }
+            if model.reports != nil {
+                if panel == .report {
+                    Color.clear.frame(width: KoltarShape.reportButton, height: KoltarShape.reportButton)
+                } else {
+                    ReportButton(pulse: model.reports?.landedCount ?? 0) {
+                        if model.currentCoordinate == nil {
+                            model.notice = "nogps_report_needs_fix"
+                        } else {
+                            open(.report)
+                        }
+                    }
+                    .matchedGeometryEffect(id: "report-surface", in: reportSpace)
+                }
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.bottom, 4)
+        .padding(.trailing, 40 - KoltarShape.targetDriving / 2)
+    }
+
+    // MARK: Panels
+
+    private var panelLayer: some View {
+        ZStack(alignment: .bottom) {
+            KoltarPalette.koltar900.color.opacity(panel == .report ? 0.24 : 0.001)
+                .ignoresSafeArea()
+                .onTapGesture { close() }
+                .accessibilityHidden(true)
+            Group {
+                switch panel {
+                case .details:
+                    DriveDetailsSheet(
+                        arrival: arrival,
+                        timeLeft: timeLeft,
+                        destination: model.preview?.destination.name ?? "",
+                        road: model.preview?.selected?.mainRoad,
+                        sound: model.settings.sound,
+                        onOverview: {
+                            close()
+                            showOverview()
+                        },
+                        onSound: { open(.sound) },
+                        onEnd: { model.endNavigation() },
+                        onClose: { close() }
+                    )
+                    .glassEffectID("trip", in: glassSpace)
+                case .sound:
+                    SoundSheet(current: model.settings.sound) { mode in
+                        model.setSoundMode(mode)
+                        close()
+                    }
+                    .glassEffectID("voice", in: glassSpace)
+                case .report:
+                    ReportSheet(
+                        onPick: { kind in
+                            close()
+                            model.report(kind)
+                        },
+                        onClose: { close() }
+                    )
+                    .matchedGeometryEffect(id: "report-surface", in: reportSpace)
+                case nil:
+                    EmptyView()
+                }
+            }
+            .padding(.horizontal, KoltarShape.edgeInset)
+            .padding(.bottom, 4)
+        }
+        .transition(.opacity)
+        .task(id: panel) {
+            // While the car moves, Drive details and Sound close by themselves after 6 s.
+            guard panel == .details || panel == .sound else { return }
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled, !parked { close() }
+        }
+    }
+
+    private func open(_ next: Panel) {
+        withAnimation(springFor(.morph)) { panel = next }
+    }
+
+    private func close() {
+        withAnimation(springFor(.morph)) { panel = nil }
+    }
+
+    /// The whole route in view, for ten seconds or until Re-centre.
+    private func showOverview() {
+        guard let route = model.preview?.selected,
+              let bounds = RouteGeometry.bounds(of: [route.coordinates])
+        else { return }
+        overview = true
+        camera = .boundingBox(
+            MLNCoordinateBounds(sw: bounds.southWest.clCoordinate, ne: bounds.northEast.clCoordinate),
+            edgePadding: UIEdgeInsets(top: 180, left: 40, bottom: 220, right: 100)
+        )
+    }
+
+    /// Re-reads the clock every second so "stopped for 5 s" is noticed without a new fix.
+    private func tick() async {
+        while !Task.isCancelled {
+            now = .now
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    // MARK: Text
+
+    private var speedKmh: Int? {
+        state?.preferredUserLocation?.speed.map { SpeedText.kmh(metresPerSecond: $0.value) }
+    }
+
+    private var arrival: String? {
+        state?.currentProgress.map {
+            ArrivalText.time(after: $0.durationRemaining, from: now, locale: model.language.locale)
+        }
+    }
+
+    private var timeLeft: String? {
+        state?.currentProgress.map {
+            L10n.string(
+                "time_left",
+                DurationText.string(seconds: $0.durationRemaining),
+                DistanceText.string(metres: $0.distanceRemaining, language: model.language)
+            )
+        }
+    }
+
+    private var arrivalSummary: String? {
+        guard let summary = state?.currentSummary else { return nil }
+        let started = summary.startedAt
+        let ended = summary.endedAt ?? now
+        return L10n.string(
+            "ar_summary",
+            ended.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(model.language.locale)),
+            DurationText.string(seconds: ended.timeIntervalSince(started)),
+            DistanceText.string(metres: summary.distanceTraveled, language: model.language)
+        )
     }
 }

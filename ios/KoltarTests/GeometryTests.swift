@@ -76,25 +76,39 @@ struct GeometryTests {
 
 @Suite("Manoeuvre glyphs for left-hand traffic")
 struct ManeuverSymbolTests {
-    @Test("Roundabouts turn clockwise")
+    @Test("Roundabouts turn clockwise and pick the exit from the angle round the ring")
     func roundabouts() {
         for type in ["roundabout", "rotary", "roundaboutTurn", "exitRoundabout", "exitRotary"] {
-            #expect(ManeuverSymbol.name(type: type, modifier: "right") == "arrow.clockwise")
+            #expect(ManeuverSymbol.icon(type: type, modifier: "right", roundaboutDegrees: 180) == .roundaboutExit3)
         }
+        #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil, roundaboutDegrees: 90) == .roundaboutExit1)
+        #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil, roundaboutDegrees: 270) == .roundaboutExit5)
+        #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil) == .roundaboutExit3)
     }
 
     @Test("A U-turn swings to the right")
     func uTurn() {
-        #expect(ManeuverSymbol.name(type: "turn", modifier: "uTurn") == "arrow.uturn.right")
+        #expect(ManeuverSymbol.icon(type: "turn", modifier: "uTurn") == .uturn)
     }
 
-    @Test("Turns follow the modifier")
+    @Test("Turns follow the modifier, forks keep to a side")
     func turns() {
-        #expect(ManeuverSymbol.name(type: "turn", modifier: "left") == "arrow.turn.up.left")
-        #expect(ManeuverSymbol.name(type: "turn", modifier: "slightRight") == "arrow.up.right")
-        #expect(ManeuverSymbol.name(type: "continue", modifier: "straight") == "arrow.up")
-        #expect(ManeuverSymbol.name(type: "arrive", modifier: nil) == "flag.checkered")
-        #expect(ManeuverSymbol.name(type: nil, modifier: nil) == "arrow.up")
+        #expect(ManeuverSymbol.icon(type: "turn", modifier: "left") == .turnLeft)
+        #expect(ManeuverSymbol.icon(type: "turn", modifier: "slightRight") == .slightRight)
+        #expect(ManeuverSymbol.icon(type: "continue", modifier: "straight") == .straight)
+        #expect(ManeuverSymbol.icon(type: "arrive", modifier: nil) == .arrive)
+        #expect(ManeuverSymbol.icon(type: "fork", modifier: "slightLeft") == .keepLeft)
+        #expect(ManeuverSymbol.icon(type: "fork", modifier: "right") == .keepRight)
+        #expect(ManeuverSymbol.icon(type: nil, modifier: nil) == .straight)
+    }
+
+    @Test("Every glyph names a design file and has a stand-in")
+    func iconNames() {
+        for icon in KoltarIcon.allCases {
+            #expect(icon.assetName.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) != nil)
+            #expect(!icon.placeholderSymbol.isEmpty)
+        }
+        #expect(KoltarIcon.roundaboutExit2.assetName == "roundabout-exit-2")
     }
 }
 

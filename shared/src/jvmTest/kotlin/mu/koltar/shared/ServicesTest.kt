@@ -30,9 +30,13 @@ import org.junit.Test
 
 class ServicesTest {
     private val http = FakeTransport()
+    private val refreshed = mutableListOf<String>()
     private val credentials = object : DriverCredentials {
         override suspend fun idToken() = "id-token"
         override suspend fun appCheckToken() = "check-token"
+        override suspend fun refresh(errorCode: String) {
+            refreshed += errorCode
+        }
     }
     private val koltar = Koltar(testConfig, http, credentials)
 
@@ -66,7 +70,7 @@ class ServicesTest {
         assertEquals(HttpMethod.GET, req.method)
         assertEquals("https://api.test.mu/v1/reports?bbox=57.3,-20.5,57.8,-20.0", req.url)
         assertEquals("application/json", req.headers["Accept"])
-        assertNull("open data needs no token", req.headers["Authorization"])
+        assertEquals("signed-in drivers send their token", "Bearer id-token", req.headers["Authorization"])
         assertEquals(IsoTime.parse("2026-12-30T08:15:00+04:00"), snap.generatedAtMs)
         val r = snap.reports.single()
         assertEquals("r_7Gk2", r.id)
@@ -288,4 +292,50 @@ class ServicesTest {
         type = "jam", subtype = "heavy", lat = -20.2391, lng = 57.4967,
         fix = FixDto.from(fix), clientId = "client-id-0001",
     )
+
+    // --- driver headers on the map reports ---
+
+    @Test fun reportsInAreaWithoutSignInSendNoToken() = runTest {
+        val open = Koltar(testConfig, http, null)
+        http.answer(200, """{"generatedAt":"2026-12-30T08:15:00+04:00","reports":[]}""")
+        open.reports.inArea(BoundingBox(57.3, -20.5, 57.8, -20.0))
+        assertNull(http.requests.single().headers["Authorization"])
+    }
+
+    @Test fun unconfirmedFixedCameraIsReadAndKeptOutOfRouteWarnings() = runTest {
+        val camera = """{"id":"r_cam","type":"camera","subtype":"fixed","lat":-20.1750,"lng":57.5061,
+            "createdAt":"2026-12-30T08:01:12+04:00","unconfirmed":true,"confirmationsMissing":2}"""
+        http.answer(200, """{"generatedAt":"2026-12-30T08:15:00+04:00","reports":[$camera]}""")
+        val r = koltar.reports.inArea(BoundingBox(57.3, -20.5, 57.8, -20.0)).reports.single()
+        assertTrue(r.unconfirmed)
+        assertEquals(2, r.confirmationsMissing)
+        val route = listOf(GeoPoint(-20.1650, 57.5050), GeoPoint(-20.1750, 57.5060), GeoPoint(-20.1850, 57.5070))
+        val now = r.createdAtMs + 60_000
+        assertTrue(mu.koltar.shared.reports.RouteAlerts().upcoming(route, 500.0, listOf(r.copy(confirmations = 3)), now).isEmpty())
+        val confirmed = r.copy(unconfirmed = false, confirmationsMissing = null, confirmations = 3)
+        assertEquals(1, mu.koltar.shared.reports.RouteAlerts().upcoming(route, 500.0, listOf(confirmed), now).size)
+    }
+
+    @Test fun expiredTokenIsRefreshedAndTheCallTriedOnce() = runTest {
+        var calls = 0
+        http.respond = {
+            calls++
+            if (calls == 1) {
+                HttpResponse(401, """{"ok":false,"error":"unauthenticated","message":"Sign-in token missing or invalid"}""")
+            } else {
+                HttpResponse(200, """{"generatedAt":"2026-12-30T08:15:00+04:00","reports":[]}""")
+            }
+        }
+        koltar.reports.inArea(BoundingBox(57.3, -20.5, 57.8, -20.0))
+        assertEquals(listOf("unauthenticated"), refreshed)
+        assertEquals(2, http.requests.size)
+    }
+
+    @Test fun secondFailedAppCheckIsReportedNotRetriedAgain() = runTest {
+        http.answer(401, """{"ok":false,"error":"app_check_failed","message":"App Check token missing or invalid"}""")
+        val e = expectError { koltar.reports.inArea(BoundingBox(57.3, -20.5, 57.8, -20.0)) }
+        assertEquals("app_check_failed", e.code)
+        assertEquals(listOf("app_check_failed"), refreshed)
+        assertEquals(2, http.requests.size)
+    }
 }

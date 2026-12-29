@@ -98,6 +98,23 @@ object MapStyle {
         },
     )
 
+    /**
+     * Ids of the style's label layers (its `mu:label-layers` metadata, else every symbol layer),
+     * for the busy-map check under glass controls.
+     */
+    fun labelLayerIds(styleJson: String): Set<String> {
+        val style = runCatching { json.parseToJsonElement(styleJson).jsonObject }.getOrNull() ?: return emptySet()
+        val listed = ((style["metadata"] as? JsonObject)?.get(META_LABEL_LAYERS) as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        if (!listed.isNullOrEmpty()) return listed.toSet()
+        val layers = style["layers"] as? JsonArray ?: return emptySet()
+        return layers.mapNotNull { element ->
+            val layer = element as? JsonObject ?: return@mapNotNull null
+            val type = (layer["type"] as? JsonPrimitive)?.contentOrNull
+            if (type == "symbol") (layer["id"] as? JsonPrimitive)?.contentOrNull else null
+        }.toSet()
+    }
+
     private fun setTextField(layers: JsonArray, ids: Set<String>, textField: JsonElement): JsonArray = JsonArray(
         layers.map { element ->
             val layer = element as? JsonObject ?: return@map element

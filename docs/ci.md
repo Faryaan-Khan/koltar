@@ -40,6 +40,38 @@ artifact; lint and test reports are uploaded as `android-reports` on failure.
 Locally this needs JDK 21 and an Android SDK with platform 37 (set `ANDROID_HOME`
 or `sdk.dir` in `local.properties`).
 
+#### Generated design inputs
+
+- **Tokens.** `android/src/main/kotlin/mu/koltar/ui/theme/DesignTokens.kt` is written
+  from Design's `tokens.json` and checked in. After a token change, run
+  `python3 android/scripts/design_tokens.py path/to/tokens.json` (it defaults to
+  `design/system/tokens.json`) and commit the result. Compose code uses token names
+  only through this file.
+- **Inter.** The build downloads `Inter-4.1.zip` from the Inter GitHub release,
+  checks its SHA-256 and the SIL Open Font License text, and writes the four weights
+  into generated `res/font/` with the licence in `res/raw/inter_licence.txt`. No font
+  file is kept in git. The zip is cached in `android/build/downloads/`.
+- **Icons.** When `design/icons/` exists, every `*.svg` there becomes a vector
+  drawable in generated `res/drawable/` (`ic_<name>`, and `ic_nav_<name>` for
+  manoeuvres). `KoltarIcons` uses a design drawable when it exists and the matching
+  Material Rounded glyph otherwise.
+
+#### Reading the frame-time log
+
+Debug builds log frame times every 5 seconds while the app is in front:
+
+```sh
+adb logcat -s KoltarFrames
+```
+
+Each report has a `total` line and, on Android 12 and later, a `gpu` line, labelled
+with the screen and the glass mode, for example
+`navigating/blur total frames=298 p50=6.1ms p90=9.8ms p99=15.2ms worst=21.4ms over16.7ms=2 (0.7%)`
+(`/page` is added while a settings page is open). To measure the cost of blur over the map, drive the same route twice,
+once with **Settings > Map display > Solid controls** on (`solid`) and once off
+(`blur`), and compare p90 and the count over 16.7 ms. Release builds do not register
+the listener.
+
 ### ios-build (macOS 26, after shared-tests)
 
 Selects the newest installed Xcode 26, builds `KoltarShared.xcframework`

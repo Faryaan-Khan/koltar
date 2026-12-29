@@ -3,28 +3,28 @@ import Foundation
 /// Picks the glyph for a manoeuvre. Mauritius drives on the left: roundabouts turn clockwise
 /// and a U-turn swings to the right. Takes the router's own names ("turn", "slightLeft").
 enum ManeuverSymbol {
-    static func name(type: String?, modifier: String?) -> String {
+    static func icon(type: String?, modifier: String?, roundaboutDegrees: Double? = nil) -> KoltarIcon {
         switch type {
         case "arrive":
-            return "flag.checkered"
+            return .arrive
         case "roundabout", "rotary", "roundaboutTurn", "exitRoundabout", "exitRotary":
-            return "arrow.clockwise"
+            return RoundaboutExit.icon(forDegrees: roundaboutDegrees)
         case "fork":
-            return modifier?.lowercased().contains("left") == true ? "arrow.up.left" : "arrow.triangle.branch"
+            return modifier?.lowercased().contains("left") == true ? .keepLeft : .keepRight
         case "merge":
-            return "arrow.triangle.merge"
+            return .merge
         default:
             break
         }
         switch modifier {
-        case "uTurn": return "arrow.uturn.right"
-        case "sharpRight": return "arrow.turn.down.right"
-        case "right": return "arrow.turn.up.right"
-        case "slightRight": return "arrow.up.right"
-        case "slightLeft": return "arrow.up.left"
-        case "left": return "arrow.turn.up.left"
-        case "sharpLeft": return "arrow.turn.down.left"
-        default: return "arrow.up"
+        case "uTurn": return .uturn
+        case "sharpRight": return .sharpRight
+        case "right": return .turnRight
+        case "slightRight": return .slightRight
+        case "slightLeft": return .slightLeft
+        case "left": return .turnLeft
+        case "sharpLeft": return .sharpLeft
+        default: return .straight
         }
     }
 }

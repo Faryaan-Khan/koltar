@@ -13,6 +13,8 @@ kotlinx-serialization = "1.11.0"
 ktor = "3.6.3"
 okhttp = "5.3.2"
 play-services-location = "21.3.0"
+haze = "2.3.0"
+compose-material-icons = "1.7.8"
 desugar = "2.1.5"
 junit = "4.13.2"
 androidx-test-ext-junit = "1.3.0"
@@ -30,7 +32,9 @@ compose-ui-graphics = { module = "androidx.compose.ui:ui-graphics" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
-compose-material-icons = { module = "androidx.compose.material:material-icons-extended" }
+compose-material-icons = { module = "androidx.compose.material:material-icons-extended", version.ref = "compose-material-icons" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 ferrostar-core = { module = "com.stadiamaps.ferrostar:core", version.ref = "ferrostar" }
 ferrostar-ui-compose = { module = "com.stadiamaps.ferrostar:ui-compose", version.ref = "ferrostar" }
 ferrostar-ui-maplibre = { module = "com.stadiamaps.ferrostar:ui-maplibre", version.ref = "ferrostar" }

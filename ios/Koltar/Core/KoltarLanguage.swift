@@ -1,6 +1,7 @@
 import Foundation
 
-/// The two languages Koltar speaks. It follows the app language chosen in iOS Settings.
+/// The two languages Koltar speaks: the one picked in Koltar's settings, otherwise the app
+/// language iOS chose from the user's preferences.
 enum KoltarLanguage: String, Sendable, CaseIterable {
     case en
     case fr
@@ -15,9 +16,12 @@ enum KoltarLanguage: String, Sendable, CaseIterable {
     }
 
     /// The language iOS picked for this app from the user's preferences.
-    static var current: KoltarLanguage {
+    static var system: KoltarLanguage {
         KoltarLanguage(localization: Bundle.main.preferredLocalizations.first)
     }
+
+    /// The language in use when nothing else is known: the system's choice.
+    static var current: KoltarLanguage { system }
 
     /// Locale for numbers, distances and times. Mauritian region; keeps the user's 12/24-hour choice.
     var locale: Locale {
@@ -32,6 +36,14 @@ enum KoltarLanguage: String, Sendable, CaseIterable {
         switch self {
         case .en: "en-GB"
         case .fr: "fr-FR"
+        }
+    }
+
+    /// The language's own name, never translated.
+    var nameKey: String {
+        switch self {
+        case .en: "settings.language_en"
+        case .fr: "settings.language_fr"
         }
     }
 }

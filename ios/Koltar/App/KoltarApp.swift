@@ -29,18 +29,19 @@ private struct ConfigurationErrorView: View {
     let detail: String
 
     var body: some View {
-        VStack(spacing: KoltarMetrics.gap) {
+        VStack(spacing: 12) {
             Text(L10n.string("error.unknown"))
-                .font(KoltarFont.sheetTitle)
+                .koltarText(KoltarTypeScale.sheetTitle)
+                .foregroundStyle(KoltarColor.ink)
                 .multilineTextAlignment(.center)
             #if DEBUG
             Text(detail)
                 .font(.footnote.monospaced())
-                .foregroundStyle(KoltarColor.secondaryText)
+                .foregroundStyle(KoltarColor.inkSecondary)
             #endif
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(KoltarColor.appBackground)
+        .background(KoltarColor.page)
     }
 }

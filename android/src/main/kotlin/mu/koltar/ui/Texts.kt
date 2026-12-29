@@ -19,6 +19,8 @@ import mu.koltar.R
 import mu.koltar.format.DistanceParts
 import mu.koltar.format.DurationParts
 import mu.koltar.format.Formats
+import mu.koltar.report.RoadForm
+import mu.koltar.report.RoadNames
 
 @Composable
 @ReadOnlyComposable
@@ -50,14 +52,53 @@ fun arrivalText(durationSeconds: Double, now: Instant): String {
     return stringResource(R.string.route_arrival, clock)
 }
 
-/** [text] with the first match of [query] in bold, as the search spec asks. */
+/** The arrival time on the phone's clock (12 or 24 hour), with no words around it. */
+@Composable
+fun arrivalClock(durationSeconds: Double, now: Instant): String {
+    val context = LocalContext.current
+    return Formats.arrivalClock(
+        now = now,
+        durationSeconds = durationSeconds,
+        zone = ZoneId.systemDefault(),
+        use24Hour = DateFormat.is24HourFormat(context),
+        locale = currentLocale(),
+    )
+}
+
+/**
+ * "[duration], [distance], via [road]": French puts "la" before a numbered road (par la M1) and
+ * nothing before a named one (par Moka); without a road the line stops at the distance.
+ */
+@Composable
+fun routeSummary(durationSeconds: Double, distanceMetres: Double, road: String?): String {
+    val duration = durationText(durationSeconds)
+    val distance = distanceText(distanceMetres)
+    return when (RoadNames.form(road)) {
+        RoadForm.NUMBERED -> stringResource(R.string.route_summary, duration, distance, road!!)
+        RoadForm.NAMED -> stringResource(R.string.route_summary_named, duration, distance, road!!)
+        RoadForm.NONE -> stringResource(R.string.ui_la_left, duration, distance)
+    }
+}
+
+/** "via [road], [distance]" with the same article rule as [routeSummary]. */
+@Composable
+fun viaDistance(road: String?, distanceMetres: Double): String {
+    val distance = distanceText(distanceMetres)
+    return when (RoadNames.form(road)) {
+        RoadForm.NUMBERED -> stringResource(R.string.route_via_distance, road!!, distance)
+        RoadForm.NAMED -> stringResource(R.string.route_via_distance_named, road!!, distance)
+        RoadForm.NONE -> distance
+    }
+}
+
+/** [text] with the first match of [query] in semibold, as the search spec asks. */
 fun highlightMatch(text: String, query: String): AnnotatedString {
     val start = if (query.isBlank()) -1 else text.indexOf(query.trim(), ignoreCase = true)
     if (start < 0) return AnnotatedString(text)
     val end = start + query.trim().length
     return buildAnnotatedString {
         append(text.substring(0, start))
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text.substring(start, end)) }
+        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(text.substring(start, end)) }
         append(text.substring(end))
     }
 }
