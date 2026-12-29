@@ -106,10 +106,10 @@ test('road report: header, both languages, area', () => {
   assert.deepEqual(all(xml, 'circle'), ['-20.3163,57.5259 1.5', '-20.3163,57.5259 1.5']);
   assert.deepEqual(all(xml, 'areaDesc'), [
     'Within 1.5 km of the reported location, Mauritius',
-    'Dans un rayon de 1,5 km du lieu signalé, Maurice',
+    'Dans un rayon de 1,5 km autour du lieu signalé, Maurice',
   ]);
   assert.match(all(xml, 'description')[0], /^Major accident\. Reported by drivers at 08:01, confirmed 4 times\.$/);
-  assert.match(all(xml, 'description')[1], /^Accident grave\. Signalé par des conducteurs à 08:01, confirmé 4 fois\.$/);
+  assert.match(all(xml, 'description')[1], /^Accident grave\. Signalement fait par des conducteurs à 08h01, confirmé 4 fois\.$/);
   assert.equal(all(xml, 'value').filter((v) => /^[0-9b-z]{7}$/.test(v)).length, 2);
   for (const t of all(xml, '(?:sent|effective|expires)')) assert.match(t, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00$/);
   assert.ok(!xml.includes('<references>'));
@@ -136,7 +136,7 @@ test('removed or expired report becomes a Cancel that references the original', 
     assert.equal(one(xml, 'sent'), '2026-12-30T08:10:00+04:00');
     assert.equal(one(xml, 'references'), 'cap.example.mu,cap.example.mu:r_7Gk2,2026-12-30T08:01:12+04:00');
     assert.deepEqual(all(xml, 'responseType'), ['AllClear', 'AllClear']);
-    assert.deepEqual(all(xml, 'headline'), ['Cleared: Major accident', 'Terminé : Accident grave']);
+    assert.deepEqual(all(xml, 'headline'), ['Cleared: Major accident', 'Fin du signalement : Accident grave']);
   }
 });
 
@@ -168,6 +168,8 @@ test('cyclone warning: Met, island polygon, both languages', () => {
   assert.deepEqual(all(xml, 'severity'), ['Severe', 'Severe']);
   assert.deepEqual(all(xml, 'urgency'), ['Expected', 'Expected']);
   assert.deepEqual(all(xml, 'areaDesc'), ['Mauritius', 'Maurice']);
+  assert.match(all(xml, 'description')[0], /\. Bulletin issued by the Mauritius Meteorological Services at 10:00\.$/);
+  assert.match(all(xml, 'description')[1], /\. Bulletin émis par les Services météorologiques de Maurice à 10h00\.$/);
   assert.deepEqual(all(xml, 'instruction'), ['Secure loose objects &amp; stock up.', 'Attachez les objets et faites des provisions d&apos;eau.']);
   assert.deepEqual(all(xml, 'web'), ['https://metservice.intnet.mu/?a=b&amp;c=d', 'https://metservice.intnet.mu/?a=b&amp;c=d']);
   assert.ok(!xml.includes('<expires>'));
@@ -198,9 +200,12 @@ test('inactive warning becomes a Cancel', () => {
   assert.equal(one(xml, 'references'), 'cap.example.mu,cap.example.mu:w_cyclone_2027_02_class2,2027-02-10T10:00:00+04:00');
   assert.equal(all(xml, 'instruction').length, 0);
   assert.deepEqual(all(xml, 'headline'), [
-    'No longer in force: Cyclone warning Class II in force',
-    "N&apos;est plus en vigueur : Avis de cyclone de classe II en vigueur",
+    'No longer in force: Cyclone warning Class II',
+    'N’est plus en vigueur : avis de cyclone de classe II',
   ]);
+  const lifted = { en: 'Cyclone warnings lifted', fr: 'Fin des avis de cyclone' };
+  const ended = warningToCap(warning({ level: 'termination', headline: lifted, active: false, endedAt: '2027-02-12T12:00:00+04:00' }), OPTS);
+  assert.deepEqual(all(ended, 'headline'), [lifted.en, lifted.fr]);
 });
 
 test('atom feed lists each CAP document', () => {

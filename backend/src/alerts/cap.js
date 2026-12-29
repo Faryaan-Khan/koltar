@@ -7,7 +7,8 @@
 // The mapping tables are documented in docs/alerts.md; keep both in step.
 import { AREAS, areaOf } from '../lib/geo.js';
 import { encode, MAP_PRECISION } from '../lib/geohash.js';
-import { muTime, toMs } from '../lib/time.js';
+import { muTime, toMs, frTime } from '../lib/time.js';
+import { levelInfo } from '../warnings/levels.js';
 import { radiusFor } from './targeting.js';
 
 export const CAP_NS = 'urn:oasis:names:tc:emergency:cap:1.2';
@@ -40,12 +41,12 @@ const AREA_NAMES = {
 
 export const REPORT_EVENTS = Object.freeze({
   jam: { en: 'Traffic jam', fr: 'Embouteillage' },
-  police: { en: 'Police check', fr: 'Contrôle de police' },
+  police: { en: 'Police presence', fr: 'Présence policière' },
   accident: { en: 'Road accident', fr: 'Accident de la route' },
   hazard: { en: 'Road hazard', fr: 'Danger sur la route' },
   flood: { en: 'Flooded road', fr: 'Route inondée' },
   closure: { en: 'Road closed', fr: 'Route fermée' },
-  traffic_light: { en: 'Traffic light out of order', fr: 'Feu de circulation en panne' },
+  traffic_light: { en: 'Traffic lights out of order', fr: 'Feux de signalisation en panne' },
 });
 
 /**
@@ -83,10 +84,11 @@ const REPORT_TEXT = {
   },
   fr: {
     description: (r) =>
-      `${r.text?.fr ?? REPORT_EVENTS[r.type]?.fr ?? 'Signalement routier'}. Signalé par des conducteurs à ${hhmm(r.createdAt)}` +
+      `${r.text?.fr ?? REPORT_EVENTS[r.type]?.fr ?? 'Signalement routier'}. Signalement fait par des conducteurs à ${frTime(hhmm(r.createdAt))}` +
       (r.confirmations > 0 ? `, confirmé ${r.confirmations} fois.` : '.'),
-    areaDesc: (r, area) => `Dans un rayon de ${km(radiusFor(r.type), 'fr')} km du lieu signalé${area ? `, ${area.fr}` : ''}`,
-    cleared: (h) => `Terminé : ${h}`,
+    areaDesc: (r, area) => `Dans un rayon de ${km(radiusFor(r.type), 'fr')} km autour du lieu signalé${area ? `, ${area.fr}` : ''}`,
+    // Nouns rather than participles, so the text agrees with any title.
+    cleared: (h) => `Fin du signalement : ${h}`,
   },
 };
 
@@ -223,9 +225,18 @@ export function areaPolygon(area) {
     .join(' ');
 }
 
+// ended takes the level name ("Cyclone warning Class II"), not the headline,
+// which already says "in force". issued takes 'HH:MM'.
+const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const WARNING_TEXT = {
-  en: { ended: (h) => `No longer in force: ${h}`, issued: (t) => `Issued by the Mauritius Meteorological Services at ${t}.` },
-  fr: { ended: (h) => `N'est plus en vigueur : ${h}`, issued: (t) => `Émis par les Services météorologiques de Maurice à ${t}.` },
+  en: {
+    ended: (name) => `No longer in force: ${name}`,
+    issued: (hm) => `Bulletin issued by the Mauritius Meteorological Services at ${hm}.`,
+  },
+  fr: {
+    ended: (name) => `N’est plus en vigueur : ${lowerFirst(name)}`,
+    issued: (hm) => `Bulletin émis par les Services météorologiques de Maurice à ${frTime(hm)}.`,
+  },
 };
 
 /**
@@ -247,6 +258,10 @@ export function warningToCap(warning, opts) {
   const info = (lang) => {
     const t = WARNING_TEXT[lang];
     const headline = warning.headline?.[lang] ?? event[lang];
+    // A termination that has run its course keeps its headline: "no longer
+    // in force" next to "warnings lifted" would read as if they were back.
+    const endedHeadline =
+      warning.level === 'termination' ? headline : t.ended(levelInfo(warning.kind, warning.level)?.name?.[lang] ?? event[lang]);
     return `
   <info>
     <language>${LANG_TAG[lang]}</language>
@@ -256,7 +271,7 @@ export function warningToCap(warning, opts) {
     <urgency>${over ? 'Past' : level.urgency}</urgency>
     <severity>${over ? 'Minor' : level.severity}</severity>
     <certainty>${over ? 'Observed' : level.certainty}</certainty>
-    <effective>${muTime(warning.issuedAt)}</effective>${warning.expiresAt ? `\n    <expires>${muTime(warning.expiresAt)}</expires>` : ''}${el('senderName', o.senderName?.[lang])}${el('headline', over ? t.ended(headline) : headline)}${el('description', `${headline}. ${t.issued(hhmm(warning.issuedAt))}`)}${el('instruction', over ? null : warning.advice?.[lang])}${el('web', warning.sourceUrl ?? o.web)}${param('warningLevel', `${warning.kind}/${warning.level}`)}
+    <effective>${muTime(warning.issuedAt)}</effective>${warning.expiresAt ? `\n    <expires>${muTime(warning.expiresAt)}</expires>` : ''}${el('senderName', o.senderName?.[lang])}${el('headline', over ? endedHeadline : headline)}${el('description', `${headline}. ${t.issued(hhmm(warning.issuedAt))}`)}${el('instruction', over ? null : warning.advice?.[lang])}${el('web', warning.sourceUrl ?? o.web)}${param('warningLevel', `${warning.kind}/${warning.level}`)}
     <area>
       <areaDesc>${xmlEscape(area[lang])}</areaDesc>
       <polygon>${polygon}</polygon>
