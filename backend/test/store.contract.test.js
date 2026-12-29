@@ -142,7 +142,7 @@ for (const [name, make] of stores) {
 
     test('accounts', async () => {
       await fresh();
-      const a = { uid: 'u_a', createdAt: NOW, published: 1, rejected: 0, gone: 2, goneContradicted: 1, lastByType: { jam: NOW }, recentAt: [NOW] };
+      const a = { uid: 'u_a', createdAt: NOW, published: 1, rejected: 0, gone: 2, goneContradicted: 1, recentReports: [{ type: 'jam', at: NOW }], recentUploads: [NOW] };
       await s.putAccount(a);
       assert.deepEqual(await s.getAccount('u_a'), a);
       await s.putAccount({ ...a, published: 2 });

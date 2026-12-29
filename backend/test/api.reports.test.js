@@ -7,7 +7,7 @@ import { encodePolyline6 } from '../src/alerts/route.js';
 const M = 60_000;
 const D = 24 * 3600_000;
 const fixAt = (p, at) => ({ lat: p.lat, lng: p.lng, accuracyM: 8, speedKph: 30, at: iso(at) });
-const established = (store, uid) => store.putAccount({ uid, createdAt: NOW - 10 * D, published: 3, rejected: 0, gone: 0, goneContradicted: 0, lastByType: {}, recentAt: [] });
+const established = (store, uid) => store.putAccount({ uid, createdAt: NOW - 10 * D, published: 3, rejected: 0, gone: 0, goneContradicted: 0, recentReports: [], recentUploads: [] });
 
 test('health', async () => {
   const h = makeHarness({ now: NOW });
@@ -80,7 +80,7 @@ test('create report validation and fix errors use stable codes', async () => {
   const cases = [
     [body({ type: 'ufo' }), 'invalid_type'],
     [body({ clientId: 'x' }), 'invalid_client_id'],
-    [body({ fix: { ...body().fix, at: iso(NOW - 10 * M) } }), 'stale_fix'],
+    [body({ fix: { ...body().fix, at: iso(NOW + M) } }), 'stale_fix'],
     [body({ ...offset(PAILLES_M1, 2000) }), 'too_far_from_fix'],
     [body({ lat: -21.1151, lng: 55.5364, fix: { ...body().fix, lat: -21.1151, lng: 55.5364 } }), 'out_of_area'],
   ];
@@ -230,7 +230,7 @@ test('per-IP and per-account limits return 429 with Retry-After', async () => {
 
 test('a low-trust account goes to the admin queue; review publishes or rejects', async () => {
   const h = makeHarness({ now: NOW });
-  await h.store.putAccount({ uid: 'u_bad', createdAt: NOW, published: 0, rejected: 5, gone: 0, goneContradicted: 0, lastByType: {}, recentAt: [] });
+  await h.store.putAccount({ uid: 'u_bad', createdAt: NOW, published: 0, rejected: 5, gone: 0, goneContradicted: 0, recentReports: [], recentUploads: [] });
   const r = await h.call('POST', '/v1/reports', { uid: 'u_bad', body: body() });
   assert.equal(r.body.report.status, 'pending');
   const listed = await h.call('GET', '/v1/reports?bbox=57.4,-20.3,57.6,-20.1');

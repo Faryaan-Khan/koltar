@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import { validateReportInput } from '../src/reports/types.js';
 import {
   checkFix,
+  checkFixAt,
   cooldownOk,
+  uploadOk,
   noteReport,
   newAccount,
   accountTrust,
   maturity,
   COOLDOWNS,
   HOURLY_CAP,
+  UPLOAD_HOURLY_CAP,
+  MAX_KEPT_REPORT_TIMES,
   MIN_TRUST_TO_PUBLISH,
   NEW_ACCOUNT_FLOOR,
 } from '../src/reports/abuse.js';
@@ -40,10 +44,22 @@ test('report more than 500 m from the fix is refused', () => {
   assert.equal(checkFix(input({ fix: fixAt(PORT_LOUIS) }), NOW).error, 'too_far_from_fix');
 });
 
-test('stale or future fixes are refused', () => {
-  assert.equal(checkFix(input({ fix: fixAt(PAILLES_M1, { at: iso(NOW - 3 * M) }) }), NOW).error, 'stale_fix');
-  assert.equal(checkFix(input({ fix: fixAt(PAILLES_M1, { at: iso(NOW + 45_000) }) }), NOW).error, 'stale_fix');
-  assert.equal(checkFix(input({ fix: fixAt(PAILLES_M1, { at: iso(NOW + 20_000) }) }), NOW).ok, true);
+test('future fixes are refused; old ones only once the report is past its life or 24 h', () => {
+  const at = (ms, over = {}) => checkFix(input({ fix: fixAt(PAILLES_M1, { at: iso(ms) }), ...over }), NOW);
+  assert.equal(at(NOW + 45_000).error, 'stale_fix');
+  assert.equal(at(NOW + 20_000).ok, true);
+  assert.equal(at(NOW - 3 * M).ok, true, 'a jam lives 30 min');
+  assert.equal(at(NOW - 29 * M).ok, true);
+  assert.equal(at(NOW - 30 * M).error, 'report_too_old');
+  assert.equal(at(NOW - 5 * H, { type: 'hazard', subtype: 'pothole' }).error, 'report_too_old');
+  assert.equal(at(NOW - 23 * H, { type: 'camera', subtype: 'fixed' }).ok, true);
+  assert.equal(at(NOW - 25 * H, { type: 'camera', subtype: 'fixed' }).error, 'report_too_old');
+});
+
+test('vote fixes still have to be under 2 min old', () => {
+  const f = (ms) => ({ lat: PAILLES_M1.lat, lng: PAILLES_M1.lng, accuracyM: 10, at: ms });
+  assert.equal(checkFixAt(PAILLES_M1, f(NOW - 3 * M), NOW, 1000).error, 'stale_fix');
+  assert.equal(checkFixAt(PAILLES_M1, f(NOW - M), NOW, 1000).ok, true);
 });
 
 test('imprecise fixes are refused', () => {
@@ -71,12 +87,41 @@ test('hourly cap across types', () => {
   assert.equal(r.ok, false);
   assert.equal(r.retryAfterS, 20 * 60);
   assert.equal(cooldownOk(acc, 'traffic_light', NOW + H).ok, true);
-  assert.ok(acc.recentAt.length <= HOURLY_CAP);
+  assert.ok(acc.recentReports.length <= MAX_KEPT_REPORT_TIMES);
+});
+
+test('limits use report time, so a queued report is judged in its own hour', () => {
+  // Live jam at NOW; a jam queued 10 min earlier arrives just after.
+  let acc = noteReport(newAccount(NOW - 10 * H), 'jam', NOW);
+  assert.equal(cooldownOk(acc, 'jam', NOW - 10 * M, NOW + M).ok, true);
+  const clash = cooldownOk(acc, 'jam', NOW - M, NOW + M);
+  assert.equal(clash.ok, false, 'within 2 min of the live one, in either order');
+  assert.equal(clash.retryAfterS, 60, 'wait counted from now for a new report');
+  acc = noteReport(acc, 'jam', NOW - 10 * M, NOW + M);
+  assert.deepEqual(acc.recentReports.map((r) => r.at), [NOW - 10 * M, NOW]);
+
+  // 20 reports in one hour three hours ago fill that hour, not this one.
+  let busy = null;
+  const types = ['jam', 'accident', 'hazard', 'flood'];
+  for (let i = 0; i < HOURLY_CAP; i++) busy = noteReport(busy, types[i % 4], NOW - 3 * H + i * 2 * M, NOW);
+  assert.equal(cooldownOk(busy, 'police', NOW - 3 * H + 50 * M, NOW).ok, false);
+  assert.equal(cooldownOk(busy, 'police', NOW, NOW).ok, true);
+});
+
+test('uploads are capped per hour of arrival', () => {
+  let acc = null;
+  for (let i = 0; i < UPLOAD_HOURLY_CAP; i++) acc = noteReport(acc, 'hazard', NOW - 20 * H + i * 3 * M, NOW + i * 1000);
+  const t = NOW + UPLOAD_HOURLY_CAP * 1000;
+  const r = uploadOk(acc, t);
+  assert.equal(r.ok, false);
+  assert.equal(r.retryAfterS, 3600 - UPLOAD_HOURLY_CAP);
+  assert.equal(uploadOk(acc, NOW + H).ok, true);
+  assert.ok(acc.recentUploads.length <= UPLOAD_HOURLY_CAP);
 });
 
 test('account record holds counters and timestamps only', () => {
   const acc = noteReport(null, 'jam', NOW);
-  assert.deepEqual(Object.keys(acc).sort(), ['createdAt', 'gone', 'goneContradicted', 'lastByType', 'published', 'recentAt', 'rejected']);
+  assert.deepEqual(Object.keys(acc).sort(), ['createdAt', 'gone', 'goneContradicted', 'published', 'recentReports', 'recentUploads', 'rejected']);
   assert.equal(JSON.stringify(acc).includes('lat'), false);
 });
 

@@ -6,7 +6,7 @@ import { encodePolyline6 } from '../src/alerts/route.js';
 
 const D = 24 * 3600_000;
 const established = (store, uid) =>
-  store.putAccount({ uid, createdAt: NOW - 10 * D, published: 3, rejected: 0, gone: 0, goneContradicted: 0, lastByType: {}, recentAt: [] });
+  store.putAccount({ uid, createdAt: NOW - 10 * D, published: 3, rejected: 0, gone: 0, goneContradicted: 0, recentReports: [], recentUploads: [] });
 const camera = (clientId) => body({ type: 'camera', subtype: 'fixed', clientId });
 const BBOX = '/v1/reports?bbox=57.4,-20.3,57.6,-20.1';
 

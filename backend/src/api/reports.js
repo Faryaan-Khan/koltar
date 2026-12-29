@@ -2,7 +2,7 @@
 import { AREAS } from '../lib/geo.js';
 import { encode, withNeighbours, AREA_PRECISION } from '../lib/geohash.js';
 import { REPORT_TYPES, MAX_LIFE_FACTOR, validateReportInput } from '../reports/types.js';
-import { accountTrust, checkFix, cooldownOk, noteReport } from '../reports/abuse.js';
+import { accountTrust, checkFix, cooldownOk, noteReport, reportTimeOf, uploadOk } from '../reports/abuse.js';
 import { applyVote, findDuplicate, isPublic, newReport, publicView, voteAllowed } from '../reports/lifecycle.js';
 import { decodePolyline6, reportsAlongRoute, MAX_BUFFER_M } from '../alerts/route.js';
 import { muTime } from '../lib/time.js';
@@ -90,36 +90,44 @@ export async function createReport(req, c) {
     if (res) return res;
   }
 
+  // The report time is the fix time: a report made with no signal keeps the
+  // time it was made, and is refused once its life has ended (report_too_old).
   const fix = checkFix(value, now);
-  if (!fix.ok) throw fail(400, fix.error);
+  if (!fix.ok) throw fail(fix.error === 'report_too_old' ? 422 : 400, fix.error);
+  const at = reportTimeOf(value, now);
 
   const account = await loadAccount(store, user.uid, now);
-  const cool = cooldownOk(account, value.type, now);
+  const upload = uploadOk(account, now);
+  if (!upload.ok) throw fail(429, 'rate_limited', { retryAfterS: upload.retryAfterS });
+  const cool = cooldownOk(account, value.type, at, now);
   if (!cool.ok) throw fail(429, 'report_cooldown', { retryAfterS: cool.retryAfterS });
 
   const gh5 = encode(value.lat, value.lng, AREA_PRECISION);
   const candidates = await store.reportsInCells(withNeighbours(gh5), { since: now - maxLifeMs });
-  const dup = findDuplicate(value, candidates, now);
+  const dup = findDuplicate(value, candidates, now, at);
   if (dup) {
-    // Counted as a confirmation of the existing report.
+    // Counted as a confirmation of the existing report, as seen at the report
+    // time. A late upload older than this account's own vote changes nothing.
     const prev = (await store.votesFor(dup.id)).find((x) => x.uid === user.uid);
-    const voted = applyVote(dup, { uid: user.uid, kind: 'still_there', previousKind: prev?.kind ?? null }, now);
-    if (user.uid !== dup.uid) {
-      await store.putVote({ reportId: dup.id, uid: user.uid, kind: 'still_there', at: now, contradicted: false });
-      await contradictGoneVotes(c, dup, user.uid, now);
+    const older = prev != null && prev.at > at;
+    let voted = dup;
+    if (user.uid !== dup.uid && !older) {
+      voted = applyVote(dup, { uid: user.uid, kind: 'still_there', previousKind: prev?.kind ?? null }, at);
+      await store.putVote({ reportId: dup.id, uid: user.uid, kind: 'still_there', at, contradicted: false });
+      await contradictGoneVotes(c, dup, user.uid, at);
       if (prev?.kind === 'gone') await bumpGone(store, user.uid, now, -1);
     }
-    await store.putAccount(noteReport(account, value.type, now));
+    await store.putAccount(noteReport(account, value.type, at, now));
     const { report } = await reassess(c, voted, now, { account: accountCache(store, now) });
     await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: true, at: now });
     return json({ ok: true, report: publicView(report), merged: true }, 200);
   }
 
   const trust = accountTrust(account, now);
-  let report = newReport(value, { id: c.newId('r'), uid: user.uid, now, reporterTrust: trust, reporterPublished: account.published ?? 0 });
+  let report = newReport(value, { id: c.newId('r'), uid: user.uid, now, at, reporterTrust: trust, reporterPublished: account.published ?? 0 });
   report = { ...report, routable: false, publishedAt: report.status === 'published' ? now : null, endedAt: null, settledAt: null };
   await store.putReport(report);
-  await store.putAccount(noteReport(account, value.type, now));
+  await store.putAccount(noteReport(account, value.type, at, now));
   await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: false, at: now });
 
   const wasPublished = report.status === 'published';
