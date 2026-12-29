@@ -1,12 +1,10 @@
 """Smoke test of a running routing server with the real Mauritius data.
 
 Usage: python3 -I deploy/ci/smoke.py http://127.0.0.1:8080
-Reads ROUTING_INGEST_TOKEN from the environment for the speeds check (skipped when unset).
 Prints one line per check and exits 1 if any failed.
 """
 
 import json
-import os
 import sys
 import urllib.error
 import urllib.parse
@@ -70,13 +68,9 @@ def main(base):
     status, _, found = call(base, "GET", "/reverse?lat=-20.1609&lon=57.4989&lang=fr")
     check("reverse in Port Louis", status == 200 and bool(found.get("features")))
 
-    status, _, _ = call(base, "POST", "/internal/speeds", {"traces": []})
-    check("speeds refused without token", status in (401, 503))
-    token = os.environ.get("ROUTING_INGEST_TOKEN")
-    if token:
-        trace = {"points": [{"lat": -20.2441, "lon": 57.4893, "t": 1767052800}, {"lat": -20.2450, "lon": 57.4901, "t": 1767052806}]}
-        status, _, answer = call(base, "POST", "/internal/speeds", {"traces": [trace]}, {"Authorization": f"Bearer {token}"})
-        check("speeds accepted with token", status == 202 and answer == {"accepted": 1})
+    status, _, report = call(base, "GET", "/status")
+    check("status reports live traffic", status == 200 and report.get("traffic", {}).get("state") in ("ok", "stale", "off"),
+          json.dumps(report.get("traffic")))
 
     print(f"\n{len(failures)} failed" if failures else "\nall checks passed")
     return 1 if failures else 0

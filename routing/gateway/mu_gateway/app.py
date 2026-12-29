@@ -1,12 +1,11 @@
 """HTTP front of the routing server (docs/api.md).
 
-POST /route, GET /search, GET /reverse, POST /internal/speeds, GET /health, GET /status.
+POST /route, GET /search, GET /reverse, GET /health, GET /status.
 Standard library only: ``ThreadingHTTPServer`` with one handler class.
 """
 
 from __future__ import annotations
 
-import hmac
 import json
 import logging
 import time
@@ -21,13 +20,11 @@ from mu_search.service import pick_lang
 from . import routing, upstream
 from .closures import ClosurePoller, ClosureStore
 from .config import Settings
-from .speeds import BadTraces, SinkBusy, SpeedSink, load_sink, parse_traces
 from .traffic import TrafficStatus, load_job
 
 log = logging.getLogger("mu_gateway")
 
 MAX_ROUTE_BODY = 256 * 1024
-MAX_SPEEDS_BODY = 8 * 1024 * 1024
 
 
 class Gateway:
@@ -37,7 +34,6 @@ class Gateway:
         self,
         settings: Settings,
         closures: ClosureStore | None = None,
-        sink: SpeedSink | None = None,
         search: SearchService | None = None,
         photon: PhotonClient | None = None,
         traffic: TrafficStatus | None = None,
@@ -47,7 +43,6 @@ class Gateway:
         self.photon = photon or PhotonClient(settings.photon_url, timeout=2.0)
         self.search = search or SearchService(self.photon, LocalIndex.load(settings.local_names))
         self.closures = closures or ClosureStore(max_stale_s=settings.closures_max_stale_s)
-        self.sink = sink or load_sink(settings.speed_sink, settings.valhalla_url)
         if traffic is None:
             traffic = TrafficStatus(load_job(settings.traffic_job, settings.valhalla_url), settings.traffic_status)
         self.traffic = traffic
@@ -67,7 +62,6 @@ class Gateway:
         if self.poller:
             self.poller.stop()
         self.traffic.close()
-        self.sink.close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -90,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        if self.gateway.settings.cors_origin and not self.path.startswith("/internal/"):
+        if self.gateway.settings.cors_origin:
             self.send_header("Access-Control-Allow-Origin", self.gateway.settings.cors_origin)
             self.send_header("Access-Control-Expose-Headers", "X-Closures-Applied")
         for key, value in (headers or {}).items():
@@ -153,15 +147,13 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/route":
             self._route()
-        elif path == "/internal/speeds":
-            self._speeds()
         else:
             self._error(404, "not found")
 
     def do_OPTIONS(self) -> None:
         self._begin()
         self.send_response(204)
-        if self.gateway.settings.cors_origin and not self.path.startswith("/internal/"):
+        if self.gateway.settings.cors_origin:
             self.send_header("Access-Control-Allow-Origin", self.gateway.settings.cors_origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -269,40 +261,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _photon_answers(self) -> bool:
         return _photon_ok(self.gateway.settings.photon_url)
-
-    def _authorised(self) -> bool:
-        token = self.gateway.settings.ingest_token
-        if not token:
-            self._error(503, "speed ingest is not configured")
-            return False
-        header = self.headers.get("Authorization") or ""
-        scheme, _, given = header.partition(" ")
-        if scheme.lower() != "bearer" or not hmac.compare_digest(given.strip().encode(), token.encode()):
-            self._error(401, "missing or wrong bearer token", {"WWW-Authenticate": 'Bearer realm="routing"'})
-            return False
-        return True
-
-    def _speeds(self) -> None:
-        if not self._authorised():
-            self.close_connection = True
-            return
-        body = self._read_json(MAX_SPEEDS_BODY)
-        if self._responded():
-            return
-        try:
-            traces, dropped = parse_traces(body)
-        except BadTraces as exc:
-            self._error(400, str(exc))
-            return
-        if traces:
-            try:
-                self.gateway.sink.submit(traces)
-            except SinkBusy:
-                self._error(503, "speed ingest busy, retry later", {"Retry-After": "60"})
-                return
-        if dropped:
-            log.info("speeds: %d traces accepted, %d dropped", len(traces), dropped)
-        self._json(202, {"accepted": len(traces)})
 
     def _health(self) -> None:
         gw = self.gateway

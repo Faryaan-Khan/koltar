@@ -26,8 +26,6 @@ class Settings:
     photon_url: str = "http://localhost:2322"
     backend_url: str | None = None
     local_names: str = "local-names.resolved.json"
-    ingest_token: str | None = None
-    speed_sink: str | None = None
     traffic_job: str | None = None
     traffic_status: str | None = None
     closures_interval_s: float = 60.0
@@ -47,8 +45,6 @@ class Settings:
             photon_url=env.get("PHOTON_URL") or cls.photon_url,
             backend_url=env.get("API_URL") or env.get("BACKEND_URL") or None,
             local_names=env.get("LOCAL_NAMES") or cls.local_names,
-            ingest_token=env.get("ROUTING_INGEST_TOKEN") or None,
-            speed_sink=env.get("SPEED_SINK") or None,
             traffic_job=env.get("TRAFFIC_JOB") or None,
             traffic_status=env.get("TRAFFIC_STATUS") or _status_beside(env.get("TRAFFIC_TAR")),
             closures_interval_s=_float(env, "CLOSURES_INTERVAL_S", cls.closures_interval_s),
