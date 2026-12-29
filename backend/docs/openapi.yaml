@@ -640,8 +640,8 @@ components:
       required: [id, kind, level, area, issuedAt, expiresAt, severity, drivingImpact, headline, advice]
       properties:
         id: { type: string, example: w_cyclone_mauritius_alvin }
-        kind: { type: string, enum: [cyclone, rain] }
-        level: { type: string, enum: [class_1, class_2, class_3, class_4, termination, heavy, torrential] }
+        kind: { type: string, enum: [cyclone, rain], description: Stable; new kinds may be added. Clients ignore warnings of a kind they do not know. }
+        level: { type: string, enum: [class_1, class_2, class_3, class_4, termination, heavy, torrential], description: Stable; new levels may be added. Clients ignore a level they do not know and still show the warning text. }
         area: { type: string, enum: [mauritius, rodrigues] }
         system: { type: [string, 'null'] }
         issuedAt: { $ref: '#/components/schemas/TimeOrNull' }

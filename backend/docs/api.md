@@ -120,6 +120,7 @@ Active official warnings (cyclone classes, heavy and torrential rain) from the M
 }
 ```
 `kind`: `cyclone` (`level`: `class_1` … `class_4`, `termination`) or `rain` (`level`: `heavy`, `torrential`). `area`: `mauritius` | `rodrigues`.
+These `kind` and `level` values are stable: they keep their meaning and are never renamed. New ones may be added (another MMS warning type, or a new level for an existing kind) without a new API version, so the app must ignore a warning whose `kind` it does not know, and ignore a `level` it does not know on a known kind: it still shows that warning's `headline` and `advice`, but applies no level-specific rule of its own, so a new cyclone level is never hidden. Unknown `severity` and `drivingImpact` values are ignored the same way.
 `source`: `mms-cap` (MMS CAP feed), `mms-html` (bulletin pages, fallback) or `null` when neither could be read; in that case the app shows "warnings unavailable", never "no warnings".
 `id` stays the same while a warning changes level (`w_cyclone_<area>_<storm name or season>`, `w_rain_<area>_<start day>`). `system` is the storm name when MMS gives one. `severity` is CAP-style (`Minor` … `Extreme`); `drivingImpact` is `none` | `caution` | `avoid` | `stay_home`. `expiresAt` is `null` when the source gives no end time. See `docs/warnings-source.md`.
 
