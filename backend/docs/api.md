@@ -2,7 +2,7 @@
 
 Base URL: `https://<worker host>/v1`. JSON in and out (UTF-8). Times are ISO 8601 with offset; the server writes Mauritius Time (`+04:00`). Coordinates are WGS 84 `{ "lat": -20.16, "lng": 57.50 }`.
 
-Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 409, 413 or 429 (`Retry-After` header on 429). Error codes are stable; the app translates them, the server never sends French text for errors.
+Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 409, 413, 422 or 429 (`Retry-After` header on 429). Error codes are stable; the app translates them, the server never sends French text for errors.
 
 Languages: every user-facing text the server produces is sent in both languages as `{ "en": "...", "fr": "..." }`. The app picks one.
 
@@ -136,7 +136,11 @@ Atom feed of published road incidents and official warnings, each a CAP 1.2 docu
   "until": null
 }
 ```
-`fix` is the phone's GPS fix when the button was pressed; the report must be within 500 m of it and the fix less than 2 min old. `clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice.
+`fix` is the phone's GPS fix when the button was pressed; the report must be within 500 m of it. `fix.at` is the report time: the report's `createdAt`, and its life runs from it.
+
+Reports made with no signal: the app keeps the report in its queue with the fix it had when the button was pressed and sends it unchanged when signal returns. The server accepts it while `fix.at` is at most 24 h before arrival and the report's life has not ended (`fix.at` + the type's life, or `until` for a closure that has one); otherwise it answers `422` `report_too_old` and the app drops it. `fix.at` more than 30 s in the future is `400` `stale_fix`. A late report that matches a report still on the map counts as a confirmation of it as seen at `fix.at`; one with under 5 min of life left is published but not pushed.
+
+`clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice: a retry with the same `clientId` returns the original answer, even after the report has ended.
 `until` is accepted only for `closure`: ISO 8601, in the future and at most 7 days ahead (longer works go through admin closures).
 Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending" }, "merged": false }`. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
 
@@ -155,9 +159,11 @@ Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "publish
 | `invalid_until` | 400 | `until` on a type other than `closure`, not a time, in the past or more than 7 days ahead |
 | `out_of_area` | 400 | Report or fix outside Mauritius and Rodrigues |
 | `too_far_from_fix` | 400 | Report more than 500 m from the fix (vote: more than 1 km) |
-| `stale_fix` | 400 | Fix more than 2 min old, or more than 30 s in the future |
+| `stale_fix` | 400 | Fix more than 30 s in the future (vote: also more than 2 min old) |
+| `report_too_old` | 422 | `fix.at` more than 24 h before arrival, or the report's life already over when it arrived; drop it from the queue |
 | `poor_accuracy` | 400 | Fix accuracy worse than 100 m |
-| `rate_limited` | 429 | Same-type cooldown or hourly cap reached; see `Retry-After` |
+| `report_cooldown` | 429 | Same-type cooldown or hourly cap, measured on report times; drop the report, it will not be accepted later. `Retry-After` is the wait before a new report of that type |
+| `rate_limited` | 429 | Request, vote or upload limit (see Rate limits); keep the report queued and retry after `Retry-After` |
 | `report_not_active` | 409 | Vote on a report that has expired or been taken down |
 
 ### `POST /v1/devices`
