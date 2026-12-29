@@ -50,8 +50,9 @@ Mauritius extract is a few tens of MB, `mauritius.pmtiles` should land in the
 same range (most of it is buildings at zoom 14) and `rodrigues.pmtiles` a few MB.
 
 `build.sh` runs `scripts/check_pmtiles.py` on each pack and stops if a pack is
-empty, is not a vector tileset, lies outside its box, misses a layer, or if
-`mu` has no road with ref `M1` or no `name:fr` on its places.
+empty, is not a vector tileset, lies outside its box, misses a layer, has a
+layer outside the Protomaps v4 set, or if the Mauritius pack has no road with
+ref `M1` or no `name:fr` on its places.
 
 To test the whole pipeline without real data:
 
@@ -168,24 +169,30 @@ To refresh the sprite after changing a shield: `python3 tiles/style-draft/make_s
 
 ## Schema
 
-`schema/basemap.yml` is a Planetiler custom map schema. Layer and attribute
-names follow the Protomaps basemap conventions, with extra attributes for
-driving. Zoom levels are the lowest zoom a feature appears at; tiles go up to
+`schema/basemap.yml` is a Planetiler custom map schema. The layers are exactly
+the Protomaps basemap v4 set (earth, water, landuse, roads, buildings, places,
+pois, boundaries, transit), so any Protomaps-compatible style can draw the packs.
+Attribute names follow Protomaps, with extra attributes on roads for driving.
+`check_style.py` fails if the schema gains or loses a layer, and `build.sh`
+fails if a built pack holds a layer outside that set. Zoom levels are the lowest zoom a feature appears at; tiles go up to
 zoom 14 and MapLibre overzooms past that.
 
 | Layer | Features | Attributes |
 |---|---|---|
 | `earth` | land (OSM land polygons) | `kind` |
-| `water` | lakes, reservoirs, river areas, coral reefs (`kind=reef`) | `kind`, `water`, `name`, `name:en`, `name:fr` |
-| `waterways` | rivers, streams, canals | `kind`, names from z12 |
+| `water` | polygons: lakes, reservoirs, river areas, coral reefs (`kind=reef`); lines: rivers, streams, canals, drains (`kind` is the `waterway` value, names from z12) | `kind`, `water`, `name`, `name:en`, `name:fr` |
 | `landuse` | farmland (`crop=sugarcane`), forest, beach, parks, towns, airports, national parks | `kind` (OSM value), `category` (OSM key), `crop` |
 | `buildings` | buildings, z14 | `kind` |
 | `roads` | `highway=*` from motorway (z5) to paths (z14) | `kind` (highway class, `_link` removed), `link`, `ref` (z7+, several refs joined with ` / `), `oneway` (1 with the drawn direction, -1 against, 0 both ways; set on roundabouts and motorways), `roundabout`, `bridge`, `tunnel`, `layer`, `unpaved`, names from z11 |
+| `boundaries` | administrative borders as lines: country (z0), Rodrigues and other level 3-4 areas (z6), districts (z8), municipalities and village councils (z10) | `kind` (`country`, `region`, `county`, `locality`), `kind_detail` (`admin_level`), `maritime` |
 | `transit` | rail and Metro Express (`kind=light_rail`), ferry routes (`kind=ferry`), runways and taxiways | `kind`, `bridge`, `tunnel`, names |
 | `pois` | fuel, hospitals, police, Metro and bus stations, ferry terminals, malls, supermarkets, beaches, peaks, speed cameras and more | `kind`, `category`, `station` (`light_rail` for Metro Express stations), `ele`, names |
 | `places` | city (z6), towns and islands (z8), villages (z10), suburbs and islets (z12), localities (z13) | `kind`, `population`, `capital`, names |
 
-Names are `name`, `name:en` and `name:fr`. Unnamed places are dropped. Test cases
+Names are `name`, `name:en` and `name:fr`. Unnamed places are dropped.
+Planetiler's YAML schema reads tags on ways, not relation membership, so a
+border shows only where its ways carry `boundary=administrative` and
+`admin_level`; borders mapped only on relations need a Java profile. Test cases
 for the schema sit at the end of the file under `examples:` and run with
 `java -jar planetiler.jar verify tiles/schema/basemap.yml`.
 

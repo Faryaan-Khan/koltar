@@ -52,7 +52,8 @@ declare -A BOUNDS=(
   [mu]="57.20,-20.62,57.90,-19.75"
   [rod]="63.20,-19.90,63.60,-19.55"
 )
-# Layers each pack must contain, and values the app relies on.
+# Layers each pack must contain, and values the app relies on. Every layer name
+# must be one of the Protomaps basemap v4 set (checked with --only-protomaps).
 declare -A LAYERS=(
   [mu]="earth,water,landuse,roads,transit,pois,places"
   [rod]="earth,roads,places"
@@ -145,6 +146,7 @@ for island in "${ISLANDS[@]}"; do
     "$PYTHON" -I "$CHECK" "$target" \
       --bbox "${BOUNDS[$island]}" \
       --layers "${LAYERS[$island]}" \
+      --only-protomaps \
       ${EXPECT[$island]} \
       --summary "$OUT/${FILE[$island]}.json"
   fi

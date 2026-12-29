@@ -195,12 +195,22 @@
       "type": "fill",
       "source-layer": "water",
       "filter": [
-        "!=",
+        "all",
         [
-          "get",
-          "kind"
+          "==",
+          [
+            "geometry-type"
+          ],
+          "Polygon"
         ],
-        "reef"
+        [
+          "!=",
+          [
+            "get",
+            "kind"
+          ],
+          "reef"
+        ]
       ],
       "paint": {
         "fill-color": "#0f1d29"
@@ -212,12 +222,22 @@
       "type": "fill",
       "source-layer": "water",
       "filter": [
-        "==",
+        "all",
         [
-          "get",
-          "kind"
+          "==",
+          [
+            "geometry-type"
+          ],
+          "Polygon"
         ],
-        "reef"
+        [
+          "==",
+          [
+            "get",
+            "kind"
+          ],
+          "reef"
+        ]
       ],
       "paint": {
         "fill-color": "#163242",
@@ -228,8 +248,15 @@
     {
       "id": "waterways",
       "type": "line",
-      "source-layer": "waterways",
+      "source-layer": "water",
       "minzoom": 10,
+      "filter": [
+        "==",
+        [
+          "geometry-type"
+        ],
+        "LineString"
+      ],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
@@ -365,6 +392,60 @@
           0.5,
           16,
           1
+        ]
+      },
+      "source": "base"
+    },
+    {
+      "id": "boundaries",
+      "type": "line",
+      "source-layer": "boundaries",
+      "minzoom": 8,
+      "filter": [
+        "all",
+        [
+          "!=",
+          [
+            "get",
+            "maritime"
+          ],
+          true
+        ],
+        [
+          "match",
+          [
+            "get",
+            "kind"
+          ],
+          [
+            "region",
+            "county"
+          ],
+          true,
+          false
+        ]
+      ],
+      "layout": {
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#4f5566",
+        "line-dasharray": [
+          3,
+          2
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          8,
+          0.6,
+          14,
+          1.4
         ]
       },
       "source": "base"
@@ -4006,11 +4087,21 @@
     {
       "id": "label-waterways",
       "type": "symbol",
-      "source-layer": "waterways",
+      "source-layer": "water",
       "minzoom": 13,
       "filter": [
-        "has",
-        "name"
+        "all",
+        [
+          "==",
+          [
+            "geometry-type"
+          ],
+          "LineString"
+        ],
+        [
+          "has",
+          "name"
+        ]
       ],
       "layout": {
         "symbol-placement": "line",
@@ -4045,6 +4136,13 @@
       "minzoom": 11,
       "filter": [
         "all",
+        [
+          "==",
+          [
+            "geometry-type"
+          ],
+          "Polygon"
+        ],
         [
           "has",
           "name"

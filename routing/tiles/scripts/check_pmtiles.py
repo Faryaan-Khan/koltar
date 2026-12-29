@@ -2,8 +2,9 @@
 """Check a built PMTiles basemap before it is published.
 
 Reads the PMTiles v3 header, metadata and every tile, then fails (exit 1) when
-the file is empty, is not a vector tileset, lies outside the expected box, or
-is missing a layer or a value the app depends on.
+the file is empty, is not a vector tileset, lies outside the expected box, is
+missing a layer or a value the app depends on, or (with --only-protomaps) has a
+layer outside the Protomaps basemap v4 set.
 
 Examples:
   check_pmtiles.py build/tiles/mauritius.pmtiles --bbox 57.20,-20.62,57.90,-19.75 \
@@ -23,6 +24,8 @@ import zlib
 HEADER_LEN = 127
 COMPRESSION = {0: "unknown", 1: "none", 2: "gzip", 3: "brotli", 4: "zstd"}
 TILE_TYPE = {0: "unknown", 1: "mvt", 2: "png", 3: "jpeg", 4: "webp", 5: "avif"}
+# Layer names of the Protomaps basemap v4 schema, the set the app and styles expect.
+PROTOMAPS_LAYERS = ("earth", "water", "landuse", "roads", "buildings", "places", "pois", "boundaries", "transit")
 
 
 class CheckError(Exception):
@@ -203,7 +206,7 @@ def parse_bbox(text):
     return parts
 
 
-def check(path, bbox=None, layers=(), expects=(), max_values=50):
+def check(path, bbox=None, layers=(), expects=(), max_values=50, only_protomaps=False):
     size = os.path.getsize(path)
     if size == 0:
         raise CheckError("file is empty")
@@ -247,6 +250,10 @@ def check(path, bbox=None, layers=(), expects=(), max_values=50):
         if layer_stats.get(name, {}).get("features", 0) == 0:
             problems.append(f"layer '{name}' has no features")
 
+    if only_protomaps:
+        for name in sorted((meta_layers | set(layer_stats)) - set(PROTOMAPS_LAYERS) - {None}):
+            problems.append(f"layer '{name}' is not a Protomaps basemap v4 layer")
+
     for expect in expects:
         target, _, wanted = expect.partition("=")
         layer, _, key = target.partition(".")
@@ -282,11 +289,14 @@ def main(argv=None):
     parser.add_argument("--layers", default="", help="comma list of layers that must have features")
     parser.add_argument("--expect", action="append", default=[],
                         help="layer.key (key present) or layer.key=value (value present); repeatable")
+    parser.add_argument("--only-protomaps", action="store_true",
+                        help="fail on any layer outside the Protomaps basemap v4 set")
     parser.add_argument("--summary", help="write the summary as JSON to this file")
     args = parser.parse_args(argv)
 
     try:
-        summary, problems = check(args.pmtiles, args.bbox, [l for l in args.layers.split(",") if l], args.expect)
+        summary, problems = check(args.pmtiles, args.bbox, [l for l in args.layers.split(",") if l], args.expect,
+                                  only_protomaps=args.only_protomaps)
     except (CheckError, OSError, ValueError) as exc:
         print(f"FAIL {args.pmtiles}: {exc}", file=sys.stderr)
         return 1

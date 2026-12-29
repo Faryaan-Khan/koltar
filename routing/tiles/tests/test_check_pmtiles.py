@@ -111,6 +111,16 @@ class CheckPmtilesTest(unittest.TestCase):
         _, problems = check_pmtiles.check(self.path, MU_BOX, ["pois"], ["roads.ref=M3", "roads.tunnel"])
         self.assertEqual(len(problems), 4, problems)
 
+    def test_layer_outside_protomaps_set_fails(self):
+        layers = SAMPLE_LAYERS + [{"name": "waterways", "features": [
+            {"geometry": "LINESTRING(0 0,100 100)", "properties": {"kind": "river"}}]}]
+        write_pmtiles(self.path, layers)
+        _, problems = check_pmtiles.check(self.path, MU_BOX, only_protomaps=True)
+        self.assertEqual(problems, ["layer 'waterways' is not a Protomaps basemap v4 layer"])
+        write_pmtiles(self.path, SAMPLE_LAYERS)
+        _, problems = check_pmtiles.check(self.path, MU_BOX, only_protomaps=True)
+        self.assertEqual(problems, [])
+
     def test_bounds_outside_box_fail(self):
         # Rodrigues bounds checked against the main island box
         write_pmtiles(self.path, SAMPLE_LAYERS, bounds=(63.20, -19.90, 63.60, -19.55))

@@ -7,10 +7,11 @@
 # Check the examples at the end of this file with:
 #   java -jar planetiler.jar verify tiles/schema/basemap.yml
 #
-# Layer and attribute names follow the Protomaps basemap conventions (earth,
-# water, landuse, roads, transit, pois, places, `kind`, `name:xx`) with extra
-# attributes the app needs: road refs for shields, roundabouts, oneway
-# direction, Metro Express stations and ferry routes.
+# Layers are exactly the Protomaps basemap v4 set: earth, water, landuse, roads,
+# buildings, places, pois, boundaries, transit. Attributes follow Protomaps
+# (`kind`, `name`, `name:xx`) with extra ones the app needs on roads: `ref` for
+# shields, `roundabout`, `oneway` direction, `bridge` and `tunnel`; plus Metro
+# Express stations and ferry routes.
 # The full list of layers and attributes is in tiles/README.md.
 
 schema_name: Mauritius basemap
@@ -47,7 +48,8 @@ layers:
     - key: kind
       value: earth
 
-# Lakes, reservoirs, river areas and the coral reefs around both islands.
+# Lakes, reservoirs, river areas and the coral reefs around both islands (polygons),
+# and rivers, streams and canals (lines).
 - id: water
   features:
   - source: osm
@@ -74,10 +76,7 @@ layers:
       tag_value: name:en
     - key: name:fr
       tag_value: name:fr
-
-# Rivers, streams and canals as lines.
-- id: waterways
-  features:
+  # Rivers, streams and canals as lines in the same layer, as Protomaps does.
   - source: osm
     geometry: line
     include_when:
@@ -247,6 +246,50 @@ layers:
     - key: name:fr
       tag_value: name:fr
       min_zoom: 11
+
+# Administrative boundaries as lines: the country, Rodrigues, districts and
+# municipalities. Planetiler's YAML schema reads tags on ways only, so a border
+# shows where its ways carry boundary=administrative and admin_level.
+- id: boundaries
+  features:
+  - source: osm
+    geometry: line
+    include_when:
+      boundary: administrative
+      admin_level: ["2", "3", "4", "5", "6", "7", "8"]
+    min_zoom:
+      default_value: 10
+      overrides:
+        0:
+          admin_level: "2"
+        6:
+          admin_level: ["3", "4"]
+        8:
+          admin_level: ["5", "6"]
+    attributes:
+    - key: kind
+      value:
+        match:
+        - if:
+            admin_level: "2"
+          value: country
+        - if:
+            admin_level: ["3", "4"]
+          value: region
+        - if:
+            admin_level: ["5", "6"]
+          value: county
+        - if:
+            admin_level: ["7", "8"]
+          value: locality
+    - key: kind_detail
+      type: integer
+      tag_value: admin_level
+    - key: maritime
+      type: boolean
+      value: true
+      include_when:
+        maritime: "yes"
 
 # Rail (Metro Express light rail), ferry routes and runways.
 - id: transit
@@ -560,6 +603,33 @@ examples:
       kind: farmland
       category: landuse
       crop: sugarcane
+- name: river is a line in the water layer
+  input:
+    source: osm
+    geometry: line
+    tags:
+      waterway: river
+      name: Grande Rivière Nord-Ouest
+  output:
+    layer: water
+    min_zoom: 10
+    allow_extra_tags: true
+    tags:
+      kind: river
+- name: district boundary
+  input:
+    source: osm
+    geometry: line
+    tags:
+      boundary: administrative
+      admin_level: "5"
+  output:
+    layer: boundaries
+    min_zoom: 8
+    allow_extra_tags: true
+    tags:
+      kind: county
+      kind_detail: 5
 - name: speed camera
   input:
     source: osm

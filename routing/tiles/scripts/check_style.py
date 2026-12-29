@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check that the draft map styles match the tile schema and the sprite.
 
+- the schema has exactly the Protomaps basemap v4 layers
 - every source-layer a style draws is a layer in tiles/schema/basemap.yml
 - every attribute a style reads with get/has is produced for that layer
 - every icon a style names is in the sprite
@@ -22,6 +23,7 @@ TILES = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__))
 SCHEMA = os.path.join(TILES, "schema", "basemap.yml")
 STYLE_DIR = os.path.join(TILES, "style-draft")
 THEMES = ("day", "night")
+PROTOMAPS_LAYERS = {"earth", "water", "landuse", "roads", "buildings", "places", "pois", "boundaries", "transit"}
 
 
 def schema_attributes():
@@ -61,6 +63,9 @@ def icon_names(expr, found):
 def main():
     problems = []
     attrs = schema_attributes()
+    if set(attrs) != PROTOMAPS_LAYERS:
+        extra, missing = sorted(set(attrs) - PROTOMAPS_LAYERS), sorted(PROTOMAPS_LAYERS - set(attrs))
+        problems.append(f"schema layers differ from the Protomaps v4 set (extra {extra}, missing {missing})")
 
     with open(os.path.join(STYLE_DIR, "sprite", "mu.json"), encoding="utf-8") as f:
         sprite = set(json.load(f))

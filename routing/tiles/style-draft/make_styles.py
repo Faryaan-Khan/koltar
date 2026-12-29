@@ -81,6 +81,7 @@ PALETTES = {
             "path": "#a8977a",
         },
         "rail": "#8c8d96",
+        "boundary": "#a7a2b5",
         "metro": "#7a4fa3",
         "ferry": "#3d7da7",
         "runway": "#cdd2d9",
@@ -152,6 +153,7 @@ PALETTES = {
             "path": "#5a5446",
         },
         "rail": "#5d6370",
+        "boundary": "#4f5566",
         "metro": "#9c78c4",
         "ferry": "#3f7fa9",
         "runway": "#2c333c",
@@ -176,6 +178,10 @@ PALETTES = {
         "oneway": "oneway-night",
     },
 }
+
+# Water polygons and waterway lines share the water layer, as in Protomaps.
+AREA = ["==", ["geometry-type"], "Polygon"]
+LINE = ["==", ["geometry-type"], "LineString"]
 
 ROAD_KINDS = ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service", "track"]
 MINOR_KINDS = ["unclassified", "residential", "living_street", "road", "busway"]
@@ -287,10 +293,11 @@ def layers_for(src, p, lang):
          "paint": {"fill-color": landuse_colour(p),
                    "fill-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 10, 1]}},
         {"id": "water", "type": "fill", "source-layer": "water",
-         "filter": ["!=", ["get", "kind"], "reef"], "paint": {"fill-color": p["water"]}},
-        {"id": "water-reef", "type": "fill", "source-layer": "water", "filter": ["==", ["get", "kind"], "reef"],
+         "filter": ["all", AREA, ["!=", ["get", "kind"], "reef"]], "paint": {"fill-color": p["water"]}},
+        {"id": "water-reef", "type": "fill", "source-layer": "water",
+         "filter": ["all", AREA, ["==", ["get", "kind"], "reef"]],
          "paint": {"fill-color": p["reef"], "fill-outline-color": p["reef_line"]}},
-        {"id": "waterways", "type": "line", "source-layer": "waterways", "minzoom": 10,
+        {"id": "waterways", "type": "line", "source-layer": "water", "minzoom": 10, "filter": LINE,
          "layout": {"line-cap": "round", "line-join": "round"},
          "paint": {"line-color": p["waterway"],
                    "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 10, 0.6, 14,
@@ -306,6 +313,15 @@ def layers_for(src, p, lang):
         {"id": "buildings", "type": "fill", "source-layer": "buildings", "minzoom": 14,
          "paint": {"fill-color": p["building"], "fill-outline-color": p["building_line"],
                    "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0.5, 16, 1]}},
+    ]
+
+    stages["boundaries"] = [
+        {"id": "boundaries", "type": "line", "source-layer": "boundaries", "minzoom": 8,
+         "filter": ["all", ["!=", ["get", "maritime"], True],
+                    ["match", ["get", "kind"], ["region", "county"], True, False]],
+         "layout": {"line-join": "round"},
+         "paint": {"line-color": p["boundary"], "line-dasharray": [3, 2],
+                   "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 14, 1.4]}},
     ]
 
     stages["tunnels"] = [
@@ -368,13 +384,13 @@ def layers_for(src, p, lang):
     ]
 
     stages["labels"] = [
-        {"id": "label-waterways", "type": "symbol", "source-layer": "waterways", "minzoom": 13,
-         "filter": ["has", "name"],
+        {"id": "label-waterways", "type": "symbol", "source-layer": "water", "minzoom": 13,
+         "filter": ["all", LINE, ["has", "name"]],
          "layout": {"symbol-placement": "line", "text-field": label_name(lang), "text-font": FONT_ITALIC,
                     "text-size": 11, "text-letter-spacing": 0.05},
          "paint": {"text-color": p["water_text"], "text-halo-color": p["halo"], "text-halo-width": 1}},
         {"id": "label-water", "type": "symbol", "source-layer": "water", "minzoom": 11,
-         "filter": ["all", ["has", "name"], ["!=", ["get", "kind"], "reef"]],
+         "filter": ["all", AREA, ["has", "name"], ["!=", ["get", "kind"], "reef"]],
          "layout": {"text-field": label_name(lang), "text-font": FONT_ITALIC, "text-size": 12,
                     "text-max-width": 8},
          "paint": {"text-color": p["water_text"], "text-halo-color": p["halo"], "text-halo-width": 1}},
