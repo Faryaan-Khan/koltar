@@ -35,7 +35,12 @@ test('signature round trip and tampered body', async () => {
   assert.equal(b64urlDecode(sig).length, 64);
   assert.equal(await verifyBody(BODY, sig, pub), true);
   assert.equal(await verifyBody(BODY.replace('fermée', 'ouverte'), sig, pub), false);
-  assert.equal(await verifyBody(BODY, sig.slice(0, -2) + 'AA', pub), false);
+  // Flip one bit of the signature. Writing zeros over its last characters
+  // changes nothing when the last byte is already 0, which for Ed25519 (the
+  // top four bits of that byte are always 0) happens one time in 16.
+  const flipped = b64urlDecode(sig);
+  flipped[10] ^= 1;
+  assert.equal(await verifyBody(BODY, b64url(flipped), pub), false);
   assert.equal(await verifyBody(BODY, 'not base64!', pub), false);
 });
 
