@@ -1,3 +1,8 @@
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -114,10 +119,10 @@ abstract class DownloadVerifiedFile : DefaultTask() {
         val target = file.get().asFile
         target.parentFile.mkdirs()
         val partial = File(target.parentFile, target.name + ".part")
-        java.net.URI(url.get()).toURL().openStream().use { input ->
+        URI(url.get()).toURL().openStream().use { input ->
             partial.outputStream().use { input.copyTo(it) }
         }
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val digest = MessageDigest.getInstance("SHA-256")
         partial.inputStream().use { input ->
             val buffer = ByteArray(1 shl 16)
             while (true) {
@@ -131,8 +136,8 @@ abstract class DownloadVerifiedFile : DefaultTask() {
             partial.delete()
             throw GradleException("${url.get()} has SHA-256 $actual, expected ${sha256.get()}")
         }
-        java.nio.file.Files.move(
-            partial.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        Files.move(
+            partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
         )
     }
 }
@@ -157,7 +162,7 @@ abstract class ExtractInterFont : DefaultTask() {
         out.deleteRecursively()
         File(out, "font").mkdirs()
         File(out, "raw").mkdirs()
-        java.util.zip.ZipFile(archive.get().asFile).use { zip ->
+        ZipFile(archive.get().asFile).use { zip ->
             fun entry(name: String) = zip.getEntry(name) ?: throw GradleException("$name is missing from the Inter archive")
             val licence = zip.getInputStream(entry("LICENSE.txt")).bufferedReader().use { it.readText() }
             if (!licence.contains("SIL OPEN FONT LICENSE Version 1.1")) {
