@@ -69,12 +69,17 @@ data class Report(
 
     /**
      * Direction of the traffic the report applies to, in degrees: the reporter's heading, turned
-     * by 180° for an [ReportSide.OTHER_SIDE] report. Null when the heading is unknown.
+     * by 180° for an [ReportSide.OTHER_SIDE] report. Null when the heading is unknown or the
+     * report covers both directions ([ReportSide.BOTH]).
      */
     val appliesToHeadingDeg: Double?
         get() {
             val h = headingDeg ?: return null
-            return if (side == ReportSide.OTHER_SIDE) (h + 180.0) % 360.0 else h
+            return when (side) {
+                ReportSide.BOTH -> null
+                ReportSide.OTHER_SIDE -> (h + 180.0) % 360.0
+                else -> h
+            }
         }
 
     /** Last moment a refinement is accepted, or null when it is not known (not the reporter's own answer). */

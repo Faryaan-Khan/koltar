@@ -730,4 +730,9 @@
     <string name="voice_mute">Mute</string>
     <string name="voice_on">Voice on</string>
     <string name="where_to">Where are you going?</string>
+    <string name="sub_haz_fog">Fog</string>
+    <string name="sub_haz_slippery">Slippery road</string>
+    <string name="sub_haz_lane">Lane blocked</string>
+    <string name="cl_both">Both directions</string>
+    <string name="cl_both_sent">Road closed in both directions</string>
 </resources>

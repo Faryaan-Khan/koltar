@@ -48,12 +48,14 @@ enum class ReportType(
 
     /**
      * The sides a driver may pick for this type: police on either carriageway, an accident on
-     * the other one (leaving it unset means the driver's own side). Empty for every other type.
+     * the other one (leaving it unset means the driver's own side), a closure on either
+     * carriageway or both. Empty for every other type.
      */
     val sides: List<ReportSide>
         get() = when (this) {
             POLICE -> listOf(ReportSide.MY_SIDE, ReportSide.OTHER_SIDE)
             ACCIDENT -> listOf(ReportSide.OTHER_SIDE)
+            CLOSURE -> listOf(ReportSide.MY_SIDE, ReportSide.OTHER_SIDE, ReportSide.BOTH)
             else -> emptyList()
         }
 
@@ -72,13 +74,14 @@ enum class ReportType(
 }
 
 /**
- * Which carriageway a police or accident report is on, as the driver saw it. [OTHER_SIDE]
- * reports apply to traffic going the other way, so their direction is the reporter's heading
- * turned by 180°.
+ * Which carriageway a police, accident or closure report is on, as the driver saw it.
+ * [OTHER_SIDE] reports apply to traffic going the other way, so their direction is the
+ * reporter's heading turned by 180°. [BOTH] is for a closure of the whole road.
  */
 enum class ReportSide(val wireId: String) {
     MY_SIDE("my_side"),
-    OTHER_SIDE("other_side");
+    OTHER_SIDE("other_side"),
+    BOTH("both");
 
     companion object {
         fun fromWireId(id: String?): ReportSide? = entries.firstOrNull { it.wireId == id }
