@@ -97,7 +97,7 @@ test('reportText in English and French', () => {
   });
   const later = Date.parse('2027-01-02T07:30:00+04:00');
   assert.deepEqual(reportText({ type: 'closure', subtype: 'closed', createdAt: NOW, until: later }), {
-    en: 'Road closed until 02/01 07:30',
-    fr: 'Route fermée jusqu’à 02/01 à 07h30',
+    en: 'Road closed until 07:30 on 02/01',
+    fr: 'Route fermée jusqu’au 02/01 à 07h30',
   });
 });

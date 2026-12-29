@@ -7,7 +7,8 @@
 // The mapping tables are documented in docs/alerts.md; keep both in step.
 import { AREAS, areaOf } from '../lib/geo.js';
 import { encode, MAP_PRECISION } from '../lib/geohash.js';
-import { muTime, toMs } from '../lib/time.js';
+import { muTime, toMs, frTime } from '../lib/time.js';
+import { levelInfo } from '../warnings/levels.js';
 import { radiusFor } from './targeting.js';
 
 export const CAP_NS = 'urn:oasis:names:tc:emergency:cap:1.2';
@@ -29,24 +30,30 @@ export function xmlEscape(s) {
 // restricted characters.
 const capToken = (s) => String(s ?? '').replace(/[\s,<>&"']/g, '_');
 
-const AREA_NAMES = {
+export const AREA_NAMES = Object.freeze({
   mauritius: { en: 'Mauritius', fr: 'Maurice' },
   rodrigues: { en: 'Rodrigues', fr: 'Rodrigues' },
-};
+});
 
 // ---------------------------------------------------------------------------
 // Road reports
 // ---------------------------------------------------------------------------
 
+/** CAP event per report type; a 'type/subtype' key wins over the type's. */
 export const REPORT_EVENTS = Object.freeze({
   jam: { en: 'Traffic jam', fr: 'Embouteillage' },
-  police: { en: 'Police check', fr: 'Contrôle de police' },
+  police: { en: 'Police presence', fr: 'Présence policière' },
   accident: { en: 'Road accident', fr: 'Accident de la route' },
   hazard: { en: 'Road hazard', fr: 'Danger sur la route' },
   flood: { en: 'Flooded road', fr: 'Route inondée' },
   closure: { en: 'Road closed', fr: 'Route fermée' },
-  traffic_light: { en: 'Traffic light out of order', fr: 'Feu de circulation en panne' },
+  traffic_light: { en: 'Traffic lights out of order', fr: 'Feux de signalisation en panne' },
+  camera: { en: 'Speed camera', fr: 'Radar' },
+  'camera/fixed': { en: 'Speed camera', fr: 'Radar fixe' },
+  'camera/mobile': { en: 'Mobile speed check', fr: 'Contrôle de vitesse mobile' },
 });
+
+const reportEvent = (r) => REPORT_EVENTS[`${r.type}/${r.subtype}`] ?? REPORT_EVENTS[r.type];
 
 /**
  * Severity and suggested response by report type and subtype. Anything not
@@ -56,6 +63,7 @@ export const REPORT_SEVERITY = Object.freeze({
   'closure/*': { severity: 'Moderate', responseType: 'Avoid' },
   'accident/major': { severity: 'Moderate', responseType: 'Avoid' },
   'flood/impassable': { severity: 'Severe', responseType: 'Avoid' },
+  'camera/*': { severity: 'Minor', responseType: 'Monitor' },
 });
 
 const DEFAULT_REPORT_SEVERITY = { severity: 'Minor', responseType: 'Monitor' };
@@ -73,22 +81,23 @@ const km = (m, lang) => {
   return lang === 'fr' ? s.replace('.', ',') : s;
 };
 
-const REPORT_TEXT = {
+export const REPORT_TEXT = Object.freeze({
   en: {
     description: (r) =>
-      `${r.text?.en ?? REPORT_EVENTS[r.type]?.en ?? 'Road report'}. Reported by drivers at ${hhmm(r.createdAt)}` +
+      `${r.text?.en ?? reportEvent(r)?.en ?? 'Road report'}. Reported by drivers at ${hhmm(r.createdAt)}` +
       (r.confirmations > 0 ? `, confirmed ${r.confirmations} ${r.confirmations === 1 ? 'time' : 'times'}.` : '.'),
     areaDesc: (r, area) => `Within ${km(radiusFor(r.type), 'en')} km of the reported location${area ? `, ${area.en}` : ''}`,
     cleared: (h) => `Cleared: ${h}`,
   },
   fr: {
     description: (r) =>
-      `${r.text?.fr ?? REPORT_EVENTS[r.type]?.fr ?? 'Signalement routier'}. Signalé par des conducteurs à ${hhmm(r.createdAt)}` +
+      `${r.text?.fr ?? reportEvent(r)?.fr ?? 'Signalement routier'}. Signalement fait par des conducteurs à ${frTime(hhmm(r.createdAt))}` +
       (r.confirmations > 0 ? `, confirmé ${r.confirmations} fois.` : '.'),
-    areaDesc: (r, area) => `Dans un rayon de ${km(radiusFor(r.type), 'fr')} km du lieu signalé${area ? `, ${area.fr}` : ''}`,
-    cleared: (h) => `Terminé : ${h}`,
+    areaDesc: (r, area) => `Dans un rayon de ${km(radiusFor(r.type), 'fr')} km autour du lieu signalé${area ? `, ${area.fr}` : ''}`,
+    // Nouns rather than participles, so the text agrees with any title.
+    cleared: (h) => `Fin du signalement : ${h}`,
   },
-};
+});
 
 const isOver = (entity, now) =>
   entity.status === 'removed' ||
@@ -148,11 +157,11 @@ export function reportToCap(report, opts) {
 
   const info = (lang) => {
     const t = REPORT_TEXT[lang];
-    const headline = report.text?.[lang] ?? REPORT_EVENTS[report.type]?.[lang] ?? '';
+    const headline = report.text?.[lang] ?? reportEvent(report)?.[lang] ?? '';
     return `
   <info>
     <language>${LANG_TAG[lang]}</language>
-    <category>Transport</category>${el('event', REPORT_EVENTS[report.type]?.[lang] ?? report.type)}
+    <category>Transport</category>${el('event', reportEvent(report)?.[lang] ?? report.type)}
     <responseType>${over ? 'AllClear' : responseType}</responseType>
     <urgency>${over ? 'Past' : 'Immediate'}</urgency>
     <severity>${over ? 'Minor' : severity}</severity>
@@ -195,15 +204,20 @@ export const WARNING_EVENTS = Object.freeze({
  * Class I 36-48 h before gusts of 120 km/h may reach the island, Class II
  * about 12 h before (in daylight), Class III about 6 h before, Class IV while
  * such gusts are being recorded.
+ *
+ * severity comes from src/warnings/levels.js, so the API and this feed
+ * always agree.
  */
+const capLevel = (kind, level, fields) => Object.freeze({ ...fields, severity: levelInfo(kind, level).severity });
+
 export const WARNING_LEVELS = Object.freeze({
-  class_1: { urgency: 'Expected', severity: 'Moderate', certainty: 'Possible', responseType: 'Prepare' },
-  class_2: { urgency: 'Expected', severity: 'Severe', certainty: 'Likely', responseType: 'Prepare' },
-  class_3: { urgency: 'Immediate', severity: 'Severe', certainty: 'Likely', responseType: 'Shelter' },
-  class_4: { urgency: 'Immediate', severity: 'Extreme', certainty: 'Observed', responseType: 'Shelter' },
-  termination: { urgency: 'Past', severity: 'Minor', certainty: 'Observed', responseType: 'AllClear' },
-  heavy: { urgency: 'Expected', severity: 'Moderate', certainty: 'Likely', responseType: 'Prepare' },
-  torrential: { urgency: 'Immediate', severity: 'Severe', certainty: 'Likely', responseType: 'Shelter' },
+  class_1: capLevel('cyclone', 'class_1', { urgency: 'Expected', certainty: 'Possible', responseType: 'Prepare' }),
+  class_2: capLevel('cyclone', 'class_2', { urgency: 'Expected', certainty: 'Likely', responseType: 'Prepare' }),
+  class_3: capLevel('cyclone', 'class_3', { urgency: 'Immediate', certainty: 'Likely', responseType: 'Shelter' }),
+  class_4: capLevel('cyclone', 'class_4', { urgency: 'Immediate', certainty: 'Observed', responseType: 'Shelter' }),
+  termination: capLevel('cyclone', 'termination', { urgency: 'Past', certainty: 'Observed', responseType: 'AllClear' }),
+  heavy: capLevel('rain', 'heavy', { urgency: 'Expected', certainty: 'Likely', responseType: 'Prepare' }),
+  torrential: capLevel('rain', 'torrential', { urgency: 'Immediate', certainty: 'Likely', responseType: 'Shelter' }),
 });
 
 const warningEvent = (w) => (w.kind === 'cyclone' ? WARNING_EVENTS.cyclone : WARNING_EVENTS[w.level]);
@@ -223,10 +237,19 @@ export function areaPolygon(area) {
     .join(' ');
 }
 
-const WARNING_TEXT = {
-  en: { ended: (h) => `No longer in force: ${h}`, issued: (t) => `Issued by the Mauritius Meteorological Services at ${t}.` },
-  fr: { ended: (h) => `N'est plus en vigueur : ${h}`, issued: (t) => `Émis par les Services météorologiques de Maurice à ${t}.` },
-};
+// ended takes the level name ("Cyclone warning Class II"), not the headline,
+// which already says "in force". issued takes 'HH:MM'.
+const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+export const WARNING_TEXT = Object.freeze({
+  en: {
+    ended: (name) => `No longer in force: ${name}`,
+    issued: (hm) => `Bulletin issued by the Mauritius Meteorological Services at ${hm}.`,
+  },
+  fr: {
+    ended: (name) => `N’est plus en vigueur : ${lowerFirst(name)}`,
+    issued: (hm) => `Bulletin émis par les Services météorologiques de Maurice à ${frTime(hm)}.`,
+  },
+});
 
 /**
  * CAP 1.2 document for an official warning.
@@ -247,6 +270,10 @@ export function warningToCap(warning, opts) {
   const info = (lang) => {
     const t = WARNING_TEXT[lang];
     const headline = warning.headline?.[lang] ?? event[lang];
+    // A termination that has run its course keeps its headline: "no longer
+    // in force" next to "warnings lifted" would read as if they were back.
+    const endedHeadline =
+      warning.level === 'termination' ? headline : t.ended(levelInfo(warning.kind, warning.level)?.name?.[lang] ?? event[lang]);
     return `
   <info>
     <language>${LANG_TAG[lang]}</language>
@@ -256,7 +283,7 @@ export function warningToCap(warning, opts) {
     <urgency>${over ? 'Past' : level.urgency}</urgency>
     <severity>${over ? 'Minor' : level.severity}</severity>
     <certainty>${over ? 'Observed' : level.certainty}</certainty>
-    <effective>${muTime(warning.issuedAt)}</effective>${warning.expiresAt ? `\n    <expires>${muTime(warning.expiresAt)}</expires>` : ''}${el('senderName', o.senderName?.[lang])}${el('headline', over ? t.ended(headline) : headline)}${el('description', `${headline}. ${t.issued(hhmm(warning.issuedAt))}`)}${el('instruction', over ? null : warning.advice?.[lang])}${el('web', warning.sourceUrl ?? o.web)}${param('warningLevel', `${warning.kind}/${warning.level}`)}
+    <effective>${muTime(warning.issuedAt)}</effective>${warning.expiresAt ? `\n    <expires>${muTime(warning.expiresAt)}</expires>` : ''}${el('senderName', o.senderName?.[lang])}${el('headline', over ? endedHeadline : headline)}${el('description', `${headline}. ${t.issued(hhmm(warning.issuedAt))}`)}${el('instruction', over ? null : warning.advice?.[lang])}${el('web', warning.sourceUrl ?? o.web)}${param('warningLevel', `${warning.kind}/${warning.level}`)}
     <area>
       <areaDesc>${xmlEscape(area[lang])}</areaDesc>
       <polygon>${polygon}</polygon>
@@ -279,7 +306,7 @@ export function warningToCap(warning, opts) {
 // Atom index
 // ---------------------------------------------------------------------------
 
-const DEFAULT_FEED_TITLE = { en: 'Road incidents and official warnings, Mauritius', fr: 'Incidents routiers et avis officiels, Maurice' };
+export const DEFAULT_FEED_TITLE = Object.freeze({ en: 'Road incidents and official warnings, Mauritius', fr: 'Incidents routiers et avis officiels, Maurice' });
 const both = (t) => (typeof t === 'string' ? t : [t?.en, t?.fr].filter(Boolean).join(' / '));
 
 /**

@@ -5,7 +5,7 @@
 // that drivers keep confirming stays visible, and a pothole nobody confirms
 // fades out on its own.
 import { isValidPoint } from '../lib/geo.js';
-import { toMs, muTime, MINUTE, HOUR } from '../lib/time.js';
+import { toMs, muTime, frTime, MINUTE, HOUR } from '../lib/time.js';
 
 const t = (en, fr) => Object.freeze({ en, fr });
 const DAY = 24 * HOUR;
@@ -232,13 +232,14 @@ export function validateReportInput(body, now) {
   };
 }
 
-// "18:00" in Mauritius Time, or "30/12 18:00" when the time is more than a day away.
+// "18:00" in Mauritius Time, or "18:00 on 30/12" when the time is more than a
+// day away. `date` tells reportText to write "jusqu’au" rather than "jusqu’à".
 function untilText(until, from) {
   const iso = muTime(until); // 2026-12-30T18:00:00+04:00
   const hm = iso.slice(11, 16);
-  if (until - from <= 24 * HOUR) return { en: hm, fr: hm.replace(':', 'h') };
+  if (until - from <= 24 * HOUR) return { en: hm, fr: frTime(hm), date: false };
   const dm = `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-  return { en: `${dm} ${hm}`, fr: `${dm} à ${hm.replace(':', 'h')}` };
+  return { en: `${hm} on ${dm}`, fr: `${dm} à ${frTime(hm)}`, date: true };
 }
 
 /** Bilingual one-line description of a report, e.g. { en: 'Heavy traffic jam', fr: 'Embouteillage important' }. */
@@ -248,7 +249,7 @@ export function reportText(report) {
   const base = def.subLabels[report.subtype] ?? def.label;
   if (report.type === 'closure' && report.until) {
     const u = untilText(report.until, report.createdAt ?? report.until);
-    return { en: `${base.en} until ${u.en}`, fr: `${base.fr} jusqu’à ${u.fr}` };
+    return { en: `${base.en} until ${u.en}`, fr: `${base.fr} ${u.date ? 'jusqu’au' : 'jusqu’à'} ${u.fr}` };
   }
   return { en: base.en, fr: base.fr };
 }

@@ -12,7 +12,7 @@
 // cells becomes 4 sends per language.
 import { AREAS, areaOf } from '../lib/geo.js';
 import { cellsCoveringCircle, bounds, encode, center, ALERT_PRECISION } from '../lib/geohash.js';
-import { toMs, muTime } from '../lib/time.js';
+import { toMs, muTime, frTime } from '../lib/time.js';
 
 export const LANGS = Object.freeze(['en', 'fr']);
 export const FCM_CONDITION_MAX_TOPICS = 5;
@@ -31,6 +31,7 @@ export const ALERT_RADIUS_M = Object.freeze({
   hazard: 800, // object or pothole: warn a minute or so ahead in town traffic
   flood: 2000, // low roads flood together in heavy rain; nearby routes are likely hit too
   traffic_light: 600, // affects the junction and its approach roads only
+  camera: 500, // a mobile speed check, like police, matters only on the road itself
 });
 
 const DEFAULT_RADIUS_M = 800;
@@ -100,10 +101,12 @@ export function deviceTopics({ cells = [], area, lang }) {
   return topics;
 }
 
-const NOTICE = {
-  en: (time) => `Reported near you at ${time}`,
-  fr: (time) => `Signalé près de chez vous à ${time}`,
-};
+// The cells are around home or along the route, and the server cannot tell
+// which, so the wording fits both. The French noun agrees with any title.
+export const NOTICE = Object.freeze({
+  en: (hm) => `Reported nearby, ${hm}`,
+  fr: (hm) => `Signalement à proximité, ${frTime(hm)}`,
+});
 
 // 'HH:MM' in Mauritius Time.
 const hhmm = (v) => muTime(v).slice(11, 16);
