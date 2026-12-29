@@ -1,6 +1,6 @@
 # Routing server: Valhalla + Photon behind the gateway. Only the gateway is reachable from outside.
 #
-#   cp deploy/.env.example deploy/.env      # then fill in BACKEND_URL and ROUTING_INGEST_TOKEN
+#   cp deploy/.env.example deploy/.env      # then fill in API_URL and INTERNAL_TOKEN
 #   docker compose -f deploy/compose.yml up -d
 #
 # Images come from GitHub Packages (built weekly by .github/workflows/routing-data.yml).
@@ -49,10 +49,11 @@ services:
     environment:
       VALHALLA_URL: http://valhalla:8002
       PHOTON_URL: http://photon:2322
-      BACKEND_URL: ${BACKEND_URL:-}
-      ROUTING_INGEST_TOKEN: ${ROUTING_INGEST_TOKEN:-}
-      SPEED_SINK: ${SPEED_SINK:-mu_routing.sink:factory}
+      API_URL: ${API_URL:-}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-}
+      TRAFFIC_JOB: ${TRAFFIC_JOB:-mu_routing.traffic_job:factory}
       TRAFFIC_TAR: /data/traffic.tar
+      TRAFFIC_INTERVAL_S: ${TRAFFIC_INTERVAL_S:-300}
       MAX_EXCLUDE_LENGTH_M: ${MAX_EXCLUDE_LENGTH_M:-200000}
       MAX_EXCLUDE_VERTICES: ${MAX_EXCLUDE_VERTICES:-5000}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}

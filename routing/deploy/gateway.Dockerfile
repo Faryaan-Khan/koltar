@@ -8,8 +8,8 @@
 #
 #   docker build -f deploy/gateway.Dockerfile -t mu-gateway:local .
 #
-# The live speed sink (mu_routing.sink, set by SPEED_SINK) ships in the same image; it needs
-# only the standard library.
+# The live traffic job (mu_routing.traffic_job, set by TRAFFIC_JOB) ships in the same image; it
+# needs only the standard library.
 FROM python:3.13-slim-bookworm
 
 LABEL org.opencontainers.image.title="mu-gateway" \

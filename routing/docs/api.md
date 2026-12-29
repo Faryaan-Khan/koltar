@@ -1,4 +1,7 @@
-# Routing and search API (v0.2)
+# Routing and search API (v0.3)
+
+The project contract (`contracts.md`, sections 2, 3 and 5) is binding; this page gives the details of
+how the routing server meets it.
 
 One routing server answers the app, the web map and the backend. It runs three
 processes behind one small gateway:
@@ -32,8 +35,7 @@ as is. Fields the app should send:
   "locations": [{"lat": -20.2632, "lon": 57.4791}, {"lat": -20.1609, "lon": 57.4989}],
   "costing": "auto",
   "costing_options": {"auto": {}},
-  "units": "kilometers",
-  "language": "en-GB",
+  "directions_options": {"language": "en-US", "units": "kilometers"},
   "format": "osrm",
   "banner_instructions": true,
   "voice_instructions": true,
@@ -42,7 +44,8 @@ as is. Fields the app should send:
 ```
 
 - `costing`: `auto`, `motorcycle`, `bus`, `truck`, `pedestrian`.
-- `language`: `en-GB` or `fr-FR`. Anything else is replaced with `en-GB`.
+- `directions_options.language` (or `language`): `en-US`, `en-GB` or `fr-FR`. Other French tags become
+  `fr-FR`, anything else `en-GB`; the gateway sets both fields to the result.
 - `format: "osrm"` plus `banner_instructions` and `voice_instructions` is what Ferrostar reads. Leave `format`
   out to get Valhalla's own JSON (the web map uses this).
 - `date_time` may be sent; when left out the gateway always sets `{"type": 0}` (leave now). Valhalla ignores live
@@ -51,7 +54,8 @@ as is. Fields the app should send:
 What the gateway adds before passing the request to Valhalla:
 
 - Every active closure and flooded area from the backend, as `exclude_polygons`. Polygons the caller already
-  sent are kept. A route that can only be made by crossing one returns 442 with
+  sent are kept, and a feed polygon equal to one of them (points rounded to 6 decimals) is not added twice,
+  so the App can send the closures feed itself as the contract says. A route that can only be made by crossing one returns 442 with
   `"reason": "blocked_by_closure"` and `"closure_ids": [...]`, the ids of the blocking items.
 - A start point inside a closure still gets a route out of it.
 - Valhalla's limits for these areas are raised to 200 km of total edge length and 5,000 points
@@ -86,43 +90,40 @@ If the search index is down and nothing in the local list matches, the answer is
 Same response shape, nearest road or place first. `limit` is optional (default 1). A point outside both islands
 returns an empty `features` list.
 
-## 4. Live speeds: `POST /internal/speeds` (backend only)
+## 4. Live speeds (the routing server pulls)
 
-The backend sends batches of anonymous driver traces it has already cleaned (no user id, no device id, trips cut
-into pieces of at most 2 minutes, start and end trimmed by 200 m so homes are not stored).
-
-Auth: `Authorization: Bearer <ROUTING_INGEST_TOKEN>` (shared secret, set as an environment variable on both sides).
-
-```json
-{"traces": [{"trip": "a1b2c3", "points": [{"lat": -20.2441, "lon": 57.4893, "t": 1767052800}, {"lat": -20.2450, "lon": 57.4901, "t": 1767052806}]}]}
-```
-
-`trip` is optional: a random token the backend makes per trip (new for every trip, never linked to a user), so one
-driver on a long road counts once. Pieces without it each count as a separate driver.
-
-The gateway map-matches each trace, turns it into a speed per road segment, and every 5 minutes writes the
-median of the last 15 minutes into Valhalla's live traffic file. Segments with fewer than 3 traces keep their
-normal speed. Answer: `202 {"accepted": <traces>}`.
+There is no push endpoint: the routing server's traffic job pulls `GET <API_URL>/v1/internal/probes`
+every 5 minutes with `Authorization: Bearer <INTERNAL_TOKEN>`, map-matches each batch (one batch is one
+trip), loads the median of the last 15 minutes per road segment into Valhalla's live traffic file, and
+posts the same speeds to `POST <API_URL>/v1/internal/segment-speeds` as
+`{wayId, dir, kph, freeFlowKph, samples, distinctTrips, at: {lat, lng, bearing}}`. Segments seen by fewer
+than 3 distinct trips keep their normal speed and are never posted. The backend's `docs/openapi.yaml`
+has the exact shapes. `POST /internal/speeds` was removed in v0.3.
 
 ## 5. Closures feed (backend provides, gateway reads)
 
-The gateway reads `GET <BACKEND_URL>/v1/closures.geojson` every 60 seconds. Expected shape:
+The gateway reads `GET <API_URL>/v1/closures.geojson` every 60 seconds. Expected shape:
 
 ```json
-{"type": "FeatureCollection", "features": [{
+{"type": "FeatureCollection", "generatedAt": "2026-12-30T08:15:00+04:00", "features": [{
   "type": "Feature",
   "geometry": {"type": "Polygon", "coordinates": [[[57.50, -20.16], [57.51, -20.16], [57.51, -20.17], [57.50, -20.17], [57.50, -20.16]]]},
-  "properties": {"id": "rpt_123", "kind": "flood", "expires_at": "2026-12-30T10:00:00Z"}
+  "properties": {"id": "rpt_123", "type": "flood", "until": "2026-12-30T14:00:00+04:00", "count": 2}
 }]}
 ```
 
-- `kind`: `flood`, `closure`, `accident`.
+- `type`: `admin`, `closure`, `flood`. `until` is the area's end (or null); `count` is set on merged areas.
+  The older `kind` and `expires_at` are still read when `type` or `until` is missing.
 - Points or lines are also accepted; the gateway turns them into a 25 m polygon.
 - Expired items are skipped. If the feed cannot be read, the last good copy is used for up to 30 minutes.
 
-## 6. Health: `GET /health`
+## 6. Health and status: `GET /health`, `GET /status`
 
-`{"valhalla": "ok", "photon": "ok", "closures_age_s": 12, "traffic_age_s": 240, "data_date": "2026-12-28"}`
+`/health`: `{"valhalla": "ok", "photon": "ok", "closures_age_s": 12, "traffic_age_s": 240, "data_date": "2026-12-28"}`,
+503 when Valhalla or Photon is down.
+
+`/status`: the last live traffic load (`traffic.last_load_at`, its age, counts of batches, edges and posted
+speeds, `state` `ok` / `stale` / `off`) and the closures feed (`age_s`, `active`, `generated_at`). Always 200.
 
 ## Errors
 
