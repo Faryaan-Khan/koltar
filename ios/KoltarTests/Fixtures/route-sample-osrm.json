@@ -1,0 +1,217 @@
+{
+  "routes": [
+    {
+      "weight_name": "auto",
+      "weight": 37.2,
+      "duration": 37.2,
+      "distance": 297.6,
+      "voiceLocale": "en-GB",
+      "legs": [
+        {
+          "via_waypoints": [],
+          "admins": [
+            {
+              "iso_3166_1_alpha3": "MUS",
+              "iso_3166_1": "MU"
+            }
+          ],
+          "weight": 37.2,
+          "duration": 37.2,
+          "distance": 297.6,
+          "summary": "Rue Sir William Newton, Rue La Chaussée",
+          "steps": [
+            {
+              "intersections": [
+                {
+                  "location": [
+                    57.49984,
+                    -20.16312
+                  ],
+                  "bearings": [
+                    45
+                  ],
+                  "entry": [
+                    true
+                  ],
+                  "out": 0,
+                  "geometry_index": 0,
+                  "admin_index": 0
+                }
+              ],
+              "maneuver": {
+                "type": "depart",
+                "instruction": "Drive north-east on Rue Sir William Newton.",
+                "bearing_before": 0,
+                "bearing_after": 45,
+                "location": [
+                  57.49984,
+                  -20.16312
+                ]
+              },
+              "name": "Rue Sir William Newton",
+              "duration": 20.6,
+              "distance": 164.4,
+              "weight": 20.6,
+              "driving_side": "left",
+              "mode": "driving",
+              "geometry": "~atme@_kotlB{^ka@c`@sb@",
+              "voiceInstructions": [
+                {
+                  "distanceAlongGeometry": 164.4,
+                  "announcement": "Drive north-east on Rue Sir William Newton. Then, in 160 metres, turn left onto Rue La Chaussée.",
+                  "ssmlAnnouncement": "<speak><prosody rate=\"1.08\">Drive north-east on Rue Sir William Newton. Then, in 160 metres, turn left onto Rue La Chaussée.</prosody></speak>"
+                },
+                {
+                  "distanceAlongGeometry": 40.0,
+                  "announcement": "Turn left onto Rue La Chaussée.",
+                  "ssmlAnnouncement": "<speak><prosody rate=\"1.08\">Turn left onto Rue La Chaussée.</prosody></speak>"
+                }
+              ],
+              "bannerInstructions": [
+                {
+                  "distanceAlongGeometry": 164.4,
+                  "primary": {
+                    "type": "turn",
+                    "modifier": "left",
+                    "text": "Rue La Chaussée",
+                    "components": [
+                      {
+                        "text": "Rue La Chaussée",
+                        "type": "text"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "intersections": [
+                {
+                  "location": [
+                    57.50096,
+                    -20.16208
+                  ],
+                  "bearings": [
+                    225,
+                    319
+                  ],
+                  "entry": [
+                    false,
+                    true
+                  ],
+                  "in": 0,
+                  "out": 1,
+                  "geometry_index": 2,
+                  "admin_index": 0
+                }
+              ],
+              "maneuver": {
+                "type": "turn",
+                "modifier": "left",
+                "instruction": "Turn left onto Rue La Chaussée.",
+                "bearing_before": 45,
+                "bearing_after": 319,
+                "location": [
+                  57.50096,
+                  -20.16208
+                ]
+              },
+              "name": "Rue La Chaussée",
+              "duration": 16.6,
+              "distance": 133.2,
+              "weight": 16.6,
+              "driving_side": "left",
+              "mode": "driving",
+              "geometry": "~`rme@_qqtlBw[fYc[rX",
+              "voiceInstructions": [
+                {
+                  "distanceAlongGeometry": 133.2,
+                  "announcement": "Continue for 130 metres.",
+                  "ssmlAnnouncement": "<speak><prosody rate=\"1.08\">Continue for 130 metres.</prosody></speak>"
+                },
+                {
+                  "distanceAlongGeometry": 30.0,
+                  "announcement": "You have arrived at your destination.",
+                  "ssmlAnnouncement": "<speak><prosody rate=\"1.08\">You have arrived at your destination.</prosody></speak>"
+                }
+              ],
+              "bannerInstructions": [
+                {
+                  "distanceAlongGeometry": 133.2,
+                  "primary": {
+                    "type": "arrive",
+                    "text": "You have arrived at your destination.",
+                    "components": [
+                      {
+                        "text": "You have arrived at your destination.",
+                        "type": "text"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "intersections": [
+                {
+                  "location": [
+                    57.50013,
+                    -20.16117
+                  ],
+                  "bearings": [
+                    139
+                  ],
+                  "entry": [
+                    true
+                  ],
+                  "in": 0,
+                  "geometry_index": 4,
+                  "admin_index": 0
+                }
+              ],
+              "maneuver": {
+                "type": "arrive",
+                "instruction": "You have arrived at your destination.",
+                "bearing_before": 319,
+                "bearing_after": 0,
+                "location": [
+                  57.50013,
+                  -20.16117
+                ]
+              },
+              "name": "Rue La Chaussée",
+              "duration": 0.0,
+              "distance": 0.0,
+              "weight": 0.0,
+              "driving_side": "left",
+              "mode": "driving",
+              "geometry": "bhpme@c}otlB??",
+              "voiceInstructions": [],
+              "bannerInstructions": []
+            }
+          ]
+        }
+      ],
+      "geometry": "~atme@_kotlB{^ka@c`@sb@w[fYc[rX"
+    }
+  ],
+  "waypoints": [
+    {
+      "distance": 0.0,
+      "name": "Rue Sir William Newton",
+      "location": [
+        57.49984,
+        -20.16312
+      ]
+    },
+    {
+      "distance": 0.0,
+      "name": "Rue La Chaussée",
+      "location": [
+        57.50013,
+        -20.16117
+      ]
+    }
+  ],
+  "code": "Ok"
+}

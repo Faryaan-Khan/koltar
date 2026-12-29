@@ -86,6 +86,11 @@ targets:
     platform: iOS
     sources:
       - path: KoltarTests
+        excludes:
+          - "Fixtures/**"
+      # Sample answers the tests read from the test bundle.
+      - path: KoltarTests/Fixtures
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: mu.koltar.tests

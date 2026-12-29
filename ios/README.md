@@ -57,7 +57,8 @@ speed. Search for Mahébourg, pick the route and press Start.
 | `Koltar/Search` | Search sheet and its view model |
 | `Koltar/Route` | Route preview panel, view model and the Ferrostar route engine |
 | `Koltar/Navigation` | Turn-by-turn screen |
-| `KoltarTests` | Swift Testing unit tests for the pure logic and view models |
+| `KoltarTests` | Swift Testing unit tests for the pure logic, view models and route parsing |
+| `KoltarTests/Fixtures` | Sample answers the tests read, such as a Valhalla OSRM route |
 
 ## Map tiles and style
 
