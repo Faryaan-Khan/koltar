@@ -1,0 +1,12 @@
+{"type": "FeatureCollection", "features": [
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.499, -20.162]}, "properties": {"osm_type": "R", "osm_id": 9001, "osm_key": "place", "osm_value": "city", "name": "Port Louis", "countrycode": "MU"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.526, -20.316]}, "properties": {"osm_type": "R", "osm_id": 9002, "osm_key": "place", "osm_value": "town", "name": "Curepipe", "countrycode": "MU"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.489, -20.243]}, "properties": {"osm_type": "N", "osm_id": 9003, "osm_key": "place", "osm_value": "suburb", "name": "Ebène", "countrycode": "MU", "city": "Quatre Bornes"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.685, -20.103]}, "properties": {"osm_type": "N", "osm_id": 9004, "osm_key": "place", "osm_value": "village", "name": "Rivière du Rempart", "countrycode": "MU"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [63.42, -19.683]}, "properties": {"osm_type": "N", "osm_id": 9005, "osm_key": "place", "osm_value": "town", "name": "Port Mathurin", "countrycode": "MU"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.683, -20.43]}, "properties": {"osm_type": "W", "osm_id": 9006, "osm_key": "aeroway", "osm_value": "aerodrome", "name": "Sir Seewoosagur Ramgoolam International Airport", "countrycode": "MU"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.58, -20.013]}, "properties": {"osm_type": "N", "osm_id": 9007, "osm_key": "place", "osm_value": "town", "name": "Grand Baie", "countrycode": "MU"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.479, -20.265]}, "properties": {"osm_type": "N", "osm_id": 9008, "osm_key": "place", "osm_value": "town", "name": "Quatre Bornes", "countrycode": "MU"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.716, -20.19]}, "properties": {"osm_type": "N", "osm_id": 9009, "osm_key": "place", "osm_value": "town", "name": "Centre de Flacq", "countrycode": "MU"}},
+{"type": "Feature", "geometry": {"type": "Point", "coordinates": [57.497, -20.161]}, "properties": {"osm_type": "W", "osm_id": 9010, "osm_key": "shop", "osm_value": "mall", "name": "Le Caudan Waterfront", "countrycode": "MU", "city": "Port Louis"}}
+]}
