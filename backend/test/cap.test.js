@@ -127,6 +127,19 @@ test('certainty and severity follow the tables', () => {
   assert.equal(reportSeverity({ type: 'accident', subtype: 'minor' }).severity, 'Minor');
 });
 
+test('speed cameras: event per subtype, Minor, police radius', () => {
+  const fixed = reportToCap(report({ type: 'camera', subtype: 'fixed', text: undefined }), OPTS);
+  assertWellFormed(fixed);
+  assert.deepEqual(all(fixed, 'event'), ['Speed camera', 'Radar fixe']);
+  assert.deepEqual(all(fixed, 'headline'), ['Speed camera', 'Radar fixe']);
+  assert.deepEqual(all(fixed, 'severity'), ['Minor', 'Minor']);
+  assert.deepEqual(all(fixed, 'responseType'), ['Monitor', 'Monitor']);
+  assert.deepEqual(all(fixed, 'circle'), ['-20.3163,57.5259 0.5', '-20.3163,57.5259 0.5']);
+  const mobile = reportToCap(report({ type: 'camera', subtype: 'mobile' }), OPTS);
+  assert.deepEqual(all(mobile, 'event'), ['Mobile speed check', 'Contrôle de vitesse mobile']);
+  assert.deepEqual(reportSeverity({ type: 'camera', subtype: 'mobile' }), { severity: 'Minor', responseType: 'Monitor' });
+});
+
 test('removed or expired report becomes a Cancel that references the original', () => {
   for (const over of [{ status: 'removed', updatedAt: '2026-12-30T08:10:00+04:00' }, { expiresAt: '2026-12-30T08:10:00+04:00' }]) {
     const xml = reportToCap(report(over), { ...OPTS, status: 'Actual' });

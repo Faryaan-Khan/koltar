@@ -39,6 +39,7 @@ const AREA_NAMES = {
 // Road reports
 // ---------------------------------------------------------------------------
 
+/** CAP event per report type; a 'type/subtype' key wins over the type's. */
 export const REPORT_EVENTS = Object.freeze({
   jam: { en: 'Traffic jam', fr: 'Embouteillage' },
   police: { en: 'Police presence', fr: 'Présence policière' },
@@ -47,7 +48,12 @@ export const REPORT_EVENTS = Object.freeze({
   flood: { en: 'Flooded road', fr: 'Route inondée' },
   closure: { en: 'Road closed', fr: 'Route fermée' },
   traffic_light: { en: 'Traffic lights out of order', fr: 'Feux de signalisation en panne' },
+  camera: { en: 'Speed camera', fr: 'Radar' },
+  'camera/fixed': { en: 'Speed camera', fr: 'Radar fixe' },
+  'camera/mobile': { en: 'Mobile speed check', fr: 'Contrôle de vitesse mobile' },
 });
+
+const reportEvent = (r) => REPORT_EVENTS[`${r.type}/${r.subtype}`] ?? REPORT_EVENTS[r.type];
 
 /**
  * Severity and suggested response by report type and subtype. Anything not
@@ -57,6 +63,7 @@ export const REPORT_SEVERITY = Object.freeze({
   'closure/*': { severity: 'Moderate', responseType: 'Avoid' },
   'accident/major': { severity: 'Moderate', responseType: 'Avoid' },
   'flood/impassable': { severity: 'Severe', responseType: 'Avoid' },
+  'camera/*': { severity: 'Minor', responseType: 'Monitor' },
 });
 
 const DEFAULT_REPORT_SEVERITY = { severity: 'Minor', responseType: 'Monitor' };
@@ -77,14 +84,14 @@ const km = (m, lang) => {
 const REPORT_TEXT = {
   en: {
     description: (r) =>
-      `${r.text?.en ?? REPORT_EVENTS[r.type]?.en ?? 'Road report'}. Reported by drivers at ${hhmm(r.createdAt)}` +
+      `${r.text?.en ?? reportEvent(r)?.en ?? 'Road report'}. Reported by drivers at ${hhmm(r.createdAt)}` +
       (r.confirmations > 0 ? `, confirmed ${r.confirmations} ${r.confirmations === 1 ? 'time' : 'times'}.` : '.'),
     areaDesc: (r, area) => `Within ${km(radiusFor(r.type), 'en')} km of the reported location${area ? `, ${area.en}` : ''}`,
     cleared: (h) => `Cleared: ${h}`,
   },
   fr: {
     description: (r) =>
-      `${r.text?.fr ?? REPORT_EVENTS[r.type]?.fr ?? 'Signalement routier'}. Signalement fait par des conducteurs à ${frTime(hhmm(r.createdAt))}` +
+      `${r.text?.fr ?? reportEvent(r)?.fr ?? 'Signalement routier'}. Signalement fait par des conducteurs à ${frTime(hhmm(r.createdAt))}` +
       (r.confirmations > 0 ? `, confirmé ${r.confirmations} fois.` : '.'),
     areaDesc: (r, area) => `Dans un rayon de ${km(radiusFor(r.type), 'fr')} km autour du lieu signalé${area ? `, ${area.fr}` : ''}`,
     // Nouns rather than participles, so the text agrees with any title.
@@ -150,11 +157,11 @@ export function reportToCap(report, opts) {
 
   const info = (lang) => {
     const t = REPORT_TEXT[lang];
-    const headline = report.text?.[lang] ?? REPORT_EVENTS[report.type]?.[lang] ?? '';
+    const headline = report.text?.[lang] ?? reportEvent(report)?.[lang] ?? '';
     return `
   <info>
     <language>${LANG_TAG[lang]}</language>
-    <category>Transport</category>${el('event', REPORT_EVENTS[report.type]?.[lang] ?? report.type)}
+    <category>Transport</category>${el('event', reportEvent(report)?.[lang] ?? report.type)}
     <responseType>${over ? 'AllClear' : responseType}</responseType>
     <urgency>${over ? 'Past' : 'Immediate'}</urgency>
     <severity>${over ? 'Minor' : severity}</severity>

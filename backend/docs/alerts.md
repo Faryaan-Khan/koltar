@@ -26,6 +26,7 @@ A report is pushed to every cell that touches a circle around it.
 | `hazard` | 800 m | ~8 | About a minute of warning in town traffic |
 | `traffic_light` | 600 m | ~6 | The junction and its approaches |
 | `police` | 500 m | ~4 | Matters on the road itself only |
+| `camera` | 500 m | ~4 | Like police: a mobile speed check matters on the road itself only |
 
 ### Sends
 
@@ -71,6 +72,7 @@ A 60 km route with 2,000 reports takes a few milliseconds.
 | `flood/impassable` | Severe | Avoid |
 | `closure/*` | Moderate | Avoid |
 | `accident/major` | Moderate | Avoid |
+| `camera/*` | Minor | Monitor |
 | anything else | Minor | Monitor |
 
 ### Official warnings

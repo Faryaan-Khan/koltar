@@ -15,6 +15,7 @@ import {
 } from '../src/alerts/targeting.js';
 import { encode, bounds, center } from '../src/lib/geohash.js';
 import { haversineM, AREAS } from '../src/lib/geo.js';
+import { REPORT_TYPES } from '../src/reports/types.js';
 
 const PORT_LOUIS = { lat: -20.1609, lng: 57.5012 };
 const CUREPIPE = { lat: -20.3163, lng: 57.5259 };
@@ -52,9 +53,14 @@ const warning = (over = {}) => ({
 });
 
 test('every report type has a radius', () => {
-  for (const t of ['jam', 'police', 'accident', 'hazard', 'flood', 'closure', 'traffic_light']) {
+  for (const t of Object.keys(REPORT_TYPES)) {
     assert.ok(ALERT_RADIUS_M[t] >= 300 && ALERT_RADIUS_M[t] <= 3000, t);
   }
+});
+
+test('a mobile speed check is pushed as close as police', () => {
+  assert.equal(ALERT_RADIUS_M.camera, 500);
+  assert.equal(ALERT_RADIUS_M.camera, ALERT_RADIUS_M.police);
 });
 
 test('report cells cover the radius and nothing far away', () => {

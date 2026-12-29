@@ -31,6 +31,7 @@ export const ALERT_RADIUS_M = Object.freeze({
   hazard: 800, // object or pothole: warn a minute or so ahead in town traffic
   flood: 2000, // low roads flood together in heavy rain; nearby routes are likely hit too
   traffic_light: 600, // affects the junction and its approach roads only
+  camera: 500, // a mobile speed check, like police, matters only on the road itself
 });
 
 const DEFAULT_RADIUS_M = 800;
