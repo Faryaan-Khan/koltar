@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mu-gateway"
+version = "0.1.0"
+description = "Routing server gateway for Mauritius and Rodrigues: closures, place search and live speeds in front of Valhalla and Photon"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = ["mu-search"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+mu-gateway = "mu_gateway.__main__:main"
+
+[tool.setuptools]
+packages = ["mu_gateway"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "../search"]

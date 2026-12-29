@@ -1,0 +1,87 @@
+# Routing server: Valhalla + Photon behind the gateway. Only the gateway is reachable from outside.
+#
+#   cp deploy/.env.example deploy/.env      # then fill in BACKEND_URL and ROUTING_INGEST_TOKEN
+#   docker compose -f deploy/compose.yml up -d
+#
+# Images come from GitHub Packages (built weekly by .github/workflows/routing-data.yml).
+# `docker compose build` builds valhalla and gateway locally instead; mu-photon is built by
+# search/build.sh. With the `tls` profile, Caddy serves HTTPS for ROUTING_DOMAIN on ports 80/443.
+
+name: mu-routing
+
+services:
+  valhalla:
+    image: ${IMAGE_PREFIX:-ghcr.io/OWNER}/mu-valhalla:${TAG:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/valhalla.Dockerfile
+    restart: unless-stopped
+    environment:
+      VALHALLA_THREADS: ${VALHALLA_THREADS:-2}
+      MAX_EXCLUDE_LENGTH_M: ${MAX_EXCLUDE_LENGTH_M:-200000}
+      MAX_EXCLUDE_VERTICES: ${MAX_EXCLUDE_VERTICES:-5000}
+    volumes:
+      - routing-data:/data
+    deploy:
+      resources:
+        limits:
+          memory: ${VALHALLA_MEMORY:-1g}
+
+  photon:
+    image: ${IMAGE_PREFIX:-ghcr.io/OWNER}/mu-photon:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: ${PHOTON_JAVA_OPTS:--Xms256m -Xmx512m}
+    deploy:
+      resources:
+        limits:
+          memory: ${PHOTON_MEMORY:-1g}
+
+  gateway:
+    image: ${IMAGE_PREFIX:-ghcr.io/OWNER}/mu-gateway:${TAG:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/gateway.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - valhalla
+      - photon
+    environment:
+      VALHALLA_URL: http://valhalla:8002
+      PHOTON_URL: http://photon:2322
+      BACKEND_URL: ${BACKEND_URL:-}
+      ROUTING_INGEST_TOKEN: ${ROUTING_INGEST_TOKEN:-}
+      SPEED_SINK: ${SPEED_SINK:-mu_routing.sink:factory}
+      TRAFFIC_TAR: /data/traffic.tar
+      MAX_EXCLUDE_LENGTH_M: ${MAX_EXCLUDE_LENGTH_M:-200000}
+      MAX_EXCLUDE_VERTICES: ${MAX_EXCLUDE_VERTICES:-5000}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    volumes:
+      - routing-data:/data
+    ports:
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-8080}:8080"
+    deploy:
+      resources:
+        limits:
+          memory: ${GATEWAY_MEMORY:-256m}
+
+  caddy:
+    image: caddy:2
+    profiles: ["tls"]
+    restart: unless-stopped
+    depends_on:
+      - gateway
+    command: ["caddy", "reverse-proxy", "--from", "${ROUTING_DOMAIN:-localhost}", "--to", "gateway:8080"]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+volumes:
+  routing-data:
+  caddy-data:

@@ -1,0 +1,153 @@
+name: Map tiles
+
+on:
+  schedule:
+    # Mondays 02:30 UTC (06:30 in Mauritius), after Geofabrik's nightly extract
+    - cron: "30 2 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tiles/**"
+      - ".github/workflows/tiles.yml"
+  pull_request:
+    paths:
+      - "tiles/**"
+      - ".github/workflows/tiles.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tiles-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLANETILER_VERSION: "0.10.2"
+  STYLE_SPEC_VERSION: "27.7.0"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  style:
+    name: Style, scripts and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: tiles/requirements.txt
+      - run: python -m pip install -r tiles/requirements.txt
+      - name: Shell scripts
+        run: shellcheck tiles/build.sh tiles/tests/smoke.sh
+      - name: Styles match the schema and the sprite
+        run: python tiles/scripts/check_style.py
+      - name: Styles pass the MapLibre style spec
+        run: |
+          for theme in day night; do
+            npx --yes -p "@maplibre/maplibre-gl-style-spec@${STYLE_SPEC_VERSION}" gl-style-validate "tiles/style/$theme.json"
+          done
+      - name: Unit tests
+        run: python -m unittest discover -s tiles/tests -v
+
+  schema:
+    name: Schema examples and test build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: tiles/requirements.txt
+      - run: python -m pip install -r tiles/requirements.txt
+      - name: Cache Planetiler
+        uses: actions/cache@v4
+        with:
+          path: build/cache
+          key: planetiler-${{ env.PLANETILER_VERSION }}
+      - name: Download Planetiler
+        run: |
+          mkdir -p build/cache
+          jar="build/cache/planetiler-${PLANETILER_VERSION}.jar"
+          if [ ! -s "$jar" ]; then
+            curl --fail --location --retry 3 -o "$jar" \
+              "https://github.com/onthegomap/planetiler/releases/download/v${PLANETILER_VERSION}/planetiler.jar"
+          fi
+          sha256sum "$jar"
+      - name: Schema examples
+        run: java -jar "build/cache/planetiler-${PLANETILER_VERSION}.jar" verify tiles/schema/basemap.yml
+      - name: Build the synthetic extract
+        env:
+          PLANETILER_JAR: build/cache/planetiler-${{ env.PLANETILER_VERSION }}.jar
+        run: tiles/tests/smoke.sh
+
+  build:
+    name: Build mu and rod packs
+    needs: [style, schema]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Cache Planetiler
+        uses: actions/cache@v4
+        with:
+          path: build/cache
+          key: planetiler-${{ env.PLANETILER_VERSION }}
+      - name: Month for the land polygon cache
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Cache land polygons
+        uses: actions/cache@v4
+        with:
+          path: data/osm/land-polygons-split-3857.zip
+          key: land-polygons-${{ steps.month.outputs.month }}
+          restore-keys: land-polygons-
+      - name: Download the Mauritius extract
+        run: |
+          mkdir -p data/osm
+          curl --fail --location --retry 3 --retry-delay 10 -o data/osm/mauritius-latest.osm.pbf \
+            https://download.geofabrik.de/africa/mauritius-latest.osm.pbf
+          ls -l data/osm
+      - name: Build and check
+        env:
+          JAVA_OPTS: -Xmx4g
+        run: tiles/build.sh --download --out build/tiles
+      - name: Summary
+        run: |
+          python -I - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          print("| Pack | Size | Tiles | Zoom | Layers |")
+          print("|---|---|---|---|---|")
+          for island in ("mu", "rod"):
+              s = json.load(open(os.path.join("build", "tiles", f"{island}.json")))
+              layers = ", ".join(f"{k} ({v['features']})" for k, v in s["layers"].items())
+              print(f"| {s['file']} | {s['bytes'] / 1e6:.1f} MB | {s['tiles']} | {s['min_zoom']}-{s['max_zoom']} | {layers} |")
+          PY
+      - name: Upload packs
+        uses: actions/upload-artifact@v4
+        with:
+          name: map-tiles-${{ github.run_number }}
+          path: |
+            build/tiles/mu.pmtiles
+            build/tiles/rod.pmtiles
+            build/tiles/mu.json
+            build/tiles/rod.json
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
