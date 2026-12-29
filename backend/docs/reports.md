@@ -109,14 +109,4 @@ A mobile speed check lives 2 h and shows at once, like a police report. Both are
 
 ## Closure polygons for routing
 
-`closurePolygons(reports, adminClosures, now, { maxFeatures = 50, halfWidthM = 40 })` builds the `GET /v1/closures.geojson` FeatureCollection that the Routing team passes to Valhalla as `exclude_polygons`.
-
-1. Reports count when `isPublic`, `routable: true` is stored on them, and they close the road (`closure`, or `flood` with subtype `impassable`).
-2. Each becomes an axis-aligned box 40 m either side of the point, wide enough for GPS error and a two-lane road.
-3. Boxes that touch or overlap are replaced by their bounding box, again and again until no two touch, since a merged box can reach a third one neither part touched. Fewer polygons keep route requests light.
-4. Admin closures (`{ id, polygon, from?, until? }`, `polygon` a GeoJSON Polygon in `[lng, lat]`) are used as drawn while in force, never merged into boxes. Unclosed rings are closed; unusable shapes are skipped.
-5. Features are ranked worst first: admin closures, then closures, then impassable floods; within a kind, higher confidence, then the newest. At most 50 are returned.
-
-Properties: `id` and `type` (`admin`, `closure` or `flood`) of the worst source, `until` (the latest end among the sources in Mauritius Time, `null` when an admin closure is open-ended) and `sources` (every merged id, worst first). Coordinates have 6 decimals; box corners are rounded outwards so a box never shrinks. Rings are closed and counter-clockwise.
-
-A box covers both carriageways of a dual carriageway even when a closure is one-sided. That is the safe side for routing (a detour, never a route into a closed road).
+`GET /v1/closures.geojson` is built by `buildClosures` in `src/api/closures.js`, which the Routing team passes to Valhalla as `exclude_polygons`. It uses only reports whose stored `routable` flag is true (set from `assess` on every re-score) and that close the road (`closure`, or `flood` with subtype `impassable`), plus admin closures. Touching boxes are merged, boxes inside an admin closure are dropped, and at most 50 areas are returned, worst first. See the comments in that file for the details.
