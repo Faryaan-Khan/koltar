@@ -40,6 +40,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
+        // Ferrostar's Android libraries use java.time APIs that need desugaring on older Android.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -70,6 +72,7 @@ kotlin {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(project(":shared"))
 
     implementation(libs.androidx.core.ktx)
