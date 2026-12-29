@@ -27,7 +27,7 @@ class RouteAlerts(
     ): List<UpcomingAlert> {
         if (route.size < 2) return emptyList()
         return reports.asSequence()
-            .filter { ReportFreshness.isVisible(it, nowMs) }
+            .filter { !it.unconfirmed && ReportFreshness.isVisible(it, nowMs) }
             .mapNotNull { r ->
                 val proj = Geo.project(r.position, route) ?: return@mapNotNull null
                 if (proj.offsetMetres > corridorMetres) return@mapNotNull null

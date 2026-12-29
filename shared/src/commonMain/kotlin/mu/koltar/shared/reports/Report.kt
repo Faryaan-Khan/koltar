@@ -36,6 +36,12 @@ data class Report(
     val status: ReportStatus? = null,
     /** End time a closure reporter gave, if any. */
     val untilMs: Long? = null,
+    /**
+     * A fixed camera that fewer than three established accounts have confirmed. Shown on the
+     * map marked as unconfirmed, never spoken or listed as a warning on the route.
+     */
+    val unconfirmed: Boolean = false,
+    val confirmationsMissing: Int? = null,
 ) {
     val type: ReportType get() = subtype.type
 }
