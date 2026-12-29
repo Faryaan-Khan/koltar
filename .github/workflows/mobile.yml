@@ -7,7 +7,7 @@ on:
     paths:
       - "shared/**"
       - "android/**"
-      - "routing/tiles/style/**"
+      - "routing/tiles/style-draft/**"
       - "ios/**"
       - "gradle/**"
       - "*.gradle.kts"
@@ -19,7 +19,7 @@ on:
     paths:
       - "shared/**"
       - "android/**"
-      - "routing/tiles/style/**"
+      - "routing/tiles/style-draft/**"
       - "ios/**"
       - "gradle/**"
       - "*.gradle.kts"

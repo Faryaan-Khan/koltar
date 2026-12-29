@@ -69,7 +69,7 @@ android {
 
 /**
  * Copies the Routing team's map styles (day.json, night.json and the sprite) from
- * routing/tiles/style into a generated assets folder, under map/, so the app always ships the
+ * routing/tiles/style-draft into a generated assets folder, under map/, so the app always ships the
  * styles in the repository and no copy is kept in android/.
  */
 abstract class CopyMapStyles : DefaultTask() {
@@ -98,7 +98,7 @@ abstract class CopyMapStyles : DefaultTask() {
 androidComponents {
     onVariants { variant ->
         val copyStyles = tasks.register<CopyMapStyles>("copy${variant.name.replaceFirstChar { it.uppercase() }}MapStyles") {
-            styleDir.set(layout.projectDirectory.dir("../routing/tiles/style"))
+            styleDir.set(layout.projectDirectory.dir("../routing/tiles/style-draft"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyStyles, CopyMapStyles::outputDir)
     }
@@ -143,6 +143,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 
     androidTestImplementation(libs.junit)
