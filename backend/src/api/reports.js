@@ -8,6 +8,7 @@ import {
   confirmationsMissing,
   findDuplicate,
   isActive,
+  widenSide,
   isPublic,
   isUnconfirmed,
   newReport,
@@ -149,13 +150,15 @@ export async function createReport(req, c) {
     const older = prev != null && prev.at > at;
     let voted = dup;
     if (user.uid !== dup.uid && !older) {
-      voted = applyVote(dup, { uid: user.uid, kind: 'still_there', previousKind: prev?.kind ?? null }, at);
+      voted = widenSide(applyVote(dup, { uid: user.uid, kind: 'still_there', previousKind: prev?.kind ?? null }, at), value);
       await store.putVote({ reportId: dup.id, uid: user.uid, kind: 'still_there', at, contradicted: false });
       await contradictGoneVotes(c, dup, user.uid, at);
       if (prev?.kind === 'gone') await bumpGone(store, user.uid, now, -1);
     }
     await store.putAccount(noteReport(account, value.type, at, now));
     const { report } = await reassess(c, voted, now, { account: accountCache(store, now) });
+    // A closure widened to both directions now backs closures the other way.
+    if (report.side !== dup.side) await reassessNeighbours(c, report, now, { account: accountCache(store, now) });
     await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: true, at: now });
     return json({ ok: true, report: publicView(report), merged: true }, 200);
   }

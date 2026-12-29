@@ -15,7 +15,7 @@
 import { haversineM, headingDiff, areaOf } from '../lib/geo.js';
 import { encode, AREA_PRECISION, MAP_PRECISION } from '../lib/geohash.js';
 import { muTime } from '../lib/time.js';
-import { REPORT_TYPES, MAX_LIFE_FACTOR, reportText, validateFix, lifeOf, confirmationsToShow, sameKind, effectiveHeading, hasSide } from './types.js';
+import { REPORT_TYPES, MAX_LIFE_FACTOR, reportText, validateFix, lifeOf, confirmationsToShow, sameKind, effectiveHeading, hasSide, isSideOf } from './types.js';
 import { MIN_TRUST_TO_PUBLISH, MAX_VOTE_FROM_FIX_M, checkFixAt } from './abuse.js';
 
 export const DUPLICATE_RADIUS_M = 150; // about one geohash-7 cell; one incident, not two
@@ -127,6 +127,19 @@ export function findDuplicate(value, candidates, now, at = now) {
     bestM = m;
   }
   return best;
+}
+
+/**
+ * The report once `value`, from another account, has merged into it: a
+ * one-way closure becomes a both-way one when the merged report says both
+ * directions are closed. That widens it and keeps the direction its
+ * confirmations were for. A one-way report never narrows a both-way closure,
+ * and one-way closures in opposite directions do not merge (findDuplicate),
+ * so each direction keeps its own report and its own confirmations.
+ */
+export function widenSide(report, value) {
+  if (value.side !== 'both' || report.side === 'both' || !isSideOf(report.type, 'both')) return report;
+  return { ...report, side: 'both' };
 }
 
 /**

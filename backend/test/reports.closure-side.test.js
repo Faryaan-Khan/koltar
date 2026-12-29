@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateReportInput, validateRefinement, effectiveHeading, reportText } from '../src/reports/types.js';
-import { newReport, findDuplicate, publicView } from '../src/reports/lifecycle.js';
+import { newReport, findDuplicate, publicView, widenSide } from '../src/reports/lifecycle.js';
 import { assess } from '../src/reports/score.js';
 import { encodePolyline6, reportsAlongRoute } from '../src/alerts/route.js';
 import { buildClosures } from '../src/api/closures.js';
@@ -153,4 +153,52 @@ test('API on Royal Road: both-way closure in the view and along-route; side chan
   const police = await h.call('POST', '/v1/reports', { uid: 'u_c', body: { ...closure(TO_PORT_LOUIS, 'both', 'c_police01', h.clock.now - S), type: 'police' } });
   assert.equal(police.status, 400);
   assert.equal(police.body.error, 'invalid_side');
+});
+
+test('widenSide: a both-way report widens a one-way closure, nothing narrows a both-way one', () => {
+  const oneWay = make(value(TO_PORT_LOUIS, 'my_side'), 'r_one', 'u_a');
+  assert.equal(widenSide(oneWay, value(TO_MAHEBOURG, 'both')).side, 'both');
+  assert.equal(widenSide(oneWay, value(TO_PORT_LOUIS, 'my_side')), oneWay);
+  const both = make(value(TO_PORT_LOUIS, 'both'), 'r_both', 'u_a');
+  assert.equal(widenSide(both, value(TO_MAHEBOURG, 'my_side')).side, 'both');
+  const police = { type: 'police', side: 'my_side' };
+  assert.equal(widenSide(police, { side: 'both' }), police);
+});
+
+test('API on Royal Road: another driver reporting both directions widens a one-way closure', async () => {
+  const h = makeHarness({ now: NOW });
+  const post = (uid, where, side, clientId) => h.call('POST', '/v1/reports', { uid, body: closure(where, side, clientId, h.clock.now - S) });
+  const along = async (points) =>
+    (await h.call('POST', '/v1/reports/along-route', { body: { polyline6: encodePolyline6(points), bufferM: 60 } })).body.reports.map((r) => r.id);
+
+  const first = await post('u_a', TO_PORT_LOUIS, 'my_side', 'c_closure01');
+  const id = first.body.report.id;
+  assert.deepEqual(await along(towardsMahebourg), []);
+
+  // A driver going the other way sees it closed for them too: its own one-way
+  // report stays a separate closure, the other direction's confirmations stay apart.
+  h.clock.now += M;
+  const opposite = await post('u_b', TO_MAHEBOURG, 'my_side', 'c_closure02');
+  assert.equal(opposite.status, 201);
+  assert.notEqual(opposite.body.report.id, id);
+  assert.equal((await h.store.getReport(id)).side, 'my_side');
+
+  // A third driver says both ways: it merges into the nearer closure and widens it.
+  h.clock.now += M;
+  const both = await post('u_c', { ...offset(ROYAL_ROAD, 5), heading: 320 }, 'both', 'c_closure03');
+  assert.equal(both.status, 200);
+  assert.equal(both.body.merged, true);
+  assert.equal(both.body.report.id, id);
+  assert.equal(both.body.report.side, 'both');
+  assert.equal(both.body.report.confirmations, 1);
+  assert.deepEqual(both.body.report.text, { en: 'Road closed in both directions', fr: 'Route fermée dans les deux sens' });
+  assert.equal((await h.store.getReport(id)).side, 'both');
+  assert.deepEqual((await along(towardsMahebourg)).sort(), [id, opposite.body.report.id].sort());
+
+  // A later one-way report merges into it and leaves it both ways.
+  h.clock.now += M;
+  const later = await post('u_d', TO_PORT_LOUIS, 'my_side', 'c_closure04');
+  assert.equal(later.body.report.id, id);
+  assert.equal(later.body.report.side, 'both');
+  assert.equal(later.body.report.confirmations, 2);
 });
