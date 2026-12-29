@@ -26,6 +26,10 @@ test('config: safe defaults, placeholders, explicit opt-ins', () => {
   assert.equal(c.pushMode, 'dry');
   assert.equal(c.appCheckRequired, true);
   assert.deepEqual(c.allowedOrigins, ['*']);
+  assert.deepEqual(c.capSenderName, { en: 'Koltar', fr: 'Koltar' });
+  assert.equal(c.capSender, 'alerts.example.org', 'placeholder until the host is chosen');
+  assert.equal(c.publicBaseUrl, '', 'feed links use the request address until set');
+  assert.equal(configFromEnv({ CAP_SENDER: 'alerts.koltar.example' }).capSender, 'alerts.koltar.example');
   const d = configFromEnv({ CAP_STATUS: 'Actual', PUSH_MODE: 'fcm', ALLOWED_ORIGINS: 'https://a.example, https://b.example', APP_CHECK_APP_IDS: '1:1:android:a,1:1:ios:b' });
   assert.equal(d.capStatus, 'Actual');
   assert.equal(d.pushMode, 'fcm');

@@ -57,6 +57,8 @@ A 60 km route with 2,000 reports takes a few milliseconds.
 
 `GET /v1/cap.xml` is an Atom feed; each entry links to `GET /v1/cap/{id}.xml`, a CAP 1.2 document (`urn:oasis:names:tc:emergency:cap:1.2`) with two `<info>` blocks, `en-MU` and `fr-MU`. Times are Mauritius Time with offset (`2026-12-30T08:15:00+04:00`). `status` is `Test` until the service is announced.
 
+Sender: `<senderName>` is `Koltar` in both `<info>` blocks, and the Atom feed's title is "Koltar: road incidents and official warnings, Mauritius / Koltar : incidents routiers et avis officiels, Maurice". The `<sender>` id (`CAP_SENDER`, a domain we control) and the base address of the feed links (`PUBLIC_BASE_URL`) are configuration values that wait on the production host; until they are set the sender is the placeholder `alerts.example.org` and links use the address the request came in on. See `docs/deployment.md`.
+
 ### Road reports
 
 | Field | Value |

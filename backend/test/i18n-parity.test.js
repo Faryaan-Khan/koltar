@@ -8,9 +8,10 @@ import { REPORT_TYPES, reportText } from '../src/reports/types.js';
 import { CYCLONE_LEVELS, RAIN_LEVELS } from '../src/warnings/levels.js';
 import { NOTICE } from '../src/alerts/targeting.js';
 import { REPORT_EVENTS, WARNING_EVENTS, AREA_NAMES, REPORT_TEXT, WARNING_TEXT, DEFAULT_FEED_TITLE } from '../src/alerts/cap.js';
+import { DEFAULT_SENDER_NAME } from '../src/api/config.js';
 
-// Texts that are the same word in both languages.
-const SAME_IN_BOTH = new Set(['Police', 'Accident', 'Rodrigues']);
+// Texts that are the same word in both languages (Koltar is the app's name).
+const SAME_IN_BOTH = new Set(['Police', 'Accident', 'Rodrigues', 'Koltar']);
 
 const ENGLISH_WORDS = ['the', 'and', 'road', 'traffic', 'warning', 'class', 'in force', 'near', 'you', 'until', 'reported', 'cleared', 'flood', 'jam', 'closed', 'lights'];
 const englishRe = new RegExp(`(?<!\\p{L})(?:${ENGLISH_WORDS.join('|')})(?!\\p{L})`, 'iu');
@@ -34,6 +35,7 @@ function collect() {
   for (const [key, pair] of Object.entries(WARNING_EVENTS)) add(`WARNING_EVENTS.${key}`, pair);
   for (const [key, pair] of Object.entries(AREA_NAMES)) add(`AREA_NAMES.${key}`, pair);
   add('DEFAULT_FEED_TITLE', DEFAULT_FEED_TITLE);
+  add('DEFAULT_SENDER_NAME', DEFAULT_SENDER_NAME);
   add('NOTICE', { en: NOTICE.en(HM), fr: NOTICE.fr(HM) });
 
   // Generated report text: every type and subtype, and closures ending
