@@ -7,10 +7,12 @@
 //   every 5 minutes  read MMS warnings, store them, push starts and level
 //                    changes; ended warnings become CAP Cancel documents
 //   daily            drop devices silent for 30 days, road speeds older than
-//                    90 days and idempotency records older than a day
+//                    90 days and idempotency records older than a day; delete
+//                    votes older than 30 days and strip the account id from
+//                    reports older than 30 days (docs/privacy.md)
 import { fetchMmsWarnings, MMS_SOURCES } from '../warnings/mms.js';
 import { closuresGeoJson } from '../api/feeds.js';
-import { ingestWarnings, settleExpired } from '../api/service.js';
+import { ingestWarnings, retireVotes, settleExpired } from '../api/service.js';
 import { syncTopics } from '../api/devices.js';
 
 const MINUTE = 60_000;
@@ -27,6 +29,8 @@ export const RETENTION = Object.freeze({
   devicesMs: 30 * DAY,
   speedsMs: 90 * DAY,
   idempotencyMs: DAY,
+  votesMs: 30 * DAY,
+  reportAccountsMs: 30 * DAY,
 });
 
 // Cloudflare's free plan allows 50 outgoing requests per invocation. The
@@ -107,10 +111,15 @@ export async function dailyJob(deps, now) {
       }
     }
   }
+  const votes = await store.purgeVotes(now - RETENTION.votesMs);
+  const retiredConfirmations = await retireVotes({ store }, votes, now);
   return {
     devices: devices.length,
     speeds: await store.purgeSegmentSpeeds(now - RETENTION.speedsMs),
     idempotency: await store.purgeIdempotency(now - RETENTION.idempotencyMs),
+    votes: votes.length,
+    retiredConfirmations,
+    reportAccounts: await store.stripReportAccounts(now - RETENTION.reportAccountsMs),
   };
 }
 

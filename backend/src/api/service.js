@@ -5,9 +5,9 @@
 //   push.send(fcmBodies) -> { sent, failed }
 //   defer(promise) keeps work running after the response (waitUntil on Workers)
 import { withNeighbours } from '../lib/geohash.js';
-import { REPORT_TYPES, lifeOf } from '../reports/types.js';
+import { REPORT_TYPES, confirmationsToShow, lifeOf } from '../reports/types.js';
 import { accountTrust, newAccount } from '../reports/abuse.js';
-import { assess } from '../reports/score.js';
+import { assess, ESTABLISHED_TRUST } from '../reports/score.js';
 import { applyAssessment, isActive, isPublic, publicView } from '../reports/lifecycle.js';
 import { cellsForReport, fcmMessages, reportAlert, warningAlert } from '../alerts/targeting.js';
 import { diffWarnings } from '../warnings/mms.js';
@@ -164,6 +164,38 @@ export async function settleExpired(ctx, now, { limit = 500 } = {}) {
     await ctx.store.putReport({ ...r, routable: false, endedAt: r.endedAt ?? r.expiresAt, settledAt: now });
   }
   return { settled: due.length, credited };
+}
+
+/**
+ * Votes are deleted after 30 days (docs/privacy.md), but a fixed camera can
+ * stay on the map for up to 90. So that it does not drop off when the votes
+ * that confirmed it go, each deleted still_there vote from an established
+ * account on a report that is still active and needs confirmations is kept as
+ * a bare count, `retiredConfirmations`, with no account id. Takes the votes
+ * store.purgeVotes returned; returns how many were kept as counts.
+ */
+export async function retireVotes(ctx, votes, now) {
+  const { store } = ctx;
+  const byReport = new Map();
+  for (const v of votes) {
+    if (v.kind !== 'still_there') continue;
+    if (!byReport.has(v.reportId)) byReport.set(v.reportId, []);
+    byReport.get(v.reportId).push(v);
+  }
+  const account = accountCache(store, now);
+  let kept = 0;
+  for (const [id, list] of byReport) {
+    const report = await store.getReport(id);
+    if (!report || !isActive(report, now) || confirmationsToShow(report) === 0) continue;
+    let n = 0;
+    for (const v of list) {
+      if (v.uid !== report.uid && accountTrust(await account(v.uid), now) >= ESTABLISHED_TRUST) n++;
+    }
+    if (!n) continue;
+    await store.putReport({ ...report, retiredConfirmations: (report.retiredConfirmations ?? 0) + n });
+    kept += n;
+  }
+  return kept;
 }
 
 // ---------------------------------------------------------------------------

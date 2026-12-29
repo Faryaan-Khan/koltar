@@ -135,10 +135,13 @@ function corroboratorsOf(report, def, nearby, votes) {
 /**
  * Distinct established accounts (trust ≥ 0.5) whose latest vote on the report
  * is still_there, the reporter excluded. Merged duplicates arrive as votes, so
- * they count; nearby separate reports do not. Gates fixed cameras (isPublic).
+ * they count; nearby separate reports do not. Votes deleted after 30 days
+ * count through `retiredConfirmations` (service.retireVotes). Gates fixed
+ * cameras (isPublic).
  */
 function establishedConfirmationsOf(report, votes) {
-  return votes.filter((v) => v.uid !== report.uid && v.kind === 'still_there' && trustOf(v.trust) >= ESTABLISHED_TRUST).length;
+  const live = votes.filter((v) => v.uid !== report.uid && v.kind === 'still_there' && trustOf(v.trust) >= ESTABLISHED_TRUST).length;
+  return live + (report.retiredConfirmations ?? 0);
 }
 
 /** I: evidence that a crowd of fresh accounts cannot produce. */
