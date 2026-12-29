@@ -288,3 +288,15 @@ test('429 replies carry retryAt, the Mauritius time the block lifts', async () =
   assert.equal(cool.body.retryAt, muTime(NOW + s * 1000));
   assert.match(cool.body.retryAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00$/);
 });
+
+test('405 lists the allowed methods in Allow', async () => {
+  const h = makeHarness({ now: NOW });
+  const r = await h.call('GET', '/v1/reports/r_abc');
+  assert.equal(r.status, 405);
+  assert.equal(r.body.error, 'method_not_allowed');
+  assert.equal(r.headers.get('allow'), 'OPTIONS, PATCH');
+  const list = await h.call('DELETE', '/v1/reports');
+  assert.match(list.headers.get('allow'), /GET/);
+  assert.match(list.headers.get('allow'), /HEAD/);
+  assert.match(list.headers.get('allow'), /POST/);
+});

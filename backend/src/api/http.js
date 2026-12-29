@@ -103,6 +103,7 @@ export function errorResponse(err) {
   const code = known ? err.code : 'internal_error';
   const body = { ok: false, error: code, message: known ? err.message : ERROR_MESSAGES.internal_error, ...(known ? err.extra : {}) };
   const headers = known && err.retryAfterS ? { 'retry-after': String(err.retryAfterS) } : {};
+  if (known && err.allow) headers.allow = err.allow;
   return json(body, status, headers);
 }
 

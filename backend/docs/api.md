@@ -321,7 +321,7 @@ retry-after: 118
 | `not_report_owner` | 404 | `PATCH /v1/reports/{id}`: no report with this id made by the caller's account (the same answer whether or not the report exists) |
 | `closure_not_found` | 404 | `DELETE /v1/admin/closures/{id}`: no such closure |
 | `signing_key_not_configured` | 404 | `GET /v1/.well-known/feed-signing-key.json` on a deployment without a signing key |
-| `method_not_allowed` | 405 | A known path with a method it does not serve |
+| `method_not_allowed` | 405 | A known path with a method it does not serve. The `Allow` header lists the methods that path takes, e.g. `Allow: OPTIONS, PATCH` on `/v1/reports/{id}` |
 | `report_not_active` | 409 | Votes and `PATCH /v1/reports/{id}`: the report has expired or been taken down |
 | `edit_window_closed` | 409 | `PATCH /v1/reports/{id}`: more than 60 s since the report arrived, or a change of a camera's kind or of `side` after another account confirmed it |
 | `not_reviewable` | 409 | Admin review: the report has ended, or `publish` on a report that is not pending |
