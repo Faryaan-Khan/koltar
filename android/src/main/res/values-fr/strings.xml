@@ -259,4 +259,5 @@
     <string name="route_closures_unavailable">Les fermetures signalées n’ont pas pu être chargées : cet itinéraire peut passer par une route fermée.</string>
     <string name="search_clear">Effacer la recherche</string>
     <string name="common_clear">Effacer</string>
+    <string name="route_outside_coverage">Ce lieu est hors de Maurice et de Rodrigues, il n’y a donc pas d’itinéraire.</string>
 </resources>

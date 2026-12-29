@@ -259,4 +259,5 @@
     <string name="route_closures_unavailable">Reported closures could not be loaded, so this route may cross a closed road.</string>
     <string name="search_clear">Clear search</string>
     <string name="common_clear">Clear</string>
+    <string name="route_outside_coverage">This place is outside Mauritius and Rodrigues, so there is no route to it.</string>
 </resources>

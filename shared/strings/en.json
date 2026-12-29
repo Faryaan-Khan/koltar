@@ -275,5 +275,6 @@
   "error.invalid_points": "Some speed sharing points could not be read.",
   "route.closures_unavailable": "Reported closures could not be loaded, so this route may cross a closed road.",
   "search.clear": "Clear search",
-  "common.clear": "Clear"
+  "common.clear": "Clear",
+  "route.outside_coverage": "This place is outside Mauritius and Rodrigues, so there is no route to it."
 }

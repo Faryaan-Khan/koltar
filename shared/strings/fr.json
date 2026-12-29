@@ -275,5 +275,6 @@
   "error.invalid_points": "Certains points de vitesse partagés n’ont pas pu être lus.",
   "route.closures_unavailable": "Les fermetures signalées n’ont pas pu être chargées : cet itinéraire peut passer par une route fermée.",
   "search.clear": "Effacer la recherche",
-  "common.clear": "Effacer"
+  "common.clear": "Effacer",
+  "route.outside_coverage": "Ce lieu est hors de Maurice et de Rodrigues, il n’y a donc pas d’itinéraire."
 }
