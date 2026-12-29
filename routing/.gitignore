@@ -1,0 +1,13 @@
+# Built data stays out of git: it is rebuilt in CI and shipped as release assets
+*.osm.pbf
+*.pmtiles
+*.mbtiles
+*.tar
+*.sqlite
+build/
+data/osm/
+data/valhalla_tiles/
+data/photon/
+node_modules/
+__pycache__/
+.venv/
