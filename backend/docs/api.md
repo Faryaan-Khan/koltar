@@ -11,7 +11,7 @@ Languages: every user-facing text the server produces is sent in both languages 
 | Group | Auth | Used by |
 |---|---|---|
 | Open data | none | App, web map, anyone reading the feeds |
-| Driver | `Authorization: Bearer <Firebase ID token>` (anonymous sign-in is enough) and `X-Firebase-AppCheck` (Play Integrity) | App |
+| Driver | `Authorization: Bearer <Firebase ID token>` (anonymous sign-in is enough) and `X-Firebase-AppCheck` (Play Integrity on Android, App Attest on iPhone) | App |
 | Traffic intake | `X-Firebase-AppCheck` only, never an account token | App, only when the driver has turned speed sharing on |
 | Internal | `Authorization: Bearer <INTERNAL_TOKEN>` (shared secret) | Routing team's jobs |
 | Admin | Firebase ID token with `admin` claim and second factor | Moderation on the web map |
