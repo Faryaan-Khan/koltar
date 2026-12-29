@@ -37,6 +37,19 @@ enum LaneGlyph {
     }
 }
 
+/// The lane row shows only when the step carries lane data the router read from OSM
+/// `turn:lanes`: two lanes or more, each with its direction, one of them to use. Anything less
+/// hides the row rather than show a guess.
+enum LaneHint {
+    static func lanes(_ lanes: [LaneInfo]?) -> [LaneInfo] {
+        guard let lanes, lanes.count >= 2,
+              lanes.contains(where: { $0.active }),
+              lanes.allSatisfy({ !$0.directions.isEmpty })
+        else { return [] }
+        return lanes
+    }
+}
+
 /// What the instruction panel shows for the current step.
 struct GuidanceSummary: Equatable {
     /// The Then row appears only when the next manoeuvre is this close.
@@ -58,7 +71,7 @@ struct GuidanceSummary: Equatable {
         )
         distanceMetres = state?.currentProgress?.distanceToNextManeuver
         instruction = content?.text
-        lanes = state?.currentVisualInstruction?.subContent?.laneInfo ?? []
+        lanes = LaneHint.lanes(state?.currentVisualInstruction?.subContent?.laneInfo)
         // A step's visual instruction describes the manoeuvre at its end, so the one after the
         // current manoeuvre is the first instruction of the next step.
         let following = state?.remainingSteps.flatMap { $0.count > 1 ? $0[1] : nil }
