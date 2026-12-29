@@ -133,11 +133,11 @@ python3 tiles/style-draft/make_styles.py --out dist/style \
 ```
 
 The draft sprite (`style-draft/sprite/`) ships in the app under `assets/map/sprite/`, which
-is what the default `asset://map/sprite/mu` points at. Labels use Noto Sans
-Regular, Medium and Italic; the default glyph address is the free Protomaps font
-host. For full offline use, bundle the glyph ranges `0-255`, `256-511` and
-`8192-8447` of those three fonts (enough for English and French) and pass
-`--glyphs asset://map/fonts/{fontstack}/{range}.pbf`.
+is what the default `asset://map/sprite/mu` points at. Labels use Atkinson Hyperlegible Next
+Regular, Bold and Italic (the stack names are in `fonts/fontstacks.json`). The default glyph
+address, `{gateway}/fonts/{fontstack}/{range}.pbf`, is a placeholder: the app puts the routing
+gateway's address in place of `{gateway}`, or the folder where it unpacked the offline glyph pack
+(see [Label fonts](#label-fonts)).
 
 ## Label language
 
