@@ -2,8 +2,9 @@
 
 `.github/workflows/mobile.yml` builds and tests the shared Kotlin module, the Android
 app and the iOS app. It runs on pull requests and on pushes to `main` that touch
-`shared/`, `android/`, `ios/`, `gradle/`, the root Gradle files or the workflow
-itself, and can be started by hand from the Actions tab.
+`shared/`, `android/`, `ios/`, `gradle/`, the root Gradle files, the map styles in
+`routing/tiles/style/` (the Android build copies them into its assets) or the
+workflow itself, and can be started by hand from the Actions tab.
 
 Every third-party action is pinned to a full commit SHA, with its release tag in a
 comment next to it. To update one, look up the new tag's commit with
@@ -25,13 +26,15 @@ KOLTAR_SHARED_ONLY=true ./gradlew :shared:jvmTest
 
 Uses the Android SDK that comes with the runner, installs platform 37 if it is
 missing, generates the string resources from `shared/strings/` when the
-`:shared:generateStrings` task exists, then builds the debug APK, runs the unit
-tests and runs lint. The APK is kept for 7 days as the `koltar-debug-apk`
+`:shared:generateStrings` task exists, then builds the debug APK and the
+instrumented test APK, runs the unit tests and runs lint. Instrumented tests need a
+device or emulator and are not run in CI. The APK is kept for 7 days as the `koltar-debug-apk`
 artifact; lint and test reports are uploaded as `android-reports` on failure.
 
 ```sh
 ./gradlew :shared:generateStrings   # if the task exists
-./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
+./gradlew :android:assembleDebug :android:assembleDebugAndroidTest :android:testDebugUnitTest :android:lintDebug
+./gradlew :android:connectedDebugAndroidTest   # with a device or emulator attached
 ```
 
 Locally this needs JDK 21 and an Android SDK with platform 37 (set `ANDROID_HOME`

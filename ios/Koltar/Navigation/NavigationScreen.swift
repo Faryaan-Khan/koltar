@@ -18,6 +18,10 @@ struct NavigationScreen: View {
 
     private var state: NavigationState? { engine.navigationState }
 
+    private var styleKey: MapStyleProvider.Key {
+        MapStyleProvider.Key(appearance: colorScheme == .dark ? .dark : .light, language: model.language)
+    }
+
     private var hasArrived: Bool {
         if case .complete? = state?.tripState { return true }
         return false
@@ -44,12 +48,8 @@ struct NavigationScreen: View {
                 )
             }
         }
-        .task(id: colorScheme) {
-            styleURL = try? MapStyleProvider.styleURL(
-                appearance: colorScheme == .dark ? .dark : .light,
-                language: model.language,
-                config: model.config
-            )
+        .task(id: styleKey) {
+            styleURL = try? MapStyleProvider.styleURL(for: styleKey, config: model.config)
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -65,6 +65,7 @@ struct NavigationScreen: View {
                 onStyleLoaded: { _ in camera = .automotiveNavigation() }
             )
             .navigationMapViewRouteOverlay { state in
+                KoltarClosureLayers(closures: model.closures, dark: colorScheme == .dark)
                 KoltarRouteLayers(
                     routes: state.map {
                         [RouteDrawing(id: 0, coordinates: $0.routeGeometry.map { Coordinate(latitude: $0.lat, longitude: $0.lng) }, timeLabel: "")]

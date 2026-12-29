@@ -1,14 +1,9 @@
 package mu.koltar.shared
 
-import kotlin.math.round
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import mu.koltar.shared.geo.GeoPoint
 import mu.koltar.shared.i18n.AppLanguage
 
 /** Valhalla costing models the app offers. [wireId] is Valhalla's own name for the model. */
@@ -25,7 +20,7 @@ enum class Costing(val wireId: String) {
 /** Valhalla narrative language for the app language. */
 val AppLanguage.valhallaLanguage: String
     get() = when (this) {
-        AppLanguage.EN -> "en-US"
+        AppLanguage.EN -> "en-GB"
         AppLanguage.FR -> "fr-FR"
     }
 
@@ -36,24 +31,22 @@ val AppLanguage.valhallaLanguage: String
  * ```
  * {"costing_options":{"auto":{}},
  *  "directions_options":{"language":"fr-FR","units":"kilometers"},
- *  "alternates":2,
- *  "exclude_polygons":[[[lng,lat],[lng,lat],...,[lng,lat]], ...]}
+ *  "alternates":2}
  * ```
- * `exclude_polygons` holds closed exterior rings, at most [MAX_EXCLUDE_POLYGONS], and is left
- * out when nothing is closed.
+ * Closures are not sent: the routing gateway adds every active closure and flooded road to each
+ * request itself. The app fetches closures only to draw them on the map.
  */
 object RouteOptions {
     const val UNITS = "kilometers"
     const val ALTERNATES = 2
-    const val MAX_EXCLUDE_POLYGONS = 50
 
-    fun valhallaOptionsJson(language: AppLanguage, costing: Costing, closures: List<ClosureArea>): String =
-        valhallaOptions(language, costing, closures).toString()
+    fun valhallaOptionsJson(language: AppLanguage, costing: Costing): String =
+        valhallaOptions(language, costing).toString()
 
     /** The profile name Ferrostar's Valhalla adapter takes: `auto` or `motorcycle`. */
     fun costingName(costing: Costing): String = costing.wireId
 
-    internal fun valhallaOptions(language: AppLanguage, costing: Costing, closures: List<ClosureArea>): JsonObject =
+    internal fun valhallaOptions(language: AppLanguage, costing: Costing): JsonObject =
         buildJsonObject {
             putJsonObject("costing_options") { putJsonObject(costing.wireId) {} }
             putJsonObject("directions_options") {
@@ -61,29 +54,5 @@ object RouteOptions {
                 put("units", UNITS)
             }
             put("alternates", ALTERNATES)
-            val polygons = excludePolygons(closures)
-            if (polygons.isNotEmpty()) put("exclude_polygons", polygons)
         }
-
-    internal fun excludePolygons(closures: List<ClosureArea>): JsonArray = buildJsonArray {
-        closures.asSequence()
-            .filter { it.ring.size >= 3 }
-            .take(MAX_EXCLUDE_POLYGONS)
-            .forEach { add(ring(it.ring)) }
-    }
-
-    private fun ring(points: List<GeoPoint>): JsonArray {
-        val closed = if (points.first() != points.last()) points + points.first() else points
-        return buildJsonArray {
-            for (p in closed) {
-                add(buildJsonArray {
-                    add(JsonPrimitive(round6(p.lon)))
-                    add(JsonPrimitive(round6(p.lat)))
-                })
-            }
-        }
-    }
-
-    /** Six decimals is about 0.1 m, plenty for a road and keeps the request small. */
-    private fun round6(v: Double): Double = round(v * 1_000_000.0) / 1_000_000.0
 }

@@ -59,9 +59,10 @@ class ClosuresService {
 
 object RouteOptions {
     // Extra Valhalla options for Ferrostar's Valhalla adapter, as a JSON object string:
-    // costing_options, directions_options (en-US or fr-FR, kilometers), alternates = 2,
-    // exclude_polygons from the closures (at most 50, left out when there are none).
-    fun valhallaOptionsJson(language: AppLanguage, costing: Costing, closures: List<ClosureArea>): String
+    // costing_options, directions_options (en-GB or fr-FR, kilometers), alternates = 2.
+    // Closures are added by the routing gateway; ClosuresService is for drawing them on the map.
+    // A failed route answer body can be read with RouteError.parse(body).
+    fun valhallaOptionsJson(language: AppLanguage, costing: Costing): String
     fun costingName(costing: Costing): String   // "auto" or "motorcycle"
 }
 

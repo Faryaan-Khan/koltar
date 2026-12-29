@@ -1,9 +1,9 @@
 package mu.koltar.data
 
+import mu.koltar.model.ClosureZone
 import mu.koltar.model.Island
 import mu.koltar.model.LatLng
 import mu.koltar.model.PlaceItem
-import mu.koltar.shared.ClosureArea
 import mu.koltar.shared.Koltar
 import mu.koltar.shared.KoltarConfig
 import mu.koltar.shared.RouteOptions
@@ -24,12 +24,17 @@ class SharedGateway(apiUrl: String, routingUrl: String, searchUrl: String) {
         koltar.search.search(text, AppLanguage.fromLocaleTag(languageTag), near?.toGeoPoint())
             .map { PlaceItem(it.name, it.detail, LatLng(it.position.lat, it.position.lon)) }
 
-    /** Reported closures and floods, as polygons for Valhalla to avoid. */
-    suspend fun closures(): List<ClosureArea> = koltar.closures.fetch()
+    /**
+     * Reported closures and floods, for drawing on the map. Routes avoid them without the app's
+     * help: the routing gateway adds every closure to each route request.
+     */
+    suspend fun closures(): List<ClosureZone> = koltar.closures.fetch().map { area ->
+        ClosureZone(area.id, area.ring.map { LatLng(it.lat, it.lon) })
+    }
 
-    /** Extra Valhalla options (language, kilometres, alternates, closures) as a JSON object. */
-    fun routeOptionsJson(languageTag: String, closures: List<ClosureArea>): String =
-        RouteOptions.valhallaOptionsJson(AppLanguage.fromLocaleTag(languageTag), Costing.AUTO, closures)
+    /** Extra Valhalla options (language, kilometres, alternates) as a JSON object. */
+    fun routeOptionsJson(languageTag: String): String =
+        RouteOptions.valhallaOptionsJson(AppLanguage.fromLocaleTag(languageTag), Costing.AUTO)
 
     /** Valhalla costing model for cars. */
     val carProfile: String get() = RouteOptions.costingName(Costing.AUTO)

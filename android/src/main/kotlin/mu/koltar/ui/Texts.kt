@@ -1,6 +1,7 @@
 package mu.koltar.ui
 
 import android.text.format.DateFormat
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalConfiguration
@@ -59,4 +60,16 @@ fun highlightMatch(text: String, query: String): AnnotatedString {
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text.substring(start, end)) }
         append(text.substring(end))
     }
+}
+
+/**
+ * The string resource for a shared route error key (`route.blocked_by_closure` is
+ * `R.string.route_blocked_by_closure`); any key without its own text reads as `route_failed`.
+ */
+@StringRes
+fun routeErrorText(stringKey: String): Int = when (stringKey) {
+    "route.no_road_link" -> R.string.route_no_road_link
+    "route.blocked_by_closure" -> R.string.route_blocked_by_closure
+    "route.outside_coverage" -> R.string.route_outside_coverage
+    else -> R.string.route_failed
 }

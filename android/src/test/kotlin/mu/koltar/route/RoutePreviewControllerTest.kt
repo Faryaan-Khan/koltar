@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -12,6 +11,7 @@ import mu.koltar.model.Island
 import mu.koltar.model.LatLng
 import mu.koltar.model.PlaceItem
 import mu.koltar.model.RouteChoice
+import mu.koltar.shared.RouteError
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoutePreviewControllerTest {
@@ -29,12 +29,10 @@ class RoutePreviewControllerTest {
 
     @Test
     fun `Port Louis to Mahebourg gives the fastest route first with alternates`() = runTest {
-        var optionsHadClosures = false
-        val controller = RoutePreviewController<List<String>, Int>(
+        val controller = RoutePreviewController<Int>(
             scope = backgroundScope,
             islandOf = ::island,
-            fetchClosures = { listOf("flood-1") },
-            fetchRoutes = { _, _, closures -> optionsHadClosures = closures == listOf("flood-1"); listOf(48, 52, 55, 61) },
+            fetchRoutes = { _, _ -> listOf(48, 52, 55, 61) },
             summarize = ::summary,
         )
         controller.preview(portLouis, mahebourg)
@@ -43,8 +41,6 @@ class RoutePreviewControllerTest {
         val ready = assertIs<RoutePreviewState.Ready>(controller.state.value)
         assertEquals(3, ready.routes.size)
         assertEquals(0, ready.selected)
-        assertEquals(false, ready.closuresMissing)
-        assertTrue(optionsHadClosures)
         assertEquals(48, controller.selectedRoute())
 
         controller.select(2)
@@ -54,19 +50,9 @@ class RoutePreviewControllerTest {
     }
 
     @Test
-    fun `failed closure list still routes and flags the note`() = runTest {
-        val controller = RoutePreviewController<List<String>, Int>(
-            backgroundScope, ::island, { error("offline") }, { _, _, c -> assertNull(c); listOf(50) }, ::summary,
-        )
-        controller.preview(portLouis, mahebourg)
-        runCurrent()
-        assertEquals(true, assertIs<RoutePreviewState.Ready>(controller.state.value).closuresMissing)
-    }
-
-    @Test
     fun `Mauritius to Rodrigues has no road link and never calls the router`() = runTest {
-        val controller = RoutePreviewController<List<String>, Int>(
-            backgroundScope, ::island, { emptyList() }, { _, _, _ -> error("must not route") }, ::summary,
+        val controller = RoutePreviewController<Int>(
+            backgroundScope, ::island, { _, _ -> error("must not route") }, ::summary,
         )
         controller.preview(portLouis, portMathurin)
         assertEquals(RoutePreviewState.NoRoadLink(portMathurin), controller.state.value)
@@ -75,8 +61,8 @@ class RoutePreviewControllerTest {
     @Test
     fun `no fix, no route and router errors each have a state`() = runTest {
         var answer: () -> List<Int> = { emptyList() }
-        val controller = RoutePreviewController<List<String>, Int>(
-            backgroundScope, ::island, { emptyList() }, { _, _, _ -> answer() }, ::summary,
+        val controller = RoutePreviewController<Int>(
+            backgroundScope, ::island, { _, _ -> answer() }, ::summary,
         )
         controller.preview(null, mahebourg)
         assertEquals(RoutePreviewState.NeedsLocation(mahebourg), controller.state.value)
@@ -93,5 +79,34 @@ class RoutePreviewControllerTest {
 
         controller.clear()
         assertEquals(RoutePreviewState.Idle, controller.state.value)
+    }
+
+    private class Refused(val error: RouteError) : Exception()
+
+    @Test
+    fun `the gateway's reason picks the message`() = runTest {
+        var answer: () -> List<Int> = { emptyList() }
+        val controller = RoutePreviewController<Int>(
+            scope = backgroundScope,
+            islandOf = ::island,
+            fetchRoutes = { _, _ -> answer() },
+            summarize = ::summary,
+            routeErrorOf = { (it as? Refused)?.error },
+        )
+        fun stateFor(error: RouteError): RoutePreviewState {
+            answer = { throw Refused(error) }
+            controller.preview(portLouis, mahebourg)
+            runCurrent()
+            return controller.state.value
+        }
+
+        assertEquals(
+            RoutePreviewState.Refused(mahebourg, "route.blocked_by_closure"),
+            stateFor(RouteError.BlockedByClosure(listOf("c_1"))),
+        )
+        assertEquals(RoutePreviewState.Refused(mahebourg, "route.outside_coverage"), stateFor(RouteError.OutsideCoverage))
+        assertEquals(RoutePreviewState.NoRoadLink(mahebourg), stateFor(RouteError.DifferentIslands))
+        assertEquals(RoutePreviewState.NotFound(mahebourg), stateFor(RouteError.Other(442)))
+        assertEquals(RoutePreviewState.Failed(mahebourg), stateFor(RouteError.Other(null)))
     }
 }

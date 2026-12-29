@@ -17,3 +17,6 @@ data class RouteChoice(
     val durationSeconds: Double,
     val mainRoad: String?,
 )
+
+/** A reported closure or flooded stretch, as one closed outer ring, drawn on the map. */
+data class ClosureZone(val id: String, val ring: List<LatLng>)

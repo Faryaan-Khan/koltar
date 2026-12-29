@@ -3259,6 +3259,24 @@
         }
       }
     },
+    "route.outside_coverage" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This place is outside Mauritius and Rodrigues, so there is no route to it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce lieu est hors de Maurice et de Rodrigues, il n’y a donc pas d’itinéraire."
+          }
+        }
+      }
+    },
     "route.reports_on_route" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",

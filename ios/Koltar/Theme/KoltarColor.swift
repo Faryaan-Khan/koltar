@@ -37,6 +37,11 @@ enum KoltarColor {
     static var routeCentreLine: UIColor { UIColor(hex: 0xF4B400) }
     static var alternativeRoute: UIColor { UIColor(hex: 0x8C959E) }
     static var alternativeEdge: UIColor { .white }
+
+    // Closures on the map (flamboyant, graphics only)
+    static var closureFill: UIColor { UIColor(hex: 0xD8432A) }
+    /// Edge of a closed area: flamboyant on the light map, flamboyant-300 on the dark map.
+    static func closureEdge(dark: Bool) -> UIColor { dark ? UIColor(hex: 0xFF8A70) : UIColor(hex: 0xD8432A) }
 }
 
 extension Color {

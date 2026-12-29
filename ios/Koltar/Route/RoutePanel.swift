@@ -53,13 +53,23 @@ struct RoutePanel: View {
                 Text(L10n.string(key))
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
-                Image(systemName: key == "route.no_road_link" ? "water.waves" : "exclamationmark.triangle")
+                Image(systemName: Self.symbol(forMessage: key))
             }
             .font(KoltarFont.body)
             .foregroundStyle(KoltarColor.primaryText)
-            if key == "route.failed" || key == "map.waiting_for_location" {
+            // A closure can lift and a network can come back, so those get a retry.
+            if ["route.failed", "route.blocked_by_closure", "map.waiting_for_location"].contains(key) {
                 SecondaryActionButton(title: L10n.string("common.retry"), action: onRetry)
             }
+        }
+    }
+
+    private static func symbol(forMessage key: String) -> String {
+        switch key {
+        case "route.no_road_link": "water.waves"
+        case "route.blocked_by_closure": "xmark.octagon"
+        case "route.outside_coverage": "map"
+        default: "exclamationmark.triangle"
         }
     }
 
