@@ -1,0 +1,50 @@
+alias,alias_fr,osm_name,osm_id,osm_tag,locality,category,island,confidence,note
+SSR International Airport,Aéroport international SSR,Sir Seewoosagur Ramgoolam International Airport,,aeroway:aerodrome,,airport,mu,high,
+SSR Airport,Aéroport SSR,Sir Seewoosagur Ramgoolam International Airport,,aeroway:aerodrome,,airport,mu,high,
+Plaisance Airport,Aéroport de Plaisance,Sir Seewoosagur Ramgoolam International Airport,,aeroway:aerodrome,,airport,mu,high,Name of the old airport site; still used
+Mauritius Airport,Aéroport de Maurice,Sir Seewoosagur Ramgoolam International Airport,,aeroway:aerodrome,,airport,mu,high,
+Rodrigues Airport,Aéroport de Rodrigues,Sir Gaëtan Duval Airport,,aeroway:aerodrome,,airport,rod,medium,OSM may still use the older name Plaine Corail Airport
+Plaine Corail Airport,Aéroport de Plaine Corail,Sir Gaëtan Duval Airport,,aeroway:aerodrome,,airport,rod,medium,
+Grand Bay,,Grand Baie,,place,,place,mu,high,English form people type
+4 Bornes,,Quatre Bornes,,place,,place,mu,high,
+Flacq,,Centre de Flacq,,place,,place,mu,high,Everyday short name
+Ebène,,Ebène,,place,,place,mu,medium,Check whether OSM maps it as a place or only as Ebène Cybercity
+Ebène Cybercity,Cybercité d'Ebène,Ebène,,place,,place,mu,medium,
+Pont Fer,,Pont Fer,,place,,place,mu,medium,Locality between Phoenix and Vacoas
+Bel Air,,Bel Air Rivière Sèche,,place,,place,mu,medium,
+Chinatown,Quartier chinois,Chinatown,,,Port Louis,place,mu,medium,
+Caudan,Le Caudan,Caudan Waterfront,,,Port Louis,shopping,mu,medium,OSM name may start with Le
+Caudan Waterfront,Le Caudan Waterfront,Caudan Waterfront,,,Port Louis,shopping,mu,medium,
+Jumbo Phoenix,,Jumbo,,,Phoenix,shopping,mu,low,Jumbo hypermarket at Phoenix; add its osm_id once checked
+Phoenix Mall,Centre commercial de Phoenix,Phoenix Mall,,,Phoenix,shopping,mu,medium,
+Bagatelle,,Bagatelle Mall,,,,shopping,mu,medium,Most people mean the mall; the village is found through OSM
+Mall of Mauritius,Centre commercial de Bagatelle,Bagatelle Mall,,,,shopping,mu,medium,
+Cascavelle,,Cascavelle Shopping Village,,,,shopping,mu,medium,Most people mean the shopping village
+La Croisette,,La Croisette,,,Grand Baie,shopping,mu,medium,
+Trianon Shopping Park,Centre commercial de Trianon,Trianon Shopping Park,,,,shopping,mu,medium,
+Central Market,Marché central,Central Market,,,Port Louis,shopping,mu,low,May be mapped as Port Louis Central Market or Marché Central
+Victoria Square,Place Victoria,Victoria Square,,,Port Louis,transport,mu,low,Bus terminal for the south and centre; OSM may call it Victoria Urban Terminal
+Gare Victoria,,Victoria Urban Terminal,,,Port Louis,transport,mu,low,
+Immigration Square,Place de l'Immigration,Immigration Square,,,Port Louis,transport,mu,low,Bus terminal for the north
+Gare du Nord,,Immigration Square,,,Port Louis,transport,mu,low,
+Phoenix roundabout,Rond-point de Phoenix,Phoenix Roundabout,,,,road,mu,low,Roundabouts are often unnamed in OSM; add the way id (W...) if this stays unresolved
+Terre Rouge Verdun road,Route Terre Rouge Verdun,Terre Rouge Verdun,,,,road,mu,low,Link road from Terre Rouge to Verdun; check the OSM name
+Citadelle,La Citadelle,Fort Adelaide,,,,landmark,mu,medium,
+Champ de Mars,,Champ de Mars,,,Port Louis,sport,mu,medium,Racecourse
+SVICC,,Swami Vivekananda International Convention Centre,,,,landmark,mu,medium,Convention centre at Pailles
+Domaine Les Pailles,,Domaine Les Pailles,,,,landmark,mu,low,
+Pamplemousses Garden,Jardin de Pamplemousses,Sir Seewoosagur Ramgoolam Botanical Garden,,,,nature,mu,medium,
+Ganga Talao,,Grand Bassin,,,,landmark,mu,medium,Sacred lake; OSM may use either name
+Black River Gorges,Gorges de Rivière Noire,Black River Gorges National Park,,,,nature,mu,medium,
+Coloured Earth,Terre des Sept Couleurs,Seven Coloured Earth,,,Chamarel,nature,mu,low,OSM may use the French name
+Anjalay Stadium,Stade Anjalay,Anjalay,,,,sport,mu,medium,
+Gymkhana,,Gymkhana,,,Vacoas,sport,mu,low,Vacoas Gymkhana club and golf course
+UoM,Université de Maurice,University of Mauritius,,amenity:university,,education,mu,medium,
+MGI,,Mahatma Gandhi Institute,,,Moka,education,mu,medium,
+Tortoise Reserve,Réserve des tortues,François Leguat,,,,nature,rod,medium,François Leguat giant tortoise and cave reserve
+Jeetoo Hospital,Hôpital Jeetoo,Jeetoo,,amenity:hospital,Port Louis,health,mu,medium,Dr A. G. Jeetoo Hospital
+Candos Hospital,Hôpital de Candos,Victoria Hospital,,amenity:hospital,,health,mu,medium,
+SSRN Hospital,Hôpital SSRN,Sir Seewoosagur Ramgoolam National Hospital,,amenity:hospital,,health,mu,medium,
+Rose Belle Hospital,Hôpital de Rose-Belle,Jawaharlal Nehru Hospital,,amenity:hospital,,health,mu,medium,
+Flacq Hospital,Hôpital de Flacq,Bruno Cheong Hospital,,amenity:hospital,,health,mu,low,Renamed; OSM may still say Flacq Hospital
+Rodrigues Hospital,Hôpital de Rodrigues,Queen Elizabeth Hospital,,amenity:hospital,,health,rod,low,

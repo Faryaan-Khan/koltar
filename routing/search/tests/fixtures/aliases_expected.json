@@ -1,0 +1,63 @@
+[
+ {
+  "id": "ssr-international-airport",
+  "names": {
+   "en": "SSR International Airport",
+   "fr": "Aéroport international SSR"
+  },
+  "aliases": [
+   "Plaisance Airport",
+   "Aéroport de Plaisance"
+  ],
+  "lat": -20.43,
+  "lng": 57.683,
+  "kind": "airport"
+ },
+ {
+  "id": "caudan",
+  "names": {
+   "en": "Caudan",
+   "fr": "Le Caudan"
+  },
+  "aliases": [
+   "Caudan Waterfront",
+   "Le Caudan Waterfront"
+  ],
+  "lat": -20.161,
+  "lng": 57.497,
+  "kind": "shopping"
+ },
+ {
+  "id": "grand-bay",
+  "names": {
+   "en": "Grand Bay",
+   "fr": "Grand Bay"
+  },
+  "aliases": [],
+  "lat": -20.013,
+  "lng": 57.58,
+  "kind": "place"
+ },
+ {
+  "id": "4-bornes",
+  "names": {
+   "en": "4 Bornes",
+   "fr": "4 Bornes"
+  },
+  "aliases": [],
+  "lat": -20.265,
+  "lng": 57.479,
+  "kind": "place"
+ },
+ {
+  "id": "rodrigues-airport",
+  "names": {
+   "en": "Rodrigues Airport",
+   "fr": "Aéroport de Rodrigues"
+  },
+  "aliases": [],
+  "lat": -19.757,
+  "lng": 63.361,
+  "kind": "airport"
+ }
+]

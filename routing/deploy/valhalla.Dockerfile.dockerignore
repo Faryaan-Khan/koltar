@@ -1,0 +1,6 @@
+# Only the start-up scripts and the built routing data go into the image.
+*
+!deploy/valhalla/
+!build/valhalla/valhalla_tiles.tar
+!build/valhalla/traffic.tar
+!build/valhalla/valhalla.json
