@@ -63,7 +63,10 @@ object RouteOptions {
     // Closures are added by the routing gateway; ClosuresService is for drawing them on the map.
     // A failed route answer body can be read with RouteError.parse(body).
     fun valhallaOptionsJson(language: AppLanguage, costing: Costing): String
-    fun costingName(costing: Costing): String   // "auto" or "motorcycle"
+    fun costingName(costing: Costing): String   // "auto", "motorcycle" or "bus"
+    val car: Costing          // Costing.AUTO     (Swift: RouteOptions.shared.car)
+    val motorcycle: Costing   // Costing.MOTORCYCLE
+    val bus: Costing          // Costing.BUS
 }
 
 class ReportsService {
@@ -101,7 +104,7 @@ class KoltarException(val code: String, ..., val httpStatus: Int?, val retryAfte
 }
 
 data class ClosureArea(val id: String, val ring: List<GeoPoint>)
-enum class Costing { AUTO, MOTORCYCLE }
+enum class Costing { AUTO, MOTORCYCLE, BUS }   // Swift: Costing.car, .motorcycle, .bus
 
 // package mu.koltar.shared.geo
 data class GeoPoint(val lat: Double, val lon: Double)
@@ -115,6 +118,14 @@ Other packages: `reports` (`ReportType`, `ReportSubtype`, `ReportSide`, `Report`
 `ReportQueue`, `RouteAlerts`), `warnings` (`WarningLevel`, `WarningArea`, `WarningBanner`),
 `routing` (`RouteCheck`, which tells whether the current route runs into a closure area), `geo`
 (`Polyline6` encode and decode), `time` (`IsoTime`).
+
+### Swift names for `Costing`
+
+`auto` is a C keyword, so the Objective-C header would rename `Costing.AUTO`. The entry carries
+`@ObjCName("car")`: Kotlin 2.3.20 accepts `ObjCName` on enum entries (`:shared:compileKotlinIosArm64`
+builds on Linux) and its Objective-C export names the entry from it, so Swift writes `Costing.car`,
+`Costing.motorcycle` and `Costing.bus`. `RouteOptions.shared.car`, `.motorcycle` and `.bus` return
+the same values, and `Costing.Companion.shared.fromWireId(id:)` still works for saved settings.
 
 ## One-tap reports
 
