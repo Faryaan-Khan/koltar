@@ -730,4 +730,9 @@
     <string name="voice_mute">Muet</string>
     <string name="voice_on">Voix activée</string>
     <string name="where_to">Où voulez-vous aller ?</string>
+    <string name="sub_haz_fog">Brouillard</string>
+    <string name="sub_haz_slippery">Chaussée glissante</string>
+    <string name="sub_haz_lane">Voie bloquée</string>
+    <string name="cl_both">Dans les deux sens</string>
+    <string name="cl_both_sent">Route fermée dans les deux sens</string>
 </resources>

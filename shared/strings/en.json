@@ -727,5 +727,10 @@
   "voice_language_footer": "The voice speaks the app language. Change it in Language.",
   "voice_mute": "Mute",
   "voice_on": "Voice on",
-  "where_to": "Where are you going?"
+  "where_to": "Where are you going?",
+  "sub_haz_fog": "Fog",
+  "sub_haz_slippery": "Slippery road",
+  "sub_haz_lane": "Lane blocked",
+  "cl_both": "Both directions",
+  "cl_both_sent": "Road closed in both directions"
 }

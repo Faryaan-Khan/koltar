@@ -106,12 +106,14 @@ class OneTapReportsTest {
         assertEquals(120, ReportSubtype.HAZARD_FOG.lifetimeMinutes)
     }
 
-    @Test fun sidesArePoliceEitherWayAndAccidentsOtherSideOnly() {
+    @Test fun sidesArePoliceEitherWayAccidentsOtherSideAndClosuresAnyWay() {
         assertEquals(listOf(ReportSide.MY_SIDE, ReportSide.OTHER_SIDE), ReportType.POLICE.sides)
         assertEquals(listOf(ReportSide.OTHER_SIDE), ReportType.ACCIDENT.sides)
+        assertEquals(listOf(ReportSide.MY_SIDE, ReportSide.OTHER_SIDE, ReportSide.BOTH), ReportType.CLOSURE.sides)
         assertFalse(ReportType.ACCIDENT.accepts(ReportSide.MY_SIDE))
+        assertFalse(ReportType.POLICE.accepts(ReportSide.BOTH))
         assertTrue(ReportType.ACCIDENT.accepts(null as ReportSide?))
-        for (t in ReportType.entries - ReportType.POLICE - ReportType.ACCIDENT) {
+        for (t in ReportType.entries - ReportType.POLICE - ReportType.ACCIDENT - ReportType.CLOSURE) {
             assertFalse(t.name, t.accepts(ReportSide.OTHER_SIDE))
         }
         assertEquals(ReportSide.OTHER_SIDE, ReportSide.fromWireId("other_side"))
