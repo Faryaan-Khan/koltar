@@ -124,8 +124,8 @@ enum class AppLanguage { EN, FR }   // AppLanguage.fromLocaleTag("fr-MU")
 
 Other packages: `reports` (`ReportType`, `ReportSubtype`, `ReportSide`, `Report`, `GpsFix`,
 `ReportQueue`, `RouteAlerts`), `warnings` (`WarningLevel`, `WarningArea`, `WarningBanner`),
-`routing` (`RouteCheck`, which tells whether the current route runs into a closure area), `geo`
-(`Polyline6` encode and decode), `time` (`IsoTime`).
+`routing` (`RouteCheck`, which tells whether the current route runs into a closure area), `tiles`
+(`MapPack`, `MapPackManifest`), `geo` (`Polyline6` encode and decode), `time` (`IsoTime`).
 
 ### Swift names for `Costing`
 
@@ -187,6 +187,41 @@ driver and cannot be refined. `refine` refusals come as `KoltarException` with c
 Hazard subtypes: `object`, `pothole`, `stopped_vehicle`, `animal`, `oil`, `roadworks`, `fog`,
 `slippery`, `blocked_lane`. Same-type waits are 5 min for police, closures, traffic lights and
 cameras, 2 min for the others.
+
+## Map packs
+
+`MapPackManifest.parse(text)` reads routing's `tiles/manifest.json` (null when unreadable):
+
+```kotlin
+// package mu.koltar.shared.tiles
+class MapPackManifest(val packs: List<MapPack>, val skipped: Int) {
+    fun pack(id: String): MapPack?
+    fun fileName(id: String): String?            // "mauritius.pmtiles" for "mu", "rodrigues.pmtiles" for "rod"
+    fun packForSource(sourceId: String): MapPack?  // style source "base" -> mu, "base_rod" -> rod
+    companion object { MAURITIUS = "mu"; RODRIGUES = "rod"; URL_PLACEHOLDER; STYLE_SOURCES; fun parse(jsonText: String): MapPackManifest? }
+}
+data class MapPack(val id: String, val nameEn: String, val nameFr: String, val version: String,
+                   val url: String, val sha256: String, val bytes: Long, val bbox: BoundingBox) {
+    val fileName: String         // last part of url
+    val isDownloadable: Boolean  // https and not "@RELEASE_URL@/..."
+    val region: Region?
+    fun name(language: AppLanguage): String
+}
+```
+
+Packs are keyed by manifest id; the file name on disk and in `<tilesBase>/<file>` is always
+`MapPack.fileName`, never a style source id. Entries with an unsafe file name, a bad checksum,
+size, version or box, or a repeated id are skipped and counted in `skipped`.
+
+Network errors are thrown as `KoltarException` with a stable `code`: the backend error code
+when the server sent one, otherwise `network`, `timeout`, `bad_response`, `server` (5xx) or
+`rate_limited` (429). Each code maps to the string key `error.<code>`.
+
+Reports go through `ReportQueue` with the GPS fix taken when the button was pressed. The queue
+applies the backend's rules before anything is sent (report within 500 m of the fix, fix under
+2 minutes old and within 100 m accuracy, per-type wait, 20 reports an hour), so the app can
+explain a refusal at once. A queued report whose fix gets older than 2 minutes is dropped,
+because the server would refuse it.
 
 ## Local names
 
