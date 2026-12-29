@@ -621,7 +621,7 @@
   "cl_sent": "Road closure reported on {road}.",
   "cl_sent_here": "Road closure reported here.",
   "cl_sent_named": "Road closure reported on {road}.",
-  "continue": "Continue",
+  "permission.continue": "Continue",
   "dd_overview": "Route overview",
   "dd_sound": "Sound",
   "dd_via": "via {road}",
