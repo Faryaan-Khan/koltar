@@ -6,7 +6,7 @@
 #   -f, --fonts DIR        folder with the .ttf/.otf files (one file per style)  [$FONTS_DIR]
 #   -o, --out DIR          output folder                                         [build/glyphs]
 #   -v, --version V        pack version, used in the zip name                    [UTC date, YYYY-MM-DD]
-#       --styles LIST      styles to build, comma-separated, or "all"            [Regular,Bold,Italic]
+#       --styles LIST      styles to build, comma-separated, or "all"            [Regular,Medium,SemiBold,Bold]
 #       --ranges LIST      glyph ranges to keep                                  [0-255,256-511,8192-8447,8448-8703]
 #       --license FILE     licence text to ship in the pack (repeatable)         [OFL.txt, LICENSE* or
 #                          COPYING* found in the font folder]
@@ -40,7 +40,7 @@ TOOLS="$ROOT/build/cache/glyph-tools"
 FONTS="${FONTS_DIR:-}"
 OUT="$ROOT/build/glyphs"
 VERSION=""
-STYLES="Regular,Bold,Italic"
+STYLES="Regular,Medium,SemiBold,Bold"
 RANGES="0-255,256-511,8192-8447,8448-8703"
 LICENSES=()
 REQUIRE="$HERE/fontstacks.json"
@@ -69,7 +69,7 @@ done
 FONTS="$(cd "$FONTS" && pwd)"
 VERSION="${VERSION:-$(date -u +%Y-%m-%d)}"
 
-# Licence: the font licence (SIL OFL for Atkinson Hyperlegible Next) ships inside the pack.
+# Licence: the font licence (SIL OFL for Inter) ships inside the pack.
 if [[ ${#LICENSES[@]} -eq 0 ]]; then
   shopt -s nullglob nocaseglob
   for candidate in "$FONTS"/OFL*.txt "$FONTS"/LICENSE* "$FONTS"/LICENCE* "$FONTS"/COPYING*; do

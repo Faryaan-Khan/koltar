@@ -1,8 +1,9 @@
 # Map label glyphs: builds the glyph PBFs and the offline glyph pack from the label fonts.
 #
 # - Pull requests and pushes to main that touch the glyph pipeline, the styles or the fonts:
-#   unit tests, then a full build. Until the label fonts are in design/fonts/ the build runs on
-#   Liberation Sans (SIL OFL, from Ubuntu's fonts-liberation) so the pipeline stays tested.
+#   unit tests, then a full build. The label fonts (Inter, SIL OFL) are kept in
+#   routing/tiles/fonts/inter/; if that folder is ever empty the build falls back to Liberation Sans
+#   so the pipeline stays tested.
 # - Manual run: same build; with `publish` ticked and the label fonts present, creates the
 #   release glyphs-<version> with koltar-glyphs-<version>.zip, its .sha256 and glyphs.json.
 name: Map glyphs
@@ -14,13 +15,11 @@ on:
       - routing/tiles/style-draft/**
       - routing/tiles/scripts/check_style.py
       - routing/tiles/tests/test_glyphs.py
-      - design/fonts/**
       - .github/workflows/glyphs.yml
   push:
     branches: [main]
     paths:
       - routing/tiles/fonts/**
-      - design/fonts/**
       - .github/workflows/glyphs.yml
   workflow_dispatch:
     inputs:
@@ -43,7 +42,7 @@ concurrency:
 
 env:
   BUILD_PBF_GLYPHS_VERSION: "1.5.1"
-  FONTS_DIR: ${{ github.workspace }}/design/fonts
+  FONTS_DIR: ${{ github.workspace }}/routing/tiles/fonts/inter
 
 jobs:
   glyphs:
@@ -83,7 +82,7 @@ jobs:
             ls -l "$FONTS_DIR"
           else
             echo "real=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No fonts in design/fonts yet; building with Liberation Sans to test the pipeline"
+            echo "::notice::No fonts in routing/tiles/fonts/inter; building with Liberation Sans to test the pipeline"
           fi
 
       - name: Version
@@ -101,7 +100,7 @@ jobs:
         if: steps.fonts.outputs.real == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: tiles/fonts/build_glyphs.sh --install-builder --fonts "$FONTS_DIR" --version "$VERSION"
+        run: tiles/fonts/build_glyphs.sh --install-builder --fonts "$FONTS_DIR" --license "$FONTS_DIR/OFL.txt" --version "$VERSION"
 
       - name: Build with a test font
         if: steps.fonts.outputs.real != 'true'
@@ -110,8 +109,8 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q fonts-liberation
           mkdir -p "$RUNNER_TEMP/test-fonts"
-          cp /usr/share/fonts/truetype/liberation/LiberationSans-{Regular,Bold,Italic}.ttf "$RUNNER_TEMP/test-fonts/"
-          tiles/fonts/build_glyphs.sh --install-builder --any-font --fonts "$RUNNER_TEMP/test-fonts" \
+          cp /usr/share/fonts/truetype/liberation/LiberationSans-{Regular,Bold}.ttf "$RUNNER_TEMP/test-fonts/"
+          tiles/fonts/build_glyphs.sh --install-builder --any-font --styles Regular,Bold --fonts "$RUNNER_TEMP/test-fonts" \
             --license /usr/share/doc/fonts-liberation/copyright --version "test-$VERSION"
 
       - name: Upload the pack
@@ -145,5 +144,5 @@ jobs:
           sha256sum -c "koltar-glyphs-$VERSION.zip.sha256"
           gh release create "glyphs-$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Map glyphs $VERSION" \
-            --notes "Label glyphs (Atkinson Hyperlegible Next, SIL Open Font License 1.1) for offline maps. The licence text is inside the zip under LICENSES/." \
+            --notes "Label glyphs (Inter, SIL Open Font License 1.1) for offline maps. The licence text is inside the zip under LICENSES/." \
             "koltar-glyphs-$VERSION.zip" "koltar-glyphs-$VERSION.zip.sha256" glyphs.json

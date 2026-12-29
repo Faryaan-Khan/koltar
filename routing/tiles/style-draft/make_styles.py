@@ -15,13 +15,14 @@ import argparse
 import json
 import os
 
-# Label fonts: the stacks tiles/fonts/build_glyphs.sh builds from Atkinson Hyperlegible Next.
+# Label fonts: the stacks tiles/fonts/build_glyphs.sh builds from Inter.
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fonts", "fontstacks.json"),
           encoding="utf-8") as _f:
     FONT_STACKS = json.load(_f)["stacks"]
 FONT_REGULAR = [FONT_STACKS["regular"]]
 FONT_BOLD = [FONT_STACKS["bold"]]
-FONT_ITALIC = [FONT_STACKS["italic"]]
+FONT_MEDIUM = [FONT_STACKS["medium"]]
+FONT_SEMIBOLD = [FONT_STACKS["semibold"]]
 
 ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>'
 
@@ -392,12 +393,12 @@ def layers_for(src, p, lang):
     stages["labels"] = [
         {"id": "label-waterways", "type": "symbol", "source-layer": "water", "minzoom": 13,
          "filter": ["all", LINE, ["has", "name"]],
-         "layout": {"symbol-placement": "line", "text-field": label_name(lang), "text-font": FONT_ITALIC,
+         "layout": {"symbol-placement": "line", "text-field": label_name(lang), "text-font": FONT_MEDIUM,
                     "text-size": 11, "text-letter-spacing": 0.05},
          "paint": {"text-color": p["water_text"], "text-halo-color": p["halo"], "text-halo-width": 1}},
         {"id": "label-water", "type": "symbol", "source-layer": "water", "minzoom": 11,
          "filter": ["all", AREA, ["has", "name"], ["!=", ["get", "kind"], "reef"]],
-         "layout": {"text-field": label_name(lang), "text-font": FONT_ITALIC, "text-size": 12,
+         "layout": {"text-field": label_name(lang), "text-font": FONT_MEDIUM, "text-size": 12,
                     "text-max-width": 8},
          "paint": {"text-color": p["water_text"], "text-halo-color": p["halo"], "text-halo-width": 1}},
         {"id": "label-roads", "type": "symbol", "source-layer": "roads", "minzoom": 13,
@@ -438,7 +439,7 @@ def layers_for(src, p, lang):
          "paint": {"text-color": p["text_soft"], "text-halo-color": p["halo"], "text-halo-width": 1.2}},
         {"id": "label-islands", "type": "symbol", "source-layer": "places", "minzoom": 8,
          "filter": ["all", is_kind("island", "islet")],
-         "layout": {"text-field": label_name(lang), "text-font": FONT_ITALIC,
+         "layout": {"text-field": label_name(lang), "text-font": FONT_MEDIUM,
                     "text-size": ["interpolate", ["linear"], ["zoom"], 8,
                                   ["match", ["get", "kind"], "island", 13, 10], 14,
                                   ["match", ["get", "kind"], "island", 18, 13]],

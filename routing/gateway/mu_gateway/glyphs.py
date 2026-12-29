@@ -2,7 +2,7 @@
 
 The folder holds one sub-folder per font stack with 256-code-point range files, as written by
 tiles/fonts/build_glyphs.sh (``<out>/fonts``). MapLibre asks for a comma-separated stack
-("Atkinson Hyperlegible Next Bold,Atkinson Hyperlegible Next Regular"); the first name that has
+("Inter Bold,Inter Regular"); the first name that has
 the range wins.
 
 Only names made of letters, digits, spaces, '-' and '_' and ranges like ``0-255`` are looked

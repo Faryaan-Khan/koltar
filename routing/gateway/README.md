@@ -96,7 +96,7 @@ styles set `"glyphs": "<gateway>/fonts/{fontstack}/{range}.pbf"`, and the gatewa
 `GLYPHS_DIR/<font name>/<range>.pbf`:
 
 - The stack in the URL is percent-encoded and may list several names separated by commas
-  (`Atkinson%20Hyperlegible%20Next%20Bold%2CAtkinson%20Hyperlegible%20Next%20Regular`). The first
+  (`Inter%20Bold%2CInter%20Regular`). The first
   name that has the range answers; none gives 404, and so does a range that was not built
   (only `0-255`, `256-511`, `8192-8447` and `8448-8703` are, see
   [`tiles/README.md`](../tiles/README.md#label-fonts)). MapLibre leaves out characters whose range

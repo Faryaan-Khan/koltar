@@ -136,8 +136,8 @@ python3 tiles/style-draft/make_styles.py --out dist/style \
 ```
 
 The draft sprite (`style-draft/sprite/`) ships in the app under `assets/map/sprite/`, which
-is what the default `asset://map/sprite/mu` points at. Labels use Atkinson Hyperlegible Next
-Regular, Bold and Italic (the stack names are in `fonts/fontstacks.json`). The default glyph
+is what the default `asset://map/sprite/mu` points at. Labels use Inter Regular, Medium,
+SemiBold and Bold (the stack names are in `fonts/fontstacks.json`). The default glyph
 address, `{gateway}/fonts/{fontstack}/{range}.pbf`, is a placeholder: the app puts the routing
 gateway's address in place of `{gateway}`, or the folder where it unpacked the offline glyph pack
 (see [Label fonts](#label-fonts)).
@@ -181,8 +181,9 @@ Road shields show the `ref` as signed (M1, A1, B28) in every language.
 
 Map labels are drawn from signed distance field glyphs, one file per font stack and range of
 256 code points (`{fontstack}/{range}.pbf`), which MapLibre fetches as labels need them. The
-labels use Atkinson Hyperlegible Next Regular, Bold and Italic (SIL Open Font License 1.1),
-supplied by the Design team. The font files are not kept in this folder (`fonts/.gitignore`).
+labels use Inter Regular, Medium, SemiBold and Bold (SIL Open Font License 1.1), chosen by the
+Design team. The four static font files and their `OFL.txt` are kept in `fonts/inter/`; no other
+font files are kept here (`fonts/.gitignore`).
 
 ### Build
 
@@ -190,15 +191,15 @@ You need Python 3 and, once, Rust's `cargo` and a C compiler to install the glyp
 
 ```sh
 # installs the pinned builder into build/cache/glyph-tools/ the first time
-tiles/fonts/build_glyphs.sh --install-builder --fonts path/to/atkinson-hyperlegible-next/ --version 2027.01.0
+tiles/fonts/build_glyphs.sh --install-builder --fonts tiles/fonts/inter/ --version 2027.01.0
 ```
 
 - The font folder holds one static `.ttf` or `.otf` per style and the licence text (`OFL.txt`,
   `LICENSE*` or `COPYING*`; or pass `--license FILE`). Variable fonts and `.ttc` collections are
   skipped or refused: use the static instances.
 - Each font's stack name is its family and style from the font's name table, for example
-  `Atkinson Hyperlegible Next Regular`. Only the styles in `--styles` (default
-  `Regular,Bold,Italic`) are built, and the build fails unless every stack in
+  `Inter Regular`. Only the styles in `--styles` (default
+  `Regular,Medium,SemiBold,Bold`) are built, and the build fails unless every stack in
   `fonts/fontstacks.json` comes out.
 - The builder is [build_pbf_glyphs](https://crates.io/crates/build_pbf_glyphs) 1.5.1 by Stadia
   Maps (BSD-3-Clause), pinned in the script (`BUILD_PBF_GLYPHS_VERSION`). It renders every range;
@@ -233,8 +234,8 @@ To try the pipeline without the label fonts, build any freely licensed font with
 which drops the `fontstacks.json` requirement:
 
 ```sh
-mkdir -p /tmp/test-fonts && cp /usr/share/fonts/truetype/liberation/LiberationSans-{Regular,Bold,Italic}.ttf /tmp/test-fonts/
-tiles/fonts/build_glyphs.sh --install-builder --any-font --fonts /tmp/test-fonts \
+mkdir -p /tmp/test-fonts && cp /usr/share/fonts/truetype/liberation/LiberationSans-{Regular,Bold}.ttf /tmp/test-fonts/
+tiles/fonts/build_glyphs.sh --install-builder --any-font --styles Regular,Bold --fonts /tmp/test-fonts \
   --license /usr/share/doc/fonts-liberation/copyright --version test --out /tmp/test-glyphs
 ```
 
@@ -258,7 +259,7 @@ them:
 - **In the glyph pack**: the build copies the licence text into the zip under `LICENSES/` and
   fails when it finds none. Keep the `OFL.txt` that comes with the fonts, unchanged, with its
   copyright line.
-- **In the app**: the licences screen (Android and iOS) lists "Atkinson Hyperlegible Next" with
+- **In the app**: the licences screen (Android and iOS) lists "Inter" with
   its copyright line and the full SIL Open Font License 1.1 text.
 - If the copyright line in `OFL.txt` declares a Reserved Font Name, settle with the Design team
   before the first release whether the glyph stacks may keep that name, since the OFL limits the
