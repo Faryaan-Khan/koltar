@@ -1,0 +1,63 @@
+# Continuous integration for the apps
+
+`.github/workflows/mobile.yml` builds and tests the shared Kotlin module, the Android
+app and the iOS app. It runs on pull requests and on pushes to `main` that touch
+`shared/`, `android/`, `ios/`, `gradle/`, the root Gradle files or the workflow
+itself, and can be started by hand from the Actions tab.
+
+Every third-party action is pinned to a full commit SHA, with its release tag in a
+comment next to it. To update one, look up the new tag's commit with
+`git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>` and replace both.
+
+## Jobs
+
+### shared-tests (Ubuntu)
+
+Runs the common and JVM tests of `shared/` with `KOLTAR_SHARED_ONLY=true`, so
+Gradle does not load the Android module or need the Android SDK. Test reports are
+uploaded as `shared-test-reports` when the job fails.
+
+```sh
+KOLTAR_SHARED_ONLY=true ./gradlew :shared:jvmTest
+```
+
+### android-build (Ubuntu, after shared-tests)
+
+Uses the Android SDK that comes with the runner, installs platform 37 if it is
+missing, generates the string resources from `shared/strings/` when the
+`:shared:generateStrings` task exists, then builds the debug APK, runs the unit
+tests and runs lint. The APK is kept for 7 days as the `koltar-debug-apk`
+artifact; lint and test reports are uploaded as `android-reports` on failure.
+
+```sh
+./gradlew :shared:generateStrings   # if the task exists
+./gradlew :android:assembleDebug :android:testDebugUnitTest :android:lintDebug
+```
+
+Locally this needs JDK 21 and an Android SDK with platform 37 (set `ANDROID_HOME`
+or `sdk.dir` in `local.properties`).
+
+### ios-build (macOS 26, after shared-tests)
+
+Selects the newest installed Xcode 26, builds `KoltarShared.xcframework`
+(release), generates `ios/Koltar.xcodeproj` with XcodeGen, then builds and runs
+the `Koltar` scheme's tests on the newest available iPhone simulator, with code
+signing turned off. The test result bundle is uploaded as `ios-test-results` on
+failure.
+
+macOS minutes are limited on a private repository and count ten times Linux
+minutes, so the job can be skipped:
+
+- on a manual run, tick **skip_ios**;
+- on a pull request, add the `skip-ios` label, which applies from the next push.
+
+On a Mac with Xcode 26 and JDK 21:
+
+```sh
+KOLTAR_SHARED_ONLY=true ./gradlew :shared:assembleKoltarSharedReleaseXCFramework
+brew install xcodegen
+cd ios && xcodegen generate
+xcrun simctl list devices available        # pick an iPhone
+xcodebuild test -project Koltar.xcodeproj -scheme Koltar \
+  -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO
+```
