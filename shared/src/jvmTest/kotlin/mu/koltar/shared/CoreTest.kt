@@ -33,7 +33,7 @@ class CoreTest {
         at: GeoPoint,
         subtype: ReportSubtype = ReportSubtype.JAM_HEAVY,
         heading: Double? = null,
-    ) = Report(id, subtype, at, createdAtMs = now - 60_000, expiresAtMs = now + hour, headingDeg = heading)
+    ) = Report(id, subtype.type, subtype, at, createdAtMs = now - 60_000, expiresAtMs = now + hour, headingDeg = heading)
 
     @Test fun distanceBetweenPortLouisAndCurepipeIsAbout17km() {
         val d = Geo.distance(GeoPoint(-20.1609, 57.5012), GeoPoint(-20.3163, 57.5259))
@@ -90,9 +90,10 @@ class CoreTest {
         )
     }
 
-    @Test fun wirePairsAreReadAndSingleSubtypeTypesMayOmitIt() {
+    @Test fun wirePairsAreReadAndANullSubtypeIsNoSubtype() {
         assertEquals(ReportSubtype.HAZARD_STOPPED_VEHICLE, ReportSubtype.fromWire("hazard", "stopped_vehicle"))
-        assertEquals(ReportSubtype.TRAFFIC_LIGHT_NOT_WORKING, ReportSubtype.fromWire("traffic_light", null))
+        assertEquals(ReportSubtype.HAZARD_BLOCKED_LANE, ReportSubtype.fromWire("hazard", "blocked_lane"))
+        assertNull(ReportSubtype.fromWire("traffic_light", null))
         assertNull(ReportSubtype.fromWire("jam", null))
         assertNull(ReportSubtype.fromWire("jam", "gridlock"))
         assertNull(ReportSubtype.fromWire("broken_light", "not_working"))
@@ -158,7 +159,8 @@ class CoreTest {
     @Test fun missingExpiryFallsBackToTheTypeLifetime() {
         val dto = ReportDto(id = "r", type = "police", lat = -20.2, lng = 57.5, createdAt = "2026-12-30T08:00:00+04:00")
         val r = dto.toReport()!!
-        assertEquals(ReportSubtype.POLICE_VISIBLE, r.subtype)
+        assertNull(r.subtype)
+        assertEquals(ReportSubtype.POLICE_VISIBLE, r.behavesAs)
         assertEquals(60 * 60_000L, r.expiresAtMs - r.createdAtMs)
         assertEquals(r.createdAtMs, r.lastConfirmedAtMs)
     }

@@ -31,6 +31,7 @@ class KtorTransport(private val client: HttpClient) : HttpTransport {
                 method = when (request.method) {
                     HttpMethod.GET -> KtorMethod.Get
                     HttpMethod.POST -> KtorMethod.Post
+                    HttpMethod.PATCH -> KtorMethod.Patch
                 }
                 for ((name, value) in request.headers) {
                     // The body's content type is set with the body; engines refuse it as a header.

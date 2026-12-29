@@ -126,6 +126,9 @@
     <string name="report_hazard_animal">Animal sur la chaussée</string>
     <string name="report_hazard_oil">Huile sur la chaussée</string>
     <string name="report_hazard_roadworks">Travaux sur la route</string>
+    <string name="report_hazard_fog">Brouillard sur la route</string>
+    <string name="report_hazard_slippery">Chaussée glissante</string>
+    <string name="report_hazard_blocked_lane">Voie bloquée</string>
     <string name="report_flood">Route inondée</string>
     <string name="report_flood_passable">Route inondée, praticable avec prudence</string>
     <string name="report_flood_impassable">Route inondée, impraticable</string>

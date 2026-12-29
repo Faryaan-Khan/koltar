@@ -8,7 +8,7 @@ package mu.koltar.shared.reports
 object ReportFreshness {
 
     fun isVisible(report: Report, nowMs: Long): Boolean =
-        nowMs < report.expiresAtMs && report.confirmations >= report.subtype.confirmationsToShow
+        nowMs < report.expiresAtMs && report.confirmations >= report.confirmationsToShow
 
     /** 1 when just confirmed down to 0 at expiry, used to fade older reports on the map. */
     fun freshness(report: Report, nowMs: Long): Double {

@@ -226,4 +226,7 @@ tasks.withType<Test>().configureEach {
     val reference = providers.gradleProperty("koltar.referenceRequests")
         .orElse(layout.projectDirectory.dir("../routing/docs/reference-requests").asFile.path)
     systemProperty("koltar.referenceRequests", reference.get())
+    val routeFixtures = providers.gradleProperty("koltar.routeFixtures")
+        .orElse(layout.projectDirectory.dir("../routing/test/fixtures").asFile.path)
+    systemProperty("koltar.routeFixtures", routeFixtures.get())
 }
