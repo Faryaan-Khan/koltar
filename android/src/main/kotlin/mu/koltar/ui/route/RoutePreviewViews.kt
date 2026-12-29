@@ -143,9 +143,6 @@ private fun ReadyDetails(state: RoutePreviewState.Ready, onStart: () -> Unit) {
         route.mainRoad?.let { road ->
             Text(stringResource(R.string.route_via, road), style = type.body, color = colors.onSurfaceSecondary)
         }
-        if (state.closuresMissing) {
-            Text(stringResource(R.string.route_closures_unavailable), style = type.label, color = colors.onSurfaceSecondary)
-        }
     }
     // Staged focus: the facts land first, then the one action.
     val shown = remember { MutableTransitionState(false) }.apply { targetState = true }

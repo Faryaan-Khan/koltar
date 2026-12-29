@@ -18,16 +18,11 @@ sealed interface RoutePreviewState {
 
     data class Loading(val destination: PlaceItem) : RoutePreviewState
 
-    /**
-     * Routes are ready; [selected] is the index in [routes] the driver picked (0 = fastest).
-     * [closuresMissing] is true when the closure list could not be loaded, so the route was
-     * computed without avoiding reported closures.
-     */
+    /** Routes are ready; [selected] is the index in [routes] the driver picked (0 = fastest). */
     data class Ready(
         val destination: PlaceItem,
         val routes: List<RouteChoice>,
         val selected: Int,
-        val closuresMissing: Boolean,
     ) : RoutePreviewState {
         val selectedRoute: RouteChoice get() = routes[selected]
     }
@@ -44,17 +39,16 @@ sealed interface RoutePreviewState {
 }
 
 /**
- * Loads routes for the preview: closures first (a failure there only adds a note), then the
- * main route and up to [maxRoutes] - 1 alternates.
+ * Loads the main route and up to [maxRoutes] - 1 alternates for the preview. Reported closures
+ * are avoided by the routing gateway, so the app does not send them.
  *
- * [C] is the closure list and [R] the routing library's route, both opaque here so the rules
- * can be tested without the map and navigation libraries.
+ * [R] is the routing library's route, opaque here so the rules can be tested without the map
+ * and navigation libraries.
  */
-class RoutePreviewController<C, R>(
+class RoutePreviewController<R>(
     private val scope: CoroutineScope,
     private val islandOf: (LatLng) -> Island?,
-    private val fetchClosures: suspend () -> C,
-    private val fetchRoutes: suspend (origin: LatLng, destination: LatLng, closures: C?) -> List<R>,
+    private val fetchRoutes: suspend (origin: LatLng, destination: LatLng) -> List<R>,
     private val summarize: (index: Int, route: R) -> RouteChoice,
     private val maxRoutes: Int = 3,
 ) {
@@ -100,15 +94,8 @@ class RoutePreviewController<C, R>(
     }
 
     private suspend fun load(origin: LatLng, destination: PlaceItem) {
-        val closures: C? = try {
-            fetchClosures()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
         val found = try {
-            fetchRoutes(origin, destination.position, closures)
+            fetchRoutes(origin, destination.position)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -124,7 +111,6 @@ class RoutePreviewController<C, R>(
             destination = destination,
             routes = found.mapIndexed { i, r -> summarize(i, r) },
             selected = 0,
-            closuresMissing = closures == null,
         )
     }
 }

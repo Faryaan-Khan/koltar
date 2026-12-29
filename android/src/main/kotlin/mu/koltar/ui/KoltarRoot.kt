@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import mu.koltar.MainViewModel
 import mu.koltar.Screen
 import mu.koltar.permission.LocationStep
@@ -34,7 +36,13 @@ fun KoltarRoot(
 
     Box(Modifier.fillMaxSize().background(Koltar.colors.background)) {
         if (screen == Screen.NAVIGATING) {
-            NavigationScreen(core = viewModel.ferrostarCore, languageTag = languageTag, onEnd = viewModel::stopNavigation)
+            val closures by viewModel.closures.collectAsStateWithLifecycle()
+            NavigationScreen(
+                core = viewModel.ferrostarCore,
+                closures = closures,
+                languageTag = languageTag,
+                onEnd = viewModel::stopNavigation,
+            )
         } else {
             MapHome(
                 viewModel = viewModel,

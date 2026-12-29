@@ -21,10 +21,12 @@ import com.stadiamaps.ferrostar.maplibreui.NavigationMapPuckStyle
 import com.stadiamaps.ferrostar.maplibreui.routeline.RouteOverlayBuilder
 import com.stadiamaps.ferrostar.maplibreui.views.DynamicallyOrientingNavigationView
 import mu.koltar.BuildConfig
+import mu.koltar.map.ClosureAreas
 import mu.koltar.map.MapPalette
 import mu.koltar.map.MapStyle
 import mu.koltar.map.RouteGeoJson
 import mu.koltar.map.TarmacStrip
+import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.RouteChoice
 import mu.koltar.ui.theme.Koltar
@@ -35,9 +37,12 @@ import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
 
-/** Turn-by-turn guidance with Ferrostar's navigation views, in Koltar's colours and route strip. */
+/**
+ * Turn-by-turn guidance with Ferrostar's navigation views, in Koltar's colours and route strip,
+ * with reported closures drawn under the route.
+ */
 @Composable
-fun NavigationScreen(core: FerrostarCore, languageTag: String, onEnd: () -> Unit) {
+fun NavigationScreen(core: FerrostarCore, closures: List<ClosureZone>, languageTag: String, onEnd: () -> Unit) {
     val colors = Koltar.colors
     val type = Koltar.type
     val navigationViewModel = viewModel {
@@ -52,8 +57,9 @@ fun NavigationScreen(core: FerrostarCore, languageTag: String, onEnd: () -> Unit
         )
     }
     val theme = remember(colors, type) { KoltarNavigationTheme(colors, type) }
-    val routeOverlay = remember(colors) {
+    val routeOverlay = remember(colors, closures) {
         RouteOverlayBuilder(navigationPath = { uiState ->
+            ClosureAreas(closures)
             val geometry = uiState.routeGeometry
             if (geometry != null && geometry.size >= 2) {
                 val json = RouteGeoJson.routes(

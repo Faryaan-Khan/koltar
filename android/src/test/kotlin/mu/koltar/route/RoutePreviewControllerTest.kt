@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -29,12 +28,10 @@ class RoutePreviewControllerTest {
 
     @Test
     fun `Port Louis to Mahebourg gives the fastest route first with alternates`() = runTest {
-        var optionsHadClosures = false
-        val controller = RoutePreviewController<List<String>, Int>(
+        val controller = RoutePreviewController<Int>(
             scope = backgroundScope,
             islandOf = ::island,
-            fetchClosures = { listOf("flood-1") },
-            fetchRoutes = { _, _, closures -> optionsHadClosures = closures == listOf("flood-1"); listOf(48, 52, 55, 61) },
+            fetchRoutes = { _, _ -> listOf(48, 52, 55, 61) },
             summarize = ::summary,
         )
         controller.preview(portLouis, mahebourg)
@@ -43,8 +40,6 @@ class RoutePreviewControllerTest {
         val ready = assertIs<RoutePreviewState.Ready>(controller.state.value)
         assertEquals(3, ready.routes.size)
         assertEquals(0, ready.selected)
-        assertEquals(false, ready.closuresMissing)
-        assertTrue(optionsHadClosures)
         assertEquals(48, controller.selectedRoute())
 
         controller.select(2)
@@ -54,19 +49,9 @@ class RoutePreviewControllerTest {
     }
 
     @Test
-    fun `failed closure list still routes and flags the note`() = runTest {
-        val controller = RoutePreviewController<List<String>, Int>(
-            backgroundScope, ::island, { error("offline") }, { _, _, c -> assertNull(c); listOf(50) }, ::summary,
-        )
-        controller.preview(portLouis, mahebourg)
-        runCurrent()
-        assertEquals(true, assertIs<RoutePreviewState.Ready>(controller.state.value).closuresMissing)
-    }
-
-    @Test
     fun `Mauritius to Rodrigues has no road link and never calls the router`() = runTest {
-        val controller = RoutePreviewController<List<String>, Int>(
-            backgroundScope, ::island, { emptyList() }, { _, _, _ -> error("must not route") }, ::summary,
+        val controller = RoutePreviewController<Int>(
+            backgroundScope, ::island, { _, _ -> error("must not route") }, ::summary,
         )
         controller.preview(portLouis, portMathurin)
         assertEquals(RoutePreviewState.NoRoadLink(portMathurin), controller.state.value)
@@ -75,8 +60,8 @@ class RoutePreviewControllerTest {
     @Test
     fun `no fix, no route and router errors each have a state`() = runTest {
         var answer: () -> List<Int> = { emptyList() }
-        val controller = RoutePreviewController<List<String>, Int>(
-            backgroundScope, ::island, { emptyList() }, { _, _, _ -> answer() }, ::summary,
+        val controller = RoutePreviewController<Int>(
+            backgroundScope, ::island, { _, _ -> answer() }, ::summary,
         )
         controller.preview(null, mahebourg)
         assertEquals(RoutePreviewState.NeedsLocation(mahebourg), controller.state.value)
