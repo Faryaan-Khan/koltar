@@ -425,7 +425,10 @@ kotlin {
 }
 
 dependencies {
-    coreLibraryDesugaring(libs.desugar.jdk.libs)
+    // Added eagerly (not as a lazy catalog provider): AGP checks this configuration for
+    // dependencies when it sets up the desugaring task, which the test fixture wiring above can
+    // trigger before lazy dependencies are added.
+    coreLibraryDesugaring(libs.desugar.jdk.libs.get())
     implementation(project(":shared"))
 
     implementation(libs.androidx.core.ktx)
