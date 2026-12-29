@@ -3,7 +3,7 @@
 `.github/workflows/mobile.yml` builds and tests the shared Kotlin module, the Android
 app and the iOS app. It runs on pull requests and on pushes to `main` that touch
 `shared/`, `android/`, `ios/`, `gradle/`, the root Gradle files, the map styles in
-`routing/tiles/style/` (the Android build copies them into its assets) or the
+`routing/tiles/style-draft/` (the Android build copies them into its assets) or the
 workflow itself, and can be started by hand from the Actions tab.
 
 Every third-party action is pinned to a full commit SHA, with its release tag in a
