@@ -197,15 +197,20 @@ export const WARNING_EVENTS = Object.freeze({
  * Class I 36-48 h before gusts of 120 km/h may reach the island, Class II
  * about 12 h before (in daylight), Class III about 6 h before, Class IV while
  * such gusts are being recorded.
+ *
+ * severity comes from src/warnings/levels.js, so the API and this feed
+ * always agree.
  */
+const capLevel = (kind, level, fields) => Object.freeze({ ...fields, severity: levelInfo(kind, level).severity });
+
 export const WARNING_LEVELS = Object.freeze({
-  class_1: { urgency: 'Expected', severity: 'Moderate', certainty: 'Possible', responseType: 'Prepare' },
-  class_2: { urgency: 'Expected', severity: 'Severe', certainty: 'Likely', responseType: 'Prepare' },
-  class_3: { urgency: 'Immediate', severity: 'Severe', certainty: 'Likely', responseType: 'Shelter' },
-  class_4: { urgency: 'Immediate', severity: 'Extreme', certainty: 'Observed', responseType: 'Shelter' },
-  termination: { urgency: 'Past', severity: 'Minor', certainty: 'Observed', responseType: 'AllClear' },
-  heavy: { urgency: 'Expected', severity: 'Moderate', certainty: 'Likely', responseType: 'Prepare' },
-  torrential: { urgency: 'Immediate', severity: 'Severe', certainty: 'Likely', responseType: 'Shelter' },
+  class_1: capLevel('cyclone', 'class_1', { urgency: 'Expected', certainty: 'Possible', responseType: 'Prepare' }),
+  class_2: capLevel('cyclone', 'class_2', { urgency: 'Expected', certainty: 'Likely', responseType: 'Prepare' }),
+  class_3: capLevel('cyclone', 'class_3', { urgency: 'Immediate', certainty: 'Likely', responseType: 'Shelter' }),
+  class_4: capLevel('cyclone', 'class_4', { urgency: 'Immediate', certainty: 'Observed', responseType: 'Shelter' }),
+  termination: capLevel('cyclone', 'termination', { urgency: 'Past', certainty: 'Observed', responseType: 'AllClear' }),
+  heavy: capLevel('rain', 'heavy', { urgency: 'Expected', certainty: 'Likely', responseType: 'Prepare' }),
+  torrential: capLevel('rain', 'torrential', { urgency: 'Immediate', certainty: 'Likely', responseType: 'Shelter' }),
 });
 
 const warningEvent = (w) => (w.kind === 'cyclone' ? WARNING_EVENTS.cyclone : WARNING_EVENTS[w.level]);

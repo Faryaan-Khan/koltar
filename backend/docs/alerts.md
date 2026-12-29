@@ -75,17 +75,17 @@ A 60 km route with 2,000 reports takes a few milliseconds.
 
 ### Official warnings
 
-`category` `Met`; area is the bounding box of Mauritius or Rodrigues as a `<polygon>`, `areaDesc` `Mauritius` / `Maurice` or `Rodrigues`. `instruction` carries the MMS advice and `web` the MMS page.
+`severity` is the level's severity in `src/warnings/levels.js`, the same value the API returns. `category` `Met`; area is the bounding box of Mauritius or Rodrigues as a `<polygon>`, `areaDesc` `Mauritius` / `Maurice` or `Rodrigues`. `instruction` carries the MMS advice and `web` the MMS page.
 
 | Level | `event` (en / fr) | `urgency` | `severity` | `certainty` | `responseType` |
 |---|---|---|---|---|---|
 | Cyclone `class_1` | Cyclone warning / Avis de cyclone | Expected | Moderate | Possible | Prepare |
 | Cyclone `class_2` | 〃 | Expected | Severe | Likely | Prepare |
-| Cyclone `class_3` | 〃 | Immediate | Severe | Likely | Shelter |
+| Cyclone `class_3` | 〃 | Immediate | Extreme | Likely | Shelter |
 | Cyclone `class_4` | 〃 | Immediate | Extreme | Observed | Shelter |
 | Cyclone `termination` | 〃 | Past | Minor | Observed | AllClear |
-| Rain `heavy` | Heavy rain warning / Avis de fortes pluies | Expected | Moderate | Likely | Prepare |
-| Rain `torrential` | Torrential rain warning / Avis de pluies torrentielles | Immediate | Severe | Likely | Shelter |
+| Rain `heavy` | Heavy rain warning / Avis de fortes pluies | Expected | Severe | Likely | Prepare |
+| Rain `torrential` | Torrential rain warning / Avis de pluies torrentielles | Immediate | Extreme | Likely | Shelter |
 
 ### Ended items
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reportToCap, warningToCap, capFeed, xmlEscape, reportSeverity, areaPolygon, CAP_NS } from '../src/alerts/cap.js';
+import { reportToCap, warningToCap, capFeed, xmlEscape, reportSeverity, areaPolygon, CAP_NS, WARNING_LEVELS } from '../src/alerts/cap.js';
+import { CYCLONE_LEVELS, RAIN_LEVELS } from '../src/warnings/levels.js';
 
 const NOW = '2026-12-30T08:15:00+04:00';
 const OPTS = {
@@ -187,9 +188,21 @@ test('rain warnings and Rodrigues', () => {
   assert.deepEqual(all(torrential, 'event'), ['Torrential rain warning', 'Avis de pluies torrentielles']);
   assert.deepEqual(all(torrential, 'areaDesc'), ['Rodrigues', 'Rodrigues']);
   assert.equal(one(torrential, 'polygon'), areaPolygon('rodrigues'));
-  assert.deepEqual(all(torrential, 'severity'), ['Severe', 'Severe']);
+  assert.deepEqual(all(torrential, 'severity'), ['Extreme', 'Extreme']);
+  assert.deepEqual(all(heavy, 'severity'), ['Severe', 'Severe']);
   assert.throws(() => warningToCap(warning({ level: 'class_9' }), OPTS));
   assert.throws(() => warningToCap(warning({ area: 'agalega' }), OPTS));
+});
+
+test('CAP and API severities agree for every warning level', () => {
+  const levels = { ...CYCLONE_LEVELS, ...RAIN_LEVELS };
+  assert.deepEqual(Object.keys(WARNING_LEVELS).sort(), Object.keys(levels).sort());
+  for (const [key, level] of Object.entries(levels)) {
+    assert.equal(WARNING_LEVELS[key].severity, level.severity, key);
+    const kind = key in CYCLONE_LEVELS ? 'cyclone' : 'rain';
+    const xml = warningToCap(warning({ id: `w_${key}`, kind, level: key }), OPTS);
+    assert.deepEqual(all(xml, 'severity'), [level.severity, level.severity], key);
+  }
 });
 
 test('inactive warning becomes a Cancel', () => {
