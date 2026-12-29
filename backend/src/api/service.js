@@ -8,7 +8,7 @@ import { withNeighbours } from '../lib/geohash.js';
 import { REPORT_TYPES } from '../reports/types.js';
 import { accountTrust, newAccount } from '../reports/abuse.js';
 import { assess } from '../reports/score.js';
-import { applyAssessment, isActive, publicView } from '../reports/lifecycle.js';
+import { applyAssessment, isActive, isPublic, publicView } from '../reports/lifecycle.js';
 import { cellsForReport, fcmMessages, reportAlert, warningAlert } from '../alerts/targeting.js';
 import { diffWarnings } from '../warnings/mms.js';
 import { SpeedIndex, SPEED_LIMITS } from '../traffic/speeds.js';
@@ -176,6 +176,8 @@ function sendLater(ctx, bodies, what) {
 
 /** FCM bodies for a newly published report, sent in the background. Returns the bodies. */
 export function pushReport(ctx, report, now) {
+  // Fixed cameras waiting for confirmations are not public yet, so they are not pushed.
+  if (!isPublic(report, now)) return [];
   const bodies = fcmMessages(reportAlert(publicView(report)), { cells: cellsForReport(report) }, { now });
   return sendLater(ctx, bodies, `report ${report.id}`);
 }

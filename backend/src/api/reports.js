@@ -3,7 +3,7 @@ import { AREAS } from '../lib/geo.js';
 import { encode, withNeighbours, AREA_PRECISION } from '../lib/geohash.js';
 import { REPORT_TYPES, MAX_LIFE_FACTOR, validateReportInput } from '../reports/types.js';
 import { accountTrust, checkFix, cooldownOk, noteReport } from '../reports/abuse.js';
-import { applyVote, findDuplicate, newReport, publicView, voteAllowed } from '../reports/lifecycle.js';
+import { applyVote, findDuplicate, isPublic, newReport, publicView, voteAllowed } from '../reports/lifecycle.js';
 import { decodePolyline6, reportsAlongRoute, MAX_BUFFER_M } from '../alerts/route.js';
 import { muTime } from '../lib/time.js';
 import { fail, json, readJson } from './http.js';
@@ -36,7 +36,7 @@ const intersectsServiceArea = (b) =>
 export async function listReports(req, c) {
   const box = parseBbox(c.url.searchParams.get('bbox'));
   const reports = intersectsServiceArea(box) ? await c.store.reportsInBox(box, { now: c.now }) : [];
-  return json(listBody(reports.map((r) => publicView(r)), c.now), 200, { 'cache-control': 'public, max-age=15, s-maxage=15' });
+  return json(listBody(reports.filter((r) => isPublic(r, c.now)).map((r) => publicView(r)), c.now), 200, { 'cache-control': 'public, max-age=15, s-maxage=15' });
 }
 
 export async function alongRoute(req, c) {
@@ -61,7 +61,7 @@ export async function alongRoute(req, c) {
   const pad = 0.01; // ~1 km, more than the largest buffer
   const box = { south: south - pad, north: north + pad, west: west - pad, east: east + pad };
   const stored = intersectsServiceArea(box) ? await c.store.reportsInBox(box, { now: c.now }) : [];
-  const matched = reportsAlongRoute(points, stored, { bufferM, now: c.now });
+  const matched = reportsAlongRoute(points, stored.filter((r) => isPublic(r, c.now)), { bufferM, now: c.now });
   const reports = matched.map((r) => ({ ...publicView(r), distanceAlongM: r.distanceAlongM }));
   return json(listBody(reports, c.now));
 }

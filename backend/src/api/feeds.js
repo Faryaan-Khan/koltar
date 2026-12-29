@@ -1,7 +1,7 @@
 // Open data: official warnings, closures for routing, the signed CAP feed and
 // its public key.
 import { muTime } from '../lib/time.js';
-import { publicView } from '../reports/lifecycle.js';
+import { isPublic, publicView } from '../reports/lifecycle.js';
 import { capFeed, reportToCap, warningToCap } from '../alerts/cap.js';
 import { publicJwk, signatureHeader } from '../alerts/sign.js';
 import { fail, json } from './http.js';
@@ -104,7 +104,7 @@ async function signed(c, body, contentType, maxAge) {
 
 export async function getCapFeed(req, c) {
   const { store, now } = c;
-  const live = (await store.activeReports({ now })).slice(0, CAP_FEED_MAX_REPORTS);
+  const live = (await store.activeReports({ now })).filter((r) => isPublic(r, now)).slice(0, CAP_FEED_MAX_REPORTS);
   const ended = await store.endedReports({ since: now - CAP_ENDED_REPORTS_MS, now, limit: 200 });
   const reports = [...live, ...ended].map((r) => ({ ...publicView(r), updatedAt: r.endedAt ?? r.lastConfirmedAt ?? r.createdAt }));
   const warnings = [...(await store.activeWarnings(now)), ...(await store.endedWarnings({ since: now - CAP_ENDED_WARNINGS_MS }))];
@@ -124,6 +124,8 @@ export async function getCapItem(req, c) {
   } else {
     const r = await c.store.getReport(id);
     if (!r || r.publishedAt == null) throw fail(404, 'not_found');
+    // A live fixed camera still waiting for confirmations is not public yet.
+    if (r.status === 'published' && !r.endedAt && !isPublic(r, c.now)) throw fail(404, 'not_found');
     body = reportToCap(capReport(r), capOpts(c));
   }
   return signed(c, body, 'application/cap+xml; charset=utf-8', 60);
