@@ -21,7 +21,7 @@ You need a Mac with Xcode 26, Java 21 and [XcodeGen](https://github.com/yonaskol
    by hand: change `shared/strings` and run the task again.
 
 2. Set the endpoints. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`
-   and fill in `TILES_URL` (the folder that holds `mu.pmtiles` and `rod.pmtiles`), `API_URL`,
+   and fill in `TILES_URL` (the folder that holds `mauritius.pmtiles` and `rodrigues.pmtiles`), `API_URL`,
    `ROUTING_URL` (the routing gateway, which also serves the label glyphs) and `SEARCH_URL`.
    Without it the app builds with the `example.invalid` placeholders from
    `Config/Koltar.xcconfig`.
@@ -123,13 +123,17 @@ The app bundles `day.json` (light) and `night.json` (dark) and the `sprite` fold
 `../routing/tiles/style-draft`; `project.yml` references them in place, so a change there reaches
 the app with the next build. Before MapLibre loads a style, `MapStyleProvider` rewrites it:
 
-- Sources `mu` (Mauritius) and `rod` (Rodrigues) read
-  `pmtiles://file://<Application Support>/maps/<id>.pmtiles` when that pack is on the
-  phone, otherwise `pmtiles://` + `TILES_URL` + `/<id>.pmtiles`.
+- The styles have one vector source, `base`, which reads the Mauritius pack. The app adds
+  `base_rod` for the Rodrigues pack and, right after every layer that reads `base`, a copy
+  that reads `base_rod` with `-rod` added to its id.
+- Packs are keyed by their tiles manifest id (`mu`, `rod`); their files keep the manifest's
+  file names (`mauritius.pmtiles` and `rodrigues.pmtiles` until the manifest is read). A pack
+  reads `pmtiles://file://<Application Support>/maps/<file name>` when it is on the phone,
+  otherwise `pmtiles://` + `TILES_URL` + `/<file name>`. The URL never comes from the source id.
 - `glyphs` becomes `ROUTING_URL/fonts/{fontstack}/{range}.pbf` and `sprite` the bundled
   `sprite/mu` file.
-- Every layer listed in the style's `mu:label-layers` metadata gets the `text-field`
-  expression for the app language from `mu:text-field`.
+- Every layer listed in the style's `mu:label-layers` metadata, and its Rodrigues copy, gets
+  the `text-field` expression for the app language from `mu:text-field`.
 
 The result goes to the temporary folder and MapLibre gets its file URL; the map reloads
 the style when the appearance or the app language changes. "© OpenStreetMap contributors"

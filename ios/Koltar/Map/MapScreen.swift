@@ -154,9 +154,8 @@ struct MapScreen: View {
 
     private func loadStyle() {
         styleURL = try? MapStyleProvider.styleURL(for: styleKey, config: model.config)
-        if let file = Bundle.main.url(forResource: styleKey.appearance.styleName, withExtension: "json"),
-           let data = try? Data(contentsOf: file)
-        {
+        // The ready style lists the Rodrigues label layers too.
+        if let styleURL, let data = try? Data(contentsOf: styleURL) {
             styleLabelLayers = Set(MapStyleProvider.labelLayerIDs(style: data))
         }
     }
