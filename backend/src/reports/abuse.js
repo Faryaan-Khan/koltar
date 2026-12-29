@@ -34,8 +34,8 @@ export function checkFix(input, now) {
 }
 
 // Same type by the same account: one jam report every 2 minutes is plenty for
-// a driver stuck in it. Police and closures are the types people spam to
-// troll, so they wait longer.
+// a driver stuck in it. Police, cameras and closures are the types people spam
+// to troll, so they wait longer.
 export const COOLDOWNS = Object.freeze({
   jam: 2 * MINUTE,
   police: 5 * MINUTE,
@@ -44,6 +44,7 @@ export const COOLDOWNS = Object.freeze({
   flood: 2 * MINUTE,
   closure: 5 * MINUTE,
   traffic_light: 5 * MINUTE,
+  camera: 5 * MINUTE,
 });
 export const HOURLY_CAP = 20; // reports per account per rolling hour, all types
 
