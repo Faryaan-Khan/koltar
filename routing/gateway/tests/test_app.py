@@ -24,11 +24,11 @@ ELSEWHERE = [[57.70, -20.40], [57.701, -20.40], [57.701, -20.401], [57.70, -20.4
 
 
 def feed(*features):
-    return {"type": "FeatureCollection", "features": list(features)}
+    return {"type": "FeatureCollection", "generatedAt": "2026-12-30T08:00:00+04:00", "features": list(features)}
 
 
 def polygon_feature(ring, fid, kind="flood"):
-    return {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]}, "properties": {"id": fid, "kind": kind, "expires_at": "2099-01-01T00:00:00Z"}}
+    return {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [ring]}, "properties": {"id": fid, "type": kind, "until": "2099-01-01T00:00:00+04:00"}}
 
 
 class GatewayCase(unittest.TestCase):
@@ -280,7 +280,7 @@ class HealthTest(GatewayCase):
         self.assertEqual(status, 200)
         traffic = payload["traffic"]
         self.assertEqual((traffic["last_load_at"], traffic["runs_in"], traffic["edges"]), (LOADED, "gateway", 4))
-        self.assertEqual(payload["closures"], {"age_s": 0, "active": 1})
+        self.assertEqual(payload["closures"], {"age_s": 0, "active": 1, "generated_at": "2026-12-30T08:00:00+04:00"})
 
     def test_status_without_traffic_job(self):
         self.gateway.traffic = TrafficStatus()

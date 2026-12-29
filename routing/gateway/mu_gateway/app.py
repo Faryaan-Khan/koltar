@@ -303,6 +303,7 @@ class Handler(BaseHTTPRequestHandler):
             "closures": {
                 "age_s": None if closures_age is None else int(closures_age),
                 "active": len(gw.closures.active()),
+                "generated_at": gw.closures.generated_at,
             },
         })
 

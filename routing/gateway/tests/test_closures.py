@@ -24,6 +24,23 @@ class ParseFeedTest(unittest.TestCase):
         self.assertEqual((c.id, c.kind), ("rpt_123", "flood"))
         self.assertEqual(c.polygons(), [SQUARE])
 
+    def test_type_until_and_count_from_the_current_feed(self):
+        poly = {"type": "Polygon", "coordinates": [SQUARE]}
+        closures = parse_feed(collection(
+            feature(poly, id="adm_1", type="admin", until="2026-12-30T14:00:00+04:00"),
+            feature(poly, id="mrg_1", type="flood", until=None, count=4),
+            feature(poly, id="old", type="closure", until="2026-12-30T11:59:00+04:00"),       # 07:59 UTC: ended
+            feature(poly, id="legacy", kind="flood", expires_at="2026-12-30T09:00:00Z"),
+            feature(poly, id="until_wins", type="closure", until="2026-12-30T07:00:00Z", expires_at="2027-01-01T00:00:00Z"),
+            feature(poly, id="odd", type="roadworks", count=True),
+        ), NOW)
+        got = {c.id: (c.kind, c.count, c.expires_at) for c in closures}
+        self.assertEqual(set(got), {"adm_1", "mrg_1", "legacy", "odd"})
+        self.assertEqual(got["adm_1"], ("admin", 1, datetime(2026, 12, 30, 10, 0, tzinfo=UTC)))
+        self.assertEqual(got["mrg_1"], ("flood", 4, None))
+        self.assertEqual(got["legacy"][:2], ("flood", 1))
+        self.assertEqual(got["odd"][:2], ("closure", 1))
+
     def test_open_ring_is_closed_and_holes_are_ignored(self):
         hole = [[57.502, -20.162], [57.503, -20.162], [57.503, -20.163], [57.502, -20.162]]
         c = parse_feed(collection(feature({"type": "Polygon", "coordinates": [SQUARE[:-1], hole]}, id="a")), NOW)[0]
@@ -111,6 +128,17 @@ class PollerTest(unittest.TestCase):
             backend.fail = True
             self.assertFalse(poller.poll_once())
             self.assertEqual([c.id for c in store.active()], ["rpt_1"])
+
+    def test_generated_at_is_kept(self):
+        feed = dict(collection(feature({"type": "Polygon", "coordinates": [SQUARE]}, id="a", type="flood", until=None)),
+                    generatedAt="2026-12-30T08:15:00+04:00")
+        with FakeBackend(feed) as backend:
+            store = ClosureStore()
+            self.assertTrue(ClosurePoller(backend.url, store).poll_once())
+            self.assertEqual(store.generated_at, "2026-12-30T08:15:00+04:00")
+            backend.feed = dict(feed, generatedAt="yesterday")
+            self.assertTrue(ClosurePoller(backend.url, store).poll_once())
+            self.assertIsNone(store.generated_at)
 
     def test_bad_feed_keeps_copy(self):
         with FakeBackend({"nope": 1}) as backend:

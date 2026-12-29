@@ -9,8 +9,9 @@ item becomes one or more Valhalla `exclude_polygons` rings:
 - LineString / MultiLineString: one rectangle per segment, 25 m either side
   and 25 m past each end.
 
-Items whose `expires_at` has passed are skipped. An item without a readable
-`expires_at` stays active until the backend removes it.
+Items whose `until` (or the older `expires_at`) has passed are skipped. An
+item without a readable end stays active until the backend removes it. The
+item's `type` (admin, closure, flood) is kept as its kind.
 
 When the request with closures finds no route but the same request without
 them does, the route is blocked by a closure; `route_with_closures` then
@@ -165,13 +166,14 @@ def closures_from_feed(
         if not isinstance(feature, Mapping) or not isinstance(feature.get("geometry"), Mapping):
             continue
         props = feature.get("properties") or {}
-        expires = _parse_time(props.get("expires_at"))
+        expires = _parse_time(props.get("until")) or _parse_time(props.get("expires_at"))
         if expires is not None and expires <= now:
             continue
         rings = geometry_rings(feature["geometry"], radius_m)
         if not rings:
             continue
-        out.append(Closure(str(props.get("id", f"feature_{i}")), str(props.get("kind", "closure")), rings))
+        kind = props.get("type") or props.get("kind") or "closure"
+        out.append(Closure(str(props.get("id", f"feature_{i}")), str(kind), rings))
     return out
 
 
