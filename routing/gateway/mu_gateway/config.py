@@ -34,6 +34,7 @@ class Settings:
     max_exclude_vertices: int = 100
     data_date: str | None = None
     cors_origin: str = "*"
+    glyphs_dir: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -53,4 +54,5 @@ class Settings:
             max_exclude_vertices=int(_float(env, "MAX_EXCLUDE_VERTICES", cls.max_exclude_vertices)),
             data_date=env.get("DATA_DATE") or None,
             cors_origin=env.get("CORS_ORIGIN", cls.cors_origin),
+            glyphs_dir=env.get("GLYPHS_DIR") or None,
         )
