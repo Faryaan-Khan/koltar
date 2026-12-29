@@ -2,7 +2,7 @@
 
 Base URL: `https://<worker host>/v1`. JSON in and out (UTF-8). Times are ISO 8601 with offset; the server writes Mauritius Time (`+04:00`). Coordinates are WGS 84 `{ "lat": -20.16, "lng": 57.50 }`.
 
-Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 409, 413, 422 or 429 (`Retry-After` header on 429). Error codes are stable; the app translates them, the server never sends French text for errors.
+Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 405, 409, 413, 422, 429 or 500 (`Retry-After` header on 429). Error codes are stable; the app translates them, the server never sends French text for errors. Every code is listed under Errors below.
 
 Languages: every user-facing text the server produces is sent in both languages as `{ "en": "...", "fr": "..." }`. The app picks one.
 
@@ -179,23 +179,7 @@ Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "publish
 `{ "vote": "still_there" | "gone", "fix": { ... } }` — the voter must be within 1 km, with the same fix rules as for reports. Response: the updated report, or `{ "ok": true, "removed": true }`. Voting on a report that has expired or been taken down gives `409` `report_not_active`. An unconfirmed fixed camera takes votes from established accounts only: anyone else gets `404` `report_not_found`, as if it did not exist. A `still_there` vote from an established account counts towards its three confirmations; the response then carries `unconfirmed` and `confirmationsMissing` until it is confirmed.
 
 ### Report error codes
-| Code | HTTP | When |
-|---|---|---|
-| `invalid_type` | 400 | Body is not an object, or `type` is not one of the types above |
-| `invalid_subtype` | 400 | `subtype` missing (for types with more than one) or not one of the type's |
-| `invalid_location` | 400 | `lat`/`lng` missing or not a valid point |
-| `invalid_heading` | 400 | `heading` not a number from 0 to 360 |
-| `invalid_fix` | 400 | `fix` missing or malformed (`lat`, `lng`, `accuracyM`, `at` required) |
-| `invalid_client_id` | 400 | `clientId` not 8–64 characters of `A–Z a–z 0–9 _ -` |
-| `invalid_until` | 400 | `until` on a type other than `closure`, not a time, in the past or more than 7 days ahead |
-| `out_of_area` | 400 | Report or fix outside Mauritius and Rodrigues |
-| `too_far_from_fix` | 400 | Report more than 500 m from the fix (vote: more than 1 km) |
-| `stale_fix` | 400 | Fix more than 30 s in the future (vote: also more than 2 min old) |
-| `report_too_old` | 422 | `fix.at` more than 24 h before arrival, or the report's life already over when it arrived; drop it from the queue |
-| `poor_accuracy` | 400 | Fix accuracy worse than 100 m |
-| `report_cooldown` | 429 | Same-type cooldown or hourly cap, measured on report times; drop the report, it will not be accepted later. `Retry-After` is the wait before a new report of that type |
-| `rate_limited` | 429 | Request, vote or upload limit (see Rate limits); keep the report queued and retry after `Retry-After` |
-| `report_not_active` | 409 | Vote on a report that has expired or been taken down |
+Every code a report or vote can get, with its status, is in the Errors table below (the rows for `POST /v1/reports` and `POST /v1/reports/{id}/votes`).
 
 ### `POST /v1/devices`
 `{ "token": "<FCM token>", "lang": "en" | "fr", "cells": ["mk2e8f"] }` — the app subscribes to push for the geohash-6 cells around home and the current route (max 30 cells). No location history is kept; the token and cells are replaced on each call and dropped after 30 days without a call.
@@ -223,6 +207,91 @@ After map matching, the Routing job may post back edge speeds so the backend can
 ## Admin
 
 `POST /v1/admin/closures`, `DELETE /v1/admin/closures/{id}`, `GET /v1/admin/queue` (pending reports, highest score first), `POST /v1/admin/reports/{id}/review` `{ "decision": "publish" | "reject" }`.
+
+## Errors
+
+Every error has the same body and the usual response headers (`content-type: application/json; charset=utf-8`, `cache-control: no-store`, CORS and security headers):
+
+```json
+{ "ok": false, "error": "<code>", "message": "<English text for developers>" }
+```
+
+The app keys its own English and French text on `error` and never shows `message`. Codes are stable and keep their meaning; a new code may be added, so the app must treat an unknown code by its HTTP status (any 4xx: show a generic error and do not retry; 5xx: retry later).
+
+A `401` looks like this; there is no `WWW-Authenticate` header and no other field:
+```http
+HTTP/1.1 401 Unauthorized
+content-type: application/json; charset=utf-8
+cache-control: no-store
+
+{ "ok": false, "error": "unauthenticated", "message": "Sign-in token missing or invalid" }
+```
+With `"error": "app_check_failed"` and `"message": "App Check token missing or invalid"` when the App Check token is the problem. The ID token is checked first, so a request missing both gets `unauthenticated`. On `unauthenticated` the app refreshes the Firebase ID token (or signs in again) and retries once; on `app_check_failed` it gets a new App Check token and retries once.
+
+A `429` carries `Retry-After` in whole seconds (at least 1), and the body has no other field. A same-type cooldown looks like this:
+```http
+HTTP/1.1 429 Too Many Requests
+content-type: application/json; charset=utf-8
+cache-control: no-store
+retry-after: 118
+
+{ "ok": false, "error": "report_cooldown", "message": "Wait before sending another report of this type" }
+```
+`rate_limited` has the same shape with `"message": "Too many requests, try again later"`. `Retry-After` is exposed to the web map through CORS (`access-control-expose-headers`).
+
+| Code | HTTP | When |
+|---|---|---|
+| `invalid_json` | 400 | Any route with a body: the body is not valid JSON |
+| `invalid_bbox` | 400 | `GET /v1/reports`: `bbox` missing, not four numbers `west,south,east,north`, or larger than 0.5° either way |
+| `invalid_polyline` | 400 | `POST /v1/reports/along-route`: `polyline6` missing or not decodable, or fewer than 2 or more than 20,000 points |
+| `invalid_buffer` | 400 | `POST /v1/reports/along-route`: `bufferM` not a number from 0 to 500 |
+| `invalid_type` | 400 | `POST /v1/reports`: body is not an object, or `type` is not one of the report types |
+| `invalid_subtype` | 400 | `POST /v1/reports`: `subtype` missing (for types with more than one) or not one of the type's |
+| `invalid_location` | 400 | `POST /v1/reports`: `lat`/`lng` missing or not a valid point |
+| `invalid_heading` | 400 | `POST /v1/reports`: `heading` not a number from 0 to 360 |
+| `invalid_fix` | 400 | `POST /v1/reports` and votes: `fix` missing or malformed (`lat`, `lng`, `accuracyM`, `at` required) |
+| `invalid_client_id` | 400 | `POST /v1/reports`: `clientId` not 8–64 characters of `A–Z a–z 0–9 _ -` |
+| `invalid_until` | 400 | `POST /v1/reports`: `until` on a type other than `closure`, not a time, in the past or more than 7 days ahead. `POST /v1/admin/closures`: `until` missing, in the past or more than 90 days ahead |
+| `out_of_area` | 400 | `POST /v1/reports` and votes: report, voted report or fix outside Mauritius and Rodrigues |
+| `too_far_from_fix` | 400 | `POST /v1/reports`: report more than 500 m from the fix; votes: more than 1 km |
+| `stale_fix` | 400 | `POST /v1/reports`: fix more than 30 s in the future; votes: also more than 2 min old |
+| `poor_accuracy` | 400 | `POST /v1/reports` and votes: fix accuracy worse than 100 m |
+| `invalid_vote` | 400 | Votes: `vote` is not `still_there` or `gone` |
+| `invalid_id` | 400 | A path id that is not 1–64 characters of `A–Z a–z 0–9 _ -` (1–128 for `GET /v1/cap/{id}.xml`) or cannot be URL-decoded |
+| `invalid_token` | 400 | `POST /v1/devices`: `token` is not an FCM registration token |
+| `invalid_lang` | 400 | `POST /v1/devices`: `lang` is not `en` or `fr` |
+| `cells_not_array` | 400 | `POST /v1/devices`: `cells` is not an array |
+| `too_many_cells` | 400 | `POST /v1/devices`: more than 30 distinct cells |
+| `invalid_cell` | 400 | `POST /v1/devices`: a cell is not a geohash-6 string |
+| `cell_outside_service_area` | 400 | `POST /v1/devices`: a cell does not touch Mauritius or Rodrigues |
+| `invalid_trip` | 400 | `POST /v1/probes`: `trip` is not 16–64 characters of `A–Z a–z 0–9 _ -` |
+| `too_many_points` | 400 | `POST /v1/probes`: more than 120 points |
+| `invalid_points` | 400 | `POST /v1/probes`: body not an object, `points` empty or not an array, or a point without numeric `lat`, `lng` and `t`, or with a `speedKph`, `heading` or `accuracyM` that is not a number |
+| `invalid_limit` | 400 | `GET /v1/internal/probes`: `limit` is not a whole number from 1 to 500 |
+| `invalid_speeds` | 400 | `POST /v1/internal/segment-speeds`: body not an object or `speeds` not an array |
+| `too_many_speeds` | 400 | `POST /v1/internal/segment-speeds`: more than 5,000 speeds |
+| `invalid_at` | 400 | `POST /v1/internal/segment-speeds`: `at` is not a time |
+| `invalid_polygon` | 400 | `POST /v1/admin/closures`: not a GeoJSON Polygon with one closed ring of 4 to 200 positions, all in one service area |
+| `invalid_reason` | 400 | `POST /v1/admin/closures`: `reason` given but not `{ en, fr }`, each 1–200 characters |
+| `invalid_decision` | 400 | `POST /v1/admin/reports/{id}/review`: `decision` is not `publish` or `reject` |
+| `unauthenticated` | 401 | Driver and admin routes, and `GET /v1/reports` when `Authorization` is sent: no `Authorization: Bearer <token>`, or the Firebase ID token fails verification. Internal routes: missing or wrong `INTERNAL_TOKEN` |
+| `app_check_failed` | 401 | Driver routes, `POST /v1/probes`, and `GET /v1/reports` when `Authorization` is sent: `X-Firebase-AppCheck` missing or not a valid App Check token for one of our apps |
+| `admin_required` | 403 | Admin routes: the ID token has no `admin` claim |
+| `second_factor_required` | 403 | Admin routes: the admin did not sign in with a second factor |
+| `not_found` | 404 | Unknown path; `GET /v1/cap/{id}.xml` for an item that does not exist or is not public |
+| `report_not_found` | 404 | Votes and admin review: no such report. Votes also: the report was rejected, or it is a fixed camera waiting for confirmations and the voter's account is not established |
+| `closure_not_found` | 404 | `DELETE /v1/admin/closures/{id}`: no such closure |
+| `signing_key_not_configured` | 404 | `GET /v1/.well-known/feed-signing-key.json` on a deployment without a signing key |
+| `method_not_allowed` | 405 | A known path with a method it does not serve |
+| `report_not_active` | 409 | Votes: the report has expired or been taken down |
+| `not_reviewable` | 409 | Admin review: the report has ended, or `publish` on a report that is not pending |
+| `payload_too_large` | 413 | Any route with a body: larger than 32 KB |
+| `report_too_old` | 422 | `POST /v1/reports`: `fix.at` more than 24 h before arrival, or the report's life already over when it arrived; drop it from the queue |
+| `rate_limited` | 429 | Any limit under Rate limits except the cooldown: keep the request (a queued report stays queued) and send it again after `Retry-After` |
+| `report_cooldown` | 429 | `POST /v1/reports`: same-type cooldown or hourly cap, measured on report times; drop the report, it will not be accepted later. `Retry-After` is the wait before a new report of that type |
+| `internal_error` | 500 | Anything unexpected on the server; the details go to the server log only. Retry later |
+
+`test/errors-doc.test.js` checks that every code the code can send is in this table with the right status, and in `docs/openapi.yaml`.
 
 ## Changes since the first draft (Dec 30)
 

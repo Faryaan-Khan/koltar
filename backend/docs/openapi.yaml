@@ -6,6 +6,8 @@ info:
     Driver reports, official warnings, closures for routing, live traffic intake and the signed CAP feed.
     Times are ISO 8601 in Mauritius Time (+04:00). Every user-facing text is `{ en, fr }`.
     Errors are `{ ok: false, error: <stable code>, message: <English> }`; the app shows its own text per code.
+    Every code, with its status, is in the Errors table of docs/api.md. Any route can also answer
+    405 method_not_allowed (wrong method on a known path) or 500 internal_error.
     Prose contract: docs/api.md.
   license:
     name: Apache-2.0
@@ -538,16 +540,19 @@ components:
       schema: { type: string }
   responses:
     BadRequest:
-      description: Invalid input
+      description: Invalid input. Codes per route in docs/api.md, Errors (invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision)
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Unauthorized:
-      description: Missing or invalid token (unauthenticated, app_check_failed)
+      description: Missing or invalid token (unauthenticated, app_check_failed). No WWW-Authenticate header; the body is the Error object only.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Forbidden:
       description: admin_required or second_factor_required
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     NotFound:
-      description: Not found
+      description: not_found, report_not_found, closure_not_found or signing_key_not_configured
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    MethodNotAllowed:
+      description: method_not_allowed
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Conflict:
       description: report_not_active or not_reviewable
@@ -559,9 +564,12 @@ components:
       description: report_too_old. The report arrived more than 24 h after its fix time or after its life ended; drop it from the queue.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     TooMany:
-      description: rate_limited (retry after Retry-After) or report_cooldown (drop the report; Retry-After is the wait before a new report of that type)
+      description: rate_limited (retry after Retry-After) or report_cooldown (drop the report; Retry-After is the wait before a new report of that type). The body is the Error object only.
       headers:
-        Retry-After: { schema: { type: integer }, description: Seconds }
+        Retry-After: { schema: { type: integer, minimum: 1 }, description: Whole seconds }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ServerError:
+      description: internal_error. Details go to the server log only; retry later.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
   schemas:
     Error:
@@ -571,8 +579,8 @@ components:
         ok: { type: boolean, const: false }
         error:
           type: string
-          description: Stable code
-          examples: [invalid_bbox, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, stale_fix, report_too_old, poor_accuracy, too_far_from_fix, report_cooldown, rate_limited, report_not_found, report_not_active, invalid_vote, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, not_reviewable, closure_not_found, unauthenticated, app_check_failed, admin_required, second_factor_required, payload_too_large, invalid_json, not_found, method_not_allowed, internal_error]
+          description: Stable code; every code is listed here and in docs/api.md, Errors. New codes may be added; treat an unknown code by its HTTP status.
+          examples: [invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, unauthenticated, app_check_failed, admin_required, second_factor_required, not_found, report_not_found, closure_not_found, signing_key_not_configured, method_not_allowed, report_not_active, not_reviewable, payload_too_large, report_too_old, rate_limited, report_cooldown, internal_error]
         message: { type: string, description: English, for developers }
     Time: { type: string, format: date-time, example: '2026-12-30T08:15:00+04:00' }
     TimeOrNull: { type: [string, 'null'], format: date-time }
