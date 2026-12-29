@@ -258,6 +258,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, result)
 
+    def _photon_answers(self) -> bool:
+        return _photon_ok(self.gateway.settings.photon_url)
+
     def _authorised(self) -> bool:
         token = self.gateway.settings.ingest_token
         if not token:
@@ -305,13 +308,7 @@ class Handler(BaseHTTPRequestHandler):
                     data_date = datetime.fromtimestamp(modified, UTC).date().isoformat()
         except upstream.UpstreamDown:
             pass
-        photon_state = "down"
-        try:
-            reply = upstream.call("GET", gw.settings.photon_url.rstrip("/") + "/status", None, 3.0)
-            if reply.status == 200:
-                photon_state = "ok"
-        except upstream.UpstreamDown:
-            pass
+        photon_state = "ok" if self._photon_answers() else "down"
         closures_age = gw.closures.age_s()
         traffic_age = gw.sink.traffic_age_s()
         body = {
@@ -323,6 +320,17 @@ class Handler(BaseHTTPRequestHandler):
         }
         ok = valhalla_state == "ok" and photon_state == "ok"
         self._json(200 if ok else 503, body)
+
+
+def _photon_ok(base_url: str) -> bool:
+    """Photon's /status, or a one-result search for builds without it."""
+    for path in ("/status", "/api?q=port+louis&limit=1"):
+        try:
+            if upstream.call("GET", base_url.rstrip("/") + path, None, 3.0).status == 200:
+                return True
+        except upstream.UpstreamDown:
+            return False
+    return False
 
 
 def make_server(gateway: Gateway, host: str | None = None, port: int | None = None) -> ThreadingHTTPServer:

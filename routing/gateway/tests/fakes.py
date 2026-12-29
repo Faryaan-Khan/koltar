@@ -123,16 +123,17 @@ class FakeValhalla(FakeServer):
 
 
 class FakePhotonServer(FakeServer):
-    def __init__(self, fail: bool = False):
+    def __init__(self, fail: bool = False, has_status: bool = True):
         self.fake = _load_fake_photon()()
         self.fail = fail
+        self.has_status = has_status
         super().__init__(self._handle)
 
     def _handle(self, method: str, path: str, query: dict, body: Any) -> Reply:
         if self.fail:
             return 500, b"down"
         if path == "/status":
-            return 200, {"status": "Ok"}
+            return (200, {"status": "Ok"}) if self.has_status else (404, {"message": "not found"})
         url = path + "?" + urllib.parse.urlencode(query)
         return 200, self.fake(url, 2.0)
 
