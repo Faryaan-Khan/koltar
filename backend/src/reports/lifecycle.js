@@ -77,6 +77,25 @@ export function isPublic(report, now) {
 }
 
 /**
+ * Published and unexpired, but still waiting for confirmations (a fixed
+ * camera). Shown only to established accounts on GET /v1/reports, marked
+ * unconfirmed; never on the route list used for voice warnings, CAP or push.
+ */
+export function isUnconfirmed(report, now) {
+  return report.status === 'published' && report.expiresAt > now && confirmationsMissing(report) > 0;
+}
+
+/**
+ * Was the report ever on the public map? True for every type that needs no
+ * confirmations; for the others, once `shownAt` is set (applyAssessment) or
+ * the confirmations are there now. An ended report that was never shown gets
+ * no CAP Cancel, since nobody outside saw it start.
+ */
+export function wasShown(report) {
+  return confirmationsToShow(report) === 0 || report.shownAt != null || confirmationsMissing(report) === 0;
+}
+
+/**
  * An active report of the same type (and subtype, for cameras) within 150 m
  * and the same direction of travel. Headings are compared only for one-sided types and only when both
  * are known. Returns the closest match or null.
@@ -167,6 +186,7 @@ export function applyAssessment(report, result, now) {
   } else if (result.decision === 'publish' && report.status === 'pending') {
     next.status = 'published';
   }
+  if (next.shownAt == null && confirmationsToShow(next) > 0 && isPublic(next, now)) next.shownAt = now;
   return next;
 }
 
@@ -180,6 +200,11 @@ export function voteAllowed(report, fix, now) {
   const f = validateFix(fix);
   if (!f) return { ok: false, error: 'invalid_fix' };
   return checkFixAt(report, f, now, MAX_VOTE_FROM_FIX_M);
+}
+
+/** publicView of an unconfirmed report, for established accounts: marked, with the confirmations still missing. */
+export function unconfirmedView(report) {
+  return { ...publicView(report), unconfirmed: true, confirmationsMissing: confirmationsMissing(report) };
 }
 
 /**

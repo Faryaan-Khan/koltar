@@ -115,12 +115,14 @@ function corroboratorsOf(report, def, nearby, votes) {
     });
   };
   for (const o of nearby ?? []) {
-    if (!o || o.id === report.id || o.uid === report.uid || !sameKind(report, o)) continue;
+    if (!o || o.id === report.id || !sameKind(report, o)) continue;
+    // A report past 30 days has no account id (docs/privacy.md): it stands for an account of its own.
+    if (o.uid != null && o.uid === report.uid) continue;
     if (o.status === 'rejected' || o.status === 'removed') continue;
     if (Math.abs((o.createdAt ?? 0) - (report.createdAt ?? 0)) > life) continue;
     if (haversineM(report, o) > CORROBORATION_RADIUS_M) continue;
     if (!sameDirection(def, report, o)) continue;
-    add(o.uid, o.reporterTrust, o.reporterPublished);
+    add(o.uid ?? `report:${o.id}`, o.reporterTrust, o.reporterPublished);
   }
   for (const v of votes) {
     if (v.uid === report.uid) continue;
@@ -133,10 +135,13 @@ function corroboratorsOf(report, def, nearby, votes) {
 /**
  * Distinct established accounts (trust ≥ 0.5) whose latest vote on the report
  * is still_there, the reporter excluded. Merged duplicates arrive as votes, so
- * they count; nearby separate reports do not. Gates fixed cameras (isPublic).
+ * they count; nearby separate reports do not. Votes deleted after 30 days
+ * count through `retiredConfirmations` (service.retireVotes). Gates fixed
+ * cameras (isPublic).
  */
 function establishedConfirmationsOf(report, votes) {
-  return votes.filter((v) => v.uid !== report.uid && v.kind === 'still_there' && trustOf(v.trust) >= ESTABLISHED_TRUST).length;
+  const live = votes.filter((v) => v.uid !== report.uid && v.kind === 'still_there' && trustOf(v.trust) >= ESTABLISHED_TRUST).length;
+  return live + (report.retiredConfirmations ?? 0);
 }
 
 /** I: evidence that a crowd of fresh accounts cannot produce. */

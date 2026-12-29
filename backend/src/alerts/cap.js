@@ -306,7 +306,7 @@ export function warningToCap(warning, opts) {
 // Atom index
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_FEED_TITLE = Object.freeze({ en: 'Road incidents and official warnings, Mauritius', fr: 'Incidents routiers et avis officiels, Maurice' });
+export const DEFAULT_FEED_TITLE = Object.freeze({ en: 'Koltar: road incidents and official warnings, Mauritius', fr: 'Koltar : incidents routiers et avis officiels, Maurice' });
 const both = (t) => (typeof t === 'string' ? t : [t?.en, t?.fr].filter(Boolean).join(' / '));
 
 /**

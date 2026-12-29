@@ -140,6 +140,43 @@ for (const [name, make] of stores) {
       assert.deepEqual(await s.votesFor('r_2'), []);
     });
 
+    test('votes: purge returns and deletes votes cast before the cutoff', async () => {
+      await fresh();
+      await s.putVote({ reportId: 'r_1', uid: 'u_b', kind: 'still_there', at: NOW - 31 * D });
+      await s.putVote({ reportId: 'r_1', uid: 'u_c', kind: 'gone', at: NOW - 30 * D, contradicted: true });
+      await s.putVote({ reportId: 'r_2', uid: 'u_b', kind: 'gone', at: NOW - 40 * D });
+      await s.putVote({ reportId: 'r_2', uid: 'u_d', kind: 'still_there', at: NOW });
+      const purged = await s.purgeVotes(NOW - 30 * D);
+      assert.deepEqual(purged, [
+        { reportId: 'r_2', uid: 'u_b', kind: 'gone', at: NOW - 40 * D, contradicted: false },
+        { reportId: 'r_1', uid: 'u_b', kind: 'still_there', at: NOW - 31 * D, contradicted: false },
+      ]);
+      assert.deepEqual((await s.votesFor('r_1')).map((v) => v.uid), ['u_c'], 'a vote at the cutoff stays');
+      assert.deepEqual((await s.votesFor('r_2')).map((v) => v.uid), ['u_d']);
+      assert.deepEqual(await s.purgeVotes(NOW - 30 * D), []);
+    });
+
+    test('reports: strip account ids from reports created before the cutoff', async () => {
+      await fresh();
+      await s.putReport(report({ id: 'old', createdAt: NOW - 31 * D, expiresAt: NOW - 31 * D + 30 * M, status: 'removed' }));
+      await s.putReport(report({ id: 'camera', type: 'camera', subtype: 'fixed', createdAt: NOW - 35 * D, expiresAt: NOW + 20 * D }));
+      await s.putReport(report({ id: 'edge', createdAt: NOW - 30 * D }));
+      await s.putReport(report({ id: 'new' }));
+      assert.equal(await s.stripReportAccounts(NOW - 30 * D), 2);
+      for (const id of ['old', 'camera']) {
+        const r = await s.getReport(id);
+        assert.equal(r.uid, null, id);
+        assert.equal(r.clientId, null, id);
+        assert.equal(r.lat, -20.188, 'the rest of the record stays');
+      }
+      assert.equal((await s.getReport('edge')).uid, 'u_a', 'a report at the cutoff keeps its id');
+      assert.equal((await s.getReport('new')).clientId, 'c_00000001');
+      assert.deepEqual((await s.activeReports({ now: NOW })).map((r) => r.id).sort(), ['camera', 'edge', 'new'], 'still listed');
+      assert.equal(await s.stripReportAccounts(NOW - 30 * D), 0, 'nothing left to strip');
+      await s.putReport({ ...(await s.getReport('camera')), confirmations: 4 });
+      assert.equal((await s.getReport('camera')).confirmations, 4, 'an account-less report can be stored again');
+    });
+
     test('accounts', async () => {
       await fresh();
       const a = { uid: 'u_a', createdAt: NOW, published: 1, rejected: 0, gone: 2, goneContradicted: 1, recentReports: [{ type: 'jam', at: NOW }], recentUploads: [NOW] };

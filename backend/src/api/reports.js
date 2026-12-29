@@ -3,7 +3,18 @@ import { AREAS } from '../lib/geo.js';
 import { encode, withNeighbours, AREA_PRECISION } from '../lib/geohash.js';
 import { REPORT_TYPES, MAX_LIFE_FACTOR, validateReportInput } from '../reports/types.js';
 import { accountTrust, checkFix, cooldownOk, noteReport, reportTimeOf, uploadOk } from '../reports/abuse.js';
-import { applyVote, findDuplicate, isPublic, newReport, publicView, voteAllowed } from '../reports/lifecycle.js';
+import {
+  applyVote,
+  confirmationsMissing,
+  findDuplicate,
+  isPublic,
+  isUnconfirmed,
+  newReport,
+  publicView,
+  unconfirmedView,
+  voteAllowed,
+} from '../reports/lifecycle.js';
+import { ESTABLISHED_TRUST } from '../reports/score.js';
 import { decodePolyline6, reportsAlongRoute, MAX_BUFFER_M } from '../alerts/route.js';
 import { muTime } from '../lib/time.js';
 import { fail, json, readJson } from './http.js';
@@ -33,10 +44,29 @@ export function parseBbox(value) {
 const intersectsServiceArea = (b) =>
   Object.values(AREAS).some((a) => b.south <= a.north && b.north >= a.south && b.west <= a.east && b.east >= a.west);
 
+/** Is this account established (trust ≥ 0.5, see score.js)? */
+async function isEstablished(store, uid, now) {
+  return accountTrust(await loadAccount(store, uid, now), now) >= ESTABLISHED_TRUST;
+}
+
+/**
+ * Open data: no token needed. A request that carries a driver token (ID token
+ * and App Check, checked like any driver route) from an established account
+ * also gets fixed cameras still waiting for confirmations, marked
+ * `unconfirmed`; that answer is private to the caller and never cached.
+ */
 export async function listReports(req, c) {
   const box = parseBbox(c.url.searchParams.get('bbox'));
-  const reports = intersectsServiceArea(box) ? await c.store.reportsInBox(box, { now: c.now }) : [];
-  return json(listBody(reports.filter((r) => isPublic(r, c.now)).map((r) => publicView(r)), c.now), 200, { 'cache-control': 'public, max-age=15, s-maxage=15' });
+  const driver = req.headers.has('authorization') ? await c.auth.driver(req) : null;
+  const withUnconfirmed = driver != null && (await isEstablished(c.store, driver.uid, c.now));
+  const stored = intersectsServiceArea(box) ? await c.store.reportsInBox(box, { now: c.now }) : [];
+  const reports = [];
+  for (const r of stored) {
+    if (isPublic(r, c.now)) reports.push(publicView(r));
+    else if (withUnconfirmed && isUnconfirmed(r, c.now)) reports.push(unconfirmedView(r));
+  }
+  const cache = driver ? 'private, no-store' : 'public, max-age=15, s-maxage=15';
+  return json(listBody(reports, c.now), 200, { 'cache-control': cache });
 }
 
 export async function alongRoute(req, c) {
@@ -155,6 +185,8 @@ export async function voteReport(req, c) {
 
   const report = await store.getReport(id);
   if (!report || report.status === 'rejected') throw fail(404, 'report_not_found');
+  // A fixed camera waiting for confirmations exists only for established accounts.
+  if (confirmationsMissing(report) > 0 && !(await isEstablished(store, user.uid, now))) throw fail(404, 'report_not_found');
   const allowed = voteAllowed(report, body.fix, now);
   if (!allowed.ok) throw fail(allowed.error === 'report_not_active' ? 409 : 400, allowed.error);
 
@@ -172,5 +204,5 @@ export async function voteReport(req, c) {
 
   const { report: after, removed } = await reassess(c, next, now);
   if (removed) return json({ ok: true, removed: true });
-  return json({ ok: true, report: publicView(after) });
+  return json({ ok: true, report: isUnconfirmed(after, now) ? unconfirmedView(after) : publicView(after) });
 }

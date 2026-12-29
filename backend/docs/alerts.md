@@ -57,6 +57,8 @@ A 60 km route with 2,000 reports takes a few milliseconds.
 
 `GET /v1/cap.xml` is an Atom feed; each entry links to `GET /v1/cap/{id}.xml`, a CAP 1.2 document (`urn:oasis:names:tc:emergency:cap:1.2`) with two `<info>` blocks, `en-MU` and `fr-MU`. Times are Mauritius Time with offset (`2026-12-30T08:15:00+04:00`). `status` is `Test` until the service is announced.
 
+Sender: `<senderName>` is `Koltar` in both `<info>` blocks, and the Atom feed's title is "Koltar: road incidents and official warnings, Mauritius / Koltar : incidents routiers et avis officiels, Maurice". The `<sender>` id (`CAP_SENDER`, a domain we control) and the base address of the feed links (`PUBLIC_BASE_URL`) are configuration values that wait on the production host; until they are set the sender is the placeholder `alerts.example.org` and links use the address the request came in on. See `docs/deployment.md`.
+
 ### Road reports
 
 | Field | Value |
@@ -77,7 +79,7 @@ A 60 km route with 2,000 reports takes a few milliseconds.
 
 ### Official warnings
 
-`severity` is the level's severity in `src/warnings/levels.js`, the same value the API returns. `category` `Met`; area is the bounding box of Mauritius or Rodrigues as a `<polygon>`, `areaDesc` `Mauritius` / `Maurice` or `Rodrigues`. `instruction` carries the MMS advice and `web` the MMS page.
+`severity` is the level's severity in `src/warnings/levels.js`, the same value the API returns. The severity and driving impact per level are our own reading of the MMS guidance and must be checked by someone who knows MMS warnings before v1.0 (`docs/warnings-source.md`, "To check before v1.0"). `category` `Met`; area is the bounding box of Mauritius or Rodrigues as a `<polygon>`, `areaDesc` `Mauritius` / `Maurice` or `Rodrigues`. `instruction` carries the MMS advice and `web` the MMS page.
 
 | Level | `event` (en / fr) | `urgency` | `severity` | `certainty` | `responseType` |
 |---|---|---|---|---|---|

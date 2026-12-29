@@ -1,6 +1,6 @@
-# Speed sharing and privacy
+# Speed sharing, reports and privacy
 
-This page explains what the app sends when a driver shares their speed, what the server does with it, and how long anything is kept. It is written for the engineers working on the app, the backend and the routing job, and it is the source for the speed-sharing part of the public privacy policy.
+This page explains what the app sends when a driver shares their speed, what the server does with it, and how long anything is kept, and how long driver reports, votes and account ids are kept. It is written for the engineers working on the app, the backend and the routing job, and it is the source for the speed-sharing and reporting parts of the public privacy policy.
 
 Code: `src/traffic/probes.js`, `src/traffic/trips.js`, `src/traffic/speeds.js`. Tests: `test/traffic-*.test.js`.
 
@@ -86,6 +86,27 @@ Because the app replaces its trip id every 10 minutes, one drive reaches the ser
 | Anything per trip after hand-out | Nothing |
 | Road speeds (no trip ids, at least 3 trips each) | 90 days |
 | The salt used for trip keys | Memory of one server process only |
+| Votes on driver reports | 30 days |
+| Account id and `clientId` on a driver report | 30 days after the report time; the report itself stays |
+
+## Driver reports, votes and accounts
+
+Reports and votes are tied to an account: the anonymous Firebase user of one install, with no name, email or phone number. The account id is needed while a report is live, to stop one install confirming its own report, to rate-limit it and to credit or charge its record. After that it is only a link between a person's install and the places they drove past, so it is not kept.
+
+Code: `src/jobs/index.js` (`dailyJob`, `RETENTION`), `src/api/service.js` (`retireVotes`), `src/store/` (`purgeVotes`, `stripReportAccounts`). Tests: `test/jobs.test.js`, `test/store.contract.test.js`, `test/reports.accountless.test.js`.
+
+The daily job (02:30 Mauritius Time) does this:
+
+| Data | Rule |
+|---|---|
+| Votes (`still_there` and `gone`, each with the voter's account id and time) | Deleted 30 days after they were cast. |
+| Reports | 30 days after the report time (`createdAt`), the account id (`uid`) and the app's `clientId` are set to null. The rest of the report stays: type, place, times, status and counters. It is what the CAP feed and its history show, and nothing in it points to an account. |
+| Offline-queue retry records (account id and `clientId`) | Deleted after one day. |
+| Accounts | No time limit yet. An account record holds only counters (reports that held up, reports taken down, "gone" votes and how many were contradicted), its creation time and the report and upload times of the last 25 hours for rate limits. It holds no location, no report id and no vote. |
+
+A fixed speed camera can stay on the map for up to 90 days, longer than its votes are kept. So that it does not drop off when the confirmations that put it there are deleted, each deleted "still there" vote from an established account on a camera that is still on the map is kept on the report as a bare count (`retiredConfirmations`), with no account id. An account whose vote was deleted can confirm the same camera again and count a second time; that needs an established account and more than 30 days, which is accepted.
+
+After its account id is gone, a report can no longer credit or charge its reporter's record, and the reporter's own later vote on it is treated like anyone else's.
 
 ## What the app must do
 

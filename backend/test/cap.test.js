@@ -251,7 +251,7 @@ test('atom feed lists each CAP document', () => {
   assert.ok(xml.includes('<category term="warning"/>'));
   // Feed is as new as its newest entry.
   assert.equal(all(xml, 'updated')[0], '2027-02-10T10:00:00+04:00');
-  assert.ok(xml.includes('Incidents routiers et avis officiels, Maurice'));
+  assert.ok(xml.includes('<title>Koltar: road incidents and official warnings, Mauritius / Koltar : incidents routiers et avis officiels, Maurice</title>'));
 });
 
 test('empty atom feed is well-formed', () => {

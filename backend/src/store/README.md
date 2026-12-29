@@ -8,7 +8,7 @@ D1 (production, free plan). See `docs/adr/0001-storage.md`.
 |---|---|
 | `store.js` | The interface: method list and what each returns |
 | `memory.js` | In-memory store for tests and `npm run dev` |
-| `d1.js` | D1 store; schema in `schema/0001_init.sql` |
+| `d1.js` | D1 store; schema in `schema/` (migrations, applied in order) |
 | `trip-buffer-do.js` | Durable Object that holds open probe trips in memory, sharded by a hash of the trip id |
 
 `test/store.contract.test.js` runs one behaviour suite against both stores. The

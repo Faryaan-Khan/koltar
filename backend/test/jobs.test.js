@@ -4,6 +4,8 @@ import { MemoryStore } from '../src/store/memory.js';
 import { localTripBuffers } from '../src/store/trip-buffer-do.js';
 import { createPushSender, createTopicClient } from '../src/api/google.js';
 import { CRONS, RETENTION, dailyJob, minuteJob, runScheduled, warningsJob } from '../src/jobs/index.js';
+import { reassess } from '../src/api/service.js';
+import { isPublic } from '../src/reports/lifecycle.js';
 import { encode } from '../src/lib/geohash.js';
 import { drive, NOW, tripId } from './helpers/drive.js';
 import { URLS, mmsFetch } from './helpers/mms.js';
@@ -102,10 +104,58 @@ test('daily job: drops silent devices, old speeds and idempotency records', asyn
   await d.store.putSegmentSpeeds([{ wayId: 1, dir: 'fwd', kph: 10, freeFlowKph: 50, samples: 3, distinctTrips: 3, at: null }], NOW - 91 * D);
   await d.store.putIdempotency({ uid: 'u', clientId: 'c', reportId: 'r', merged: false, at: NOW - 2 * D });
   const r = await dailyJob(d, NOW);
-  assert.deepEqual(r, { devices: 1, speeds: 1, idempotency: 1 });
+  assert.deepEqual(r, { devices: 1, speeds: 1, idempotency: 1, votes: 0, retiredConfirmations: 0, reportAccounts: 0 });
   assert.equal(await d.store.getDevice('old'), null);
   assert.ok(await d.store.getDevice('new'));
   assert.deepEqual(d.topics.calls, [{ op: 'unsubscribe', token: 'tok-old', topic: 'area_mauritius_en' }]);
+});
+
+test('daily job: deletes votes and strips account ids after 30 days', async () => {
+  const d = deps();
+  assert.equal(RETENTION.votesMs, 30 * D);
+  assert.equal(RETENTION.reportAccountsMs, 30 * D);
+  await d.store.putReport(report({ id: 'old', createdAt: NOW - 40 * D, expiresAt: NOW - 40 * D + 6 * 3600_000, settledAt: NOW - 39 * D }));
+  await d.store.putReport(report({ id: 'recent', createdAt: NOW - 29 * D, expiresAt: NOW - 29 * D + 6 * 3600_000, settledAt: NOW - 28 * D }));
+  await d.store.putVote({ reportId: 'old', uid: 'u_b', kind: 'gone', at: NOW - 40 * D });
+  await d.store.putVote({ reportId: 'recent', uid: 'u_b', kind: 'still_there', at: NOW - 29 * D });
+
+  const r = await dailyJob(d, NOW);
+  assert.equal(r.votes, 1);
+  assert.equal(r.reportAccounts, 1);
+  assert.deepEqual(await d.store.votesFor('old'), []);
+  assert.equal((await d.store.votesFor('recent')).length, 1);
+  const old = await d.store.getReport('old');
+  assert.equal(old.uid, null);
+  assert.equal(old.clientId, null);
+  assert.equal(old.type, 'closure', 'kept for the record and CAP history');
+  assert.equal((await d.store.getReport('recent')).uid, 'u_a');
+  assert.deepEqual(Object.keys(await d.store.getAccount('u_b') ?? {}), [], 'no account record made');
+});
+
+test('daily job: a fixed camera keeps the confirmations whose votes were deleted', async () => {
+  const d = deps();
+  const ctx = { store: d.store, push: d.push, log: () => {}, defer: () => {} };
+  for (const uid of ['u_b', 'u_c', 'u_d', 'u_e']) {
+    await d.store.putAccount({ uid, createdAt: NOW - 60 * D, published: 3, rejected: 0, gone: 0, goneContradicted: 0, recentReports: [], recentUploads: [] });
+  }
+  await d.store.putAccount({ uid: 'u_new', createdAt: NOW - 3600_000, published: 0, rejected: 0, gone: 0, goneContradicted: 0, recentReports: [], recentUploads: [] });
+  const camera = report({ id: 'cam', type: 'camera', subtype: 'fixed', createdAt: NOW - 35 * D, expiresAt: NOW + 25 * D, establishedConfirmations: 0 });
+  await d.store.putReport(camera);
+  for (const uid of ['u_b', 'u_c', 'u_d']) await d.store.putVote({ reportId: 'cam', uid, kind: 'still_there', at: NOW - 34 * D });
+  await d.store.putVote({ reportId: 'cam', uid: 'u_new', kind: 'still_there', at: NOW - 34 * D });
+  await d.store.putVote({ reportId: 'cam', uid: 'u_e', kind: 'still_there', at: NOW - 5 * D });
+  const before = await reassess(ctx, await d.store.getReport('cam'), NOW);
+  assert.equal(before.report.establishedConfirmations, 4);
+
+  const r = await dailyJob(d, NOW);
+  assert.equal(r.votes, 4);
+  assert.equal(r.retiredConfirmations, 3, 'established accounts only');
+  const after = await reassess(ctx, await d.store.getReport('cam'), NOW);
+  assert.equal(after.report.uid, null);
+  assert.equal(after.report.retiredConfirmations, 3);
+  assert.equal(after.report.establishedConfirmations, 4);
+  assert.ok(isPublic(after.report, NOW), 'still on the map');
+  assert.ok(!JSON.stringify(after.report).includes('u_b'), 'no voter id kept on the report');
 });
 
 test('runScheduled picks the job by cron expression', async () => {
