@@ -22,6 +22,7 @@ struct NavigationScreen: View {
 
     @State private var camera: MapViewCamera = .automotiveNavigation()
     @State private var styleURL: URL?
+    @State private var routeInsertBefore: String?
     @State private var motion = DriveMotion()
     @State private var now = Date()
     @State private var panel: Panel?
@@ -63,6 +64,9 @@ struct NavigationScreen: View {
         .environment(\.koltarGlass, glassEnvironment)
         .task(id: styleKey) {
             styleURL = try? MapStyleProvider.styleURL(for: styleKey, config: model.config)
+            routeInsertBefore = styleURL
+                .flatMap { try? Data(contentsOf: $0) }
+                .flatMap(MapStyleProvider.routeInsertionLayer(style:))
         }
         .task { await tick() }
         .onChange(of: state?.preferredUserLocation?.speed?.value) { _, speed in
@@ -147,7 +151,8 @@ struct NavigationScreen: View {
                     dark: colorScheme == .dark,
                     scale: .driving,
                     destination: model.preview?.destination.coordinate,
-                    showsLabels: false
+                    showsLabels: false,
+                    insertBefore: routeInsertBefore
                 )
             }
             .mapUserAnnotationStyle(.koltar)

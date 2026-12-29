@@ -20,6 +20,7 @@ struct MapScreen: View {
     @State private var follow: FollowMode = .off
     @State private var styleURL: URL?
     @State private var styleLabelLayers: Set<String> = []
+    @State private var routeInsertBefore: String?
     @State private var probe = MapBusyProbe()
     @State private var bottomHeight: CGFloat = 0
     @State private var topHeight: CGFloat = 0
@@ -106,7 +107,8 @@ struct MapScreen: View {
                         origin: preview.origin,
                         destination: preview.destination.coordinate,
                         reveal: reveal.fraction,
-                        alternatesOpacity: reveal.alternatesOpacity
+                        alternatesOpacity: reveal.alternatesOpacity,
+                        insertBefore: routeInsertBefore
                     )
                 }
             }
@@ -157,6 +159,9 @@ struct MapScreen: View {
         // The ready style lists the Rodrigues label layers too.
         if let styleURL, let data = try? Data(contentsOf: styleURL) {
             styleLabelLayers = Set(MapStyleProvider.labelLayerIDs(style: data))
+            routeInsertBefore = MapStyleProvider.routeInsertionLayer(style: data)
+        } else {
+            routeInsertBefore = nil
         }
     }
 

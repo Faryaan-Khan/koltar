@@ -74,6 +74,25 @@ struct GeometryTests {
     }
 }
 
+@Suite("Route on the map")
+struct RouteLayerTests {
+    @Test("The dark map draws a 2 pt casing each side of the strip; the light map none")
+    func casing() throws {
+        for scale in [KoltarRouteLayers.Scale.overview, .driving] {
+            let strip = KoltarRouteLayers.stripWidths(scale: scale)
+            let casing = try #require(KoltarRouteLayers.casingWidths(scale: scale, dark: true))
+            #expect(Set(casing.keys) == Set(strip.keys))
+            for (zoom, width) in strip {
+                #expect(casing[zoom] == width + 4)
+            }
+            #expect(KoltarRouteLayers.casingWidths(scale: scale, dark: false) == nil)
+        }
+        #expect(KoltarRouteLayers.stripWidths(scale: .overview)[14] == 8)
+        #expect(KoltarRouteLayers.stripWidths(scale: .driving)[14] == 16)
+        #expect(KoltarPalette.koltar200.dark == 0xC9D0D7)
+    }
+}
+
 @Suite("Manoeuvre glyphs for left-hand traffic")
 struct ManeuverSymbolTests {
     @Test("Roundabouts turn clockwise and pick the exit from the angle round the ring")
