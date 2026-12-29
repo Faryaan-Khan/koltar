@@ -3,7 +3,13 @@ import { VERSION } from './app.js';
 
 const list = (s) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 
-export const DEFAULT_SENDER_NAME = Object.freeze({ en: 'Road reports from drivers in Mauritius', fr: 'Signalements de conducteurs à Maurice' });
+// CAP <senderName>: the app's name, the same in both languages.
+export const DEFAULT_SENDER_NAME = Object.freeze({ en: 'Koltar', fr: 'Koltar' });
+// The CAP sender id (a domain we control) and the public feed address wait on
+// the production host. Until CAP_SENDER and PUBLIC_BASE_URL are set, the
+// sender is this reserved example domain and feed links use the address the
+// request came in on (docs/deployment.md).
+export const PLACEHOLDER_CAP_SENDER = 'alerts.example.org';
 
 /** Parses a service-account JSON secret, or null. */
 export function serviceAccountFrom(env) {
@@ -22,7 +28,7 @@ export function configFromEnv(env = {}) {
     appCheckAppIds: list(env.APP_CHECK_APP_IDS),
     appCheckRequired: env.APP_CHECK !== 'off',
     allowedOrigins: list(env.ALLOWED_ORIGINS).length ? list(env.ALLOWED_ORIGINS) : ['*'],
-    capSender: env.CAP_SENDER || 'alerts.example.org',
+    capSender: env.CAP_SENDER || PLACEHOLDER_CAP_SENDER,
     capSenderName: DEFAULT_SENDER_NAME,
     capStatus,
     webUrl: env.WEB_URL || '',

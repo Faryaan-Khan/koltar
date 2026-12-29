@@ -77,6 +77,17 @@ export class MemoryStore {
       .map(copy);
   }
 
+  async stripReportAccounts(before) {
+    let n = 0;
+    for (const r of this.#reports.values()) {
+      if (r.createdAt >= before || (r.uid == null && r.clientId == null)) continue;
+      r.uid = null;
+      r.clientId = null;
+      n++;
+    }
+    return n;
+  }
+
   // Idempotency -------------------------------------------------------------
 
   async getIdempotency(uid, clientId) {
@@ -102,6 +113,19 @@ export class MemoryStore {
 
   async votesFor(reportId) {
     return [...(this.#votes.get(reportId)?.values() ?? [])].sort((a, b) => a.at - b.at).map(copy);
+  }
+
+  async purgeVotes(before) {
+    const out = [];
+    for (const [reportId, byUid] of this.#votes) {
+      for (const [uid, v] of byUid) {
+        if (v.at >= before) continue;
+        byUid.delete(uid);
+        out.push(copy(v));
+      }
+      if (!byUid.size) this.#votes.delete(reportId);
+    }
+    return out.sort((a, b) => a.at - b.at);
   }
 
   // Accounts ----------------------------------------------------------------

@@ -14,7 +14,8 @@ export class HttpError extends Error {
 }
 
 // English text for each stable error code. The app shows its own English and
-// French text per code; these are for logs and developers.
+// French text per code; these are for logs and developers. Every code here is
+// in the Errors table of docs/api.md (test/errors-doc.test.js).
 export const ERROR_MESSAGES = Object.freeze({
   not_found: 'Not found',
   method_not_allowed: 'Method not allowed',
@@ -22,7 +23,6 @@ export const ERROR_MESSAGES = Object.freeze({
   payload_too_large: 'Request body is larger than 32 KB',
   unauthenticated: 'Sign-in token missing or invalid',
   app_check_failed: 'App Check token missing or invalid',
-  forbidden: 'Not allowed',
   admin_required: 'Admin access required',
   second_factor_required: 'Admin actions need two-factor sign-in',
   rate_limited: 'Too many requests, try again later',
@@ -65,7 +65,6 @@ export const ERROR_MESSAGES = Object.freeze({
   not_reviewable: 'Only pending or published reports can be reviewed this way',
   invalid_id: 'Id is not valid',
   signing_key_not_configured: 'Feeds are not signed on this deployment',
-  warnings_unavailable: 'Official warnings could not be read',
   internal_error: 'Internal error',
 });
 

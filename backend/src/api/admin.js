@@ -51,8 +51,10 @@ export async function reviewReport(req, c) {
 
   const rejected = { ...report, ...reviewed, status: 'rejected', routable: false, expiresAt: now, endedAt: now, settledAt: now };
   await store.putReport(rejected);
-  const account = await loadAccount(store, report.uid, now);
-  await store.putAccount({ ...account, rejected: (account.rejected ?? 0) + 1 });
+  if (report.uid != null) {
+    const account = await loadAccount(store, report.uid, now);
+    await store.putAccount({ ...account, rejected: (account.rejected ?? 0) + 1 });
+  }
   if (report.routable) await closuresGeoJson(c, { force: true });
   return json({ ok: true, report: adminView(rejected) });
 }

@@ -57,7 +57,20 @@ Prerequisites: a Cloudflare account, `wrangler` (`npx wrangler` is fine), a Fire
    Give `INTERNAL_TOKEN` to the Routing team through a password manager, never in chat or a repository.
 5. **Deploy.** `wrangler deploy`. Check `GET /v1/health`, `GET /v1/warnings` (after 5 minutes `source` should be `mms-cap`) and `GET /v1/.well-known/feed-signing-key.json`.
 6. **Go live with pushes.** Set `PUSH_MODE = "fcm"` and deploy. Set `CAP_STATUS = "Actual"` only when the service is announced.
-7. **Cloudflare rules** (dashboard, free): a cache rule for the open-data paths above (respect origin `cache-control`), and a rate-limiting rule on `/v1/*` per IP as a second layer behind the in-Worker limits.
+7. **Cloudflare rules** (dashboard, free): a cache rule for the open-data paths above (respect origin `cache-control`), and a rate-limiting rule on `/v1/*` per IP as a second layer behind the in-Worker limits. The cache rule must bypass the cache for requests with an `Authorization` header: `GET /v1/reports` with a driver token returns unconfirmed fixed cameras to established accounts only, so a cached open answer must never be served to it, nor its answer to anyone else.
+
+## Values that wait on the host
+
+These are placeholders until the production host and domain are chosen. Set them in `[vars]` in `wrangler.toml` and deploy; no code change is needed.
+
+| Variable | Placeholder | Set to |
+|---|---|---|
+| `CAP_SENDER` | `alerts.example.org` (also the default when unset) | A domain we control, for example `alerts.<our domain>`. It is the `<sender>` and the first part of every CAP identifier, so pick it once: changing it later makes every CAP identifier new to consumers. |
+| `PUBLIC_BASE_URL` | `https://api.example.org` (unset: the address the request came in on) | The public HTTPS address of the API, without `/v1`. Feed entries and the Atom `self` link are built from it. |
+| `WEB_URL` | `https://map.example.org` | The web map, sent as `<web>` in report CAP documents. |
+| `ALLOWED_ORIGINS` | `https://map.example.org` | The web map's origin, for CORS. |
+
+The CAP `<senderName>` is fixed to `Koltar` in both languages (`src/api/config.js`).
 
 ## Local development
 

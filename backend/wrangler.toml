@@ -41,6 +41,7 @@ FIREBASE_PROJECT_NUMBER = "000000000000"
 APP_CHECK_APP_IDS = "1:000000000000:android:0000000000000000,1:000000000000:ios:0000000000000000"
 # Web map origins allowed by CORS, comma separated. "*" allows any.
 ALLOWED_ORIGINS = "https://map.example.org"
+# Placeholders until the production host is chosen (docs/deployment.md, "Values that wait on the host").
 PUBLIC_BASE_URL = "https://api.example.org"
 WEB_URL = "https://map.example.org"
 CAP_SENDER = "alerts.example.org"

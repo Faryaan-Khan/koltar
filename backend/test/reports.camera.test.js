@@ -11,6 +11,9 @@ import {
   isPublic,
   publicView,
   confirmationsMissing,
+  isUnconfirmed,
+  unconfirmedView,
+  wasShown,
 } from '../src/reports/lifecycle.js';
 import { assess } from '../src/reports/score.js';
 import { NOW, PAILLES_M1, body, offset } from './helpers.js';
@@ -127,4 +130,27 @@ test('fixed and mobile cameras do not merge or corroborate each other', () => {
   const mobile = { ...make('mobile'), id: 'r_mob', uid: 'u_other', reporterTrust: 0.9, reporterPublished: 5 };
   const a = assess(fixed, { nearby: [mobile], votes: [], reporterTrust: 1, now: NOW + M });
   assert.equal(a.detail.corroborators, 0);
+});
+
+test('fixed camera: unconfirmed until shown, then remembered as shown', () => {
+  const cam = make('fixed');
+  assert.ok(isUnconfirmed(cam, NOW));
+  assert.ok(!wasShown(cam));
+  assert.deepEqual(
+    [unconfirmedView(cam).unconfirmed, unconfirmedView(cam).confirmationsMissing, 'uid' in unconfirmedView(cam)],
+    [true, 3, false],
+  );
+  const shown = reassess(cam, [still('u_1', 0.9), still('u_2', 0.9), still('u_3', 0.9)]);
+  assert.ok(isPublic(shown, NOW + 10 * M) && !isUnconfirmed(shown, NOW + 10 * M));
+  assert.equal(shown.shownAt, NOW + 10 * M);
+  const lost = reassess(shown, [still('u_1', 0.9), still('u_2', 0.9)], NOW + 20 * M);
+  assert.equal(confirmationsMissing(lost), 1);
+  assert.equal(lost.shownAt, NOW + 10 * M);
+  assert.ok(wasShown(lost), 'its end still gets a CAP Cancel');
+  assert.ok(wasShown(make('mobile')) && !isUnconfirmed(make('mobile'), NOW), 'types without confirmations');
+});
+
+test('fixed camera: deleted confirmations still count', () => {
+  const cam = { ...make('fixed'), retiredConfirmations: 2 };
+  assert.equal(reassess(cam, [still('u_1', 0.9)]).establishedConfirmations, 3);
 });

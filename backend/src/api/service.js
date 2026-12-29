@@ -5,9 +5,9 @@
 //   push.send(fcmBodies) -> { sent, failed }
 //   defer(promise) keeps work running after the response (waitUntil on Workers)
 import { withNeighbours } from '../lib/geohash.js';
-import { REPORT_TYPES, lifeOf } from '../reports/types.js';
+import { REPORT_TYPES, confirmationsToShow, lifeOf } from '../reports/types.js';
 import { accountTrust, newAccount } from '../reports/abuse.js';
-import { assess } from '../reports/score.js';
+import { assess, ESTABLISHED_TRUST } from '../reports/score.js';
 import { applyAssessment, isActive, isPublic, publicView } from '../reports/lifecycle.js';
 import { cellsForReport, fcmMessages, reportAlert, warningAlert } from '../alerts/targeting.js';
 import { diffWarnings } from '../warnings/mms.js';
@@ -39,7 +39,11 @@ export function accountCache(store, now) {
   };
 }
 
+// Reports older than 30 days lose their account id (docs/privacy.md). Their
+// reporter can no longer be credited or charged, and is scored from what the
+// report itself recorded.
 async function bumpAccount(store, uid, now, field, by = 1) {
+  if (uid == null) return null;
   const a = await loadAccount(store, uid, now);
   a[field] = Math.max(0, (a[field] ?? 0) + by);
   await store.putAccount(a);
@@ -70,7 +74,8 @@ export async function assessContext(store, report, now, { account = accountCache
     const a = await account(v.uid);
     votes.push({ uid: v.uid, kind: v.kind, at: v.at, trust: accountTrust(a, now), published: a.published ?? 0 });
   }
-  const reporter = await account(report.uid);
+  const reporter =
+    report.uid == null ? { published: report.reporterPublished ?? 0, rejected: 0 } : await account(report.uid);
   const ctx = {
     nearby,
     votes,
@@ -152,13 +157,45 @@ export async function settleExpired(ctx, now, { limit = 500 } = {}) {
   const due = await ctx.store.reportsToSettle({ now, limit });
   let credited = 0;
   for (const r of due) {
-    if (r.status === 'published' && (r.confirmations ?? 0) >= 1) {
+    if (r.uid != null && r.status === 'published' && (r.confirmations ?? 0) >= 1) {
       await bumpAccount(ctx.store, r.uid, now, 'published');
       credited++;
     }
     await ctx.store.putReport({ ...r, routable: false, endedAt: r.endedAt ?? r.expiresAt, settledAt: now });
   }
   return { settled: due.length, credited };
+}
+
+/**
+ * Votes are deleted after 30 days (docs/privacy.md), but a fixed camera can
+ * stay on the map for up to 90. So that it does not drop off when the votes
+ * that confirmed it go, each deleted still_there vote from an established
+ * account on a report that is still active and needs confirmations is kept as
+ * a bare count, `retiredConfirmations`, with no account id. Takes the votes
+ * store.purgeVotes returned; returns how many were kept as counts.
+ */
+export async function retireVotes(ctx, votes, now) {
+  const { store } = ctx;
+  const byReport = new Map();
+  for (const v of votes) {
+    if (v.kind !== 'still_there') continue;
+    if (!byReport.has(v.reportId)) byReport.set(v.reportId, []);
+    byReport.get(v.reportId).push(v);
+  }
+  const account = accountCache(store, now);
+  let kept = 0;
+  for (const [id, list] of byReport) {
+    const report = await store.getReport(id);
+    if (!report || !isActive(report, now) || confirmationsToShow(report) === 0) continue;
+    let n = 0;
+    for (const v of list) {
+      if (v.uid !== report.uid && accountTrust(await account(v.uid), now) >= ESTABLISHED_TRUST) n++;
+    }
+    if (!n) continue;
+    await store.putReport({ ...report, retiredConfirmations: (report.retiredConfirmations ?? 0) + n });
+    kept += n;
+  }
+  return kept;
 }
 
 // ---------------------------------------------------------------------------

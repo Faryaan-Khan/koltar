@@ -15,6 +15,8 @@
  *   routableReports({ now })                published, unexpired, routable
  *   reportsToSettle({ now, limit })         published or pending, expired, settledAt not set
  *   endedReports({ since, now, limit })     once published, ended in (since, now]
+ *   stripReportAccounts(before)             sets uid and clientId to null on reports created
+ *                                           before `before`; returns count (docs/privacy.md)
  *
  * Idempotency (offline queue retries; one record per account and clientId)
  *   getIdempotency(uid, clientId)           { uid, clientId, reportId, merged, at } or null
@@ -24,6 +26,7 @@
  * Votes (one per account per report; a later vote replaces the earlier one)
  *   putVote({ reportId, uid, kind, at, contradicted? })   kind: 'still_there' | 'gone'
  *   votesFor(reportId)                      [{ reportId, uid, kind, at, contradicted }]
+ *   purgeVotes(before)                      deletes votes cast before `before`; returns them
  *
  * Accounts (reputation only, no personal data)
  *   getAccount(uid)                         { uid, createdAt, published, rejected, gone,
@@ -73,11 +76,13 @@ export const STORE_METHODS = Object.freeze([
   'routableReports',
   'reportsToSettle',
   'endedReports',
+  'stripReportAccounts',
   'getIdempotency',
   'putIdempotency',
   'purgeIdempotency',
   'putVote',
   'votesFor',
+  'purgeVotes',
   'getAccount',
   'putAccount',
   'putWarning',
