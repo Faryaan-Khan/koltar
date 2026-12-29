@@ -120,3 +120,17 @@ test('uploads are capped per hour of arrival', async () => {
   assert.equal(r.body.error, 'rate_limited');
   assert.equal(Number(r.headers.get('retry-after')), 30 * 60);
 });
+
+test('a late report with under 5 min left is not pushed', async () => {
+  const h = makeHarness({ now: NOW });
+  const short = await post(h, 'u_a', queued(NOW - 27 * M));
+  assert.equal(short.status, 201);
+  assert.equal(short.body.report.status, 'published');
+  await h.app.settle();
+  assert.equal(h.push.sent.length, 0);
+
+  const far = offset(PAILLES_M1, -3000);
+  await post(h, 'u_b', body({ ...far, clientId: 'c_push0001', fix: fixAt(far, NOW - 20 * M) }));
+  await h.app.settle();
+  assert.ok(h.push.sent.length > 0, 'ten minutes left is still worth an alert');
+});

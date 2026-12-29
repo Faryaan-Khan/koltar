@@ -174,10 +174,15 @@ function sendLater(ctx, bodies, what) {
   return bodies;
 }
 
+// A report that arrives late from the offline queue may have only minutes left;
+// an alert for something about to leave the map is noise.
+export const MIN_LIFE_TO_PUSH_MS = 5 * 60_000;
+
 /** FCM bodies for a newly published report, sent in the background. Returns the bodies. */
 export function pushReport(ctx, report, now) {
   // Fixed cameras waiting for confirmations are not public yet, so they are not pushed.
   if (!isPublic(report, now)) return [];
+  if (report.expiresAt - now < MIN_LIFE_TO_PUSH_MS) return [];
   const bodies = fcmMessages(reportAlert(publicView(report)), { cells: cellsForReport(report) }, { now });
   return sendLater(ctx, bodies, `report ${report.id}`);
 }
