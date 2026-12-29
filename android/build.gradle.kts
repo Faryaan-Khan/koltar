@@ -40,10 +40,10 @@ android {
     }
 
     compileOptions {
+        // Ferrostar's libraries use java.time APIs that need desugaring below API 26.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
-        // Ferrostar's Android libraries use java.time APIs that need desugaring on older Android.
-        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
