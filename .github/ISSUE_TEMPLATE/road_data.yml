@@ -1,0 +1,28 @@
+name: Road data
+description: A road, turn, name, speed limit or place is wrong or missing.
+labels: ["type: road data", "status: triage"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong
+      options: [Missing road, Wrong turn or one-way, Wrong name, Wrong speed limit, Missing or wrong place, Speed camera, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: Place names, a nearby landmark, or coordinates.
+    validations:
+      required: true
+  - type: textarea
+    id: correct
+    attributes:
+      label: What is correct
+    validations:
+      required: true
+  - type: input
+    id: osm
+    attributes:
+      label: OpenStreetMap link (optional)
