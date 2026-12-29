@@ -12,7 +12,7 @@ Two pieces:
 | `Dockerfile` | Photon image with the Mauritius index inside (port 2322) |
 | `build.sh` | Downloads Photon and the index, builds the image, runs sample queries, resolves local names |
 | `local-names.csv` | Everyday names (Caudan, Jumbo Phoenix, Plaisance Airport...) and the OSM object each one means |
-| `mu_search/` | Search merge module, the `resolve` command and the `aliases` export |
+| `mu_search/` | Search merge module, the `resolve` command, the `aliases` export and the Photon dump writer (`photon_dump`) |
 | `tests/` | Unit tests (no network), plus `tests/e2e/run.sh` for the build script and image |
 | `ci/search-index.yml` | Weekly rebuild workflow (goes in `.github/workflows/`) |
 
@@ -59,6 +59,28 @@ Use this when the index must be fresher than the published one, or when we add o
 4. Put `photon.jar` and `photon_data/` in `build/context/` (plus a `DATA_INFO` text file) and continue with `./build.sh image`.
 
 Route B needs a PostgreSQL server for the import (roughly 2 to 4 GB RAM and a few GB of disk for a country this size), so it suits a CI runner, not the small server that serves search.
+
+### Route C: alias places inside Photon (JSON dump import)
+
+The app calls Photon directly, so the alias list has to be in Photon's index for a plain `/api?q=jumbo` to find "Jumbo Phoenix". Photon has no call that adds a single document to a running index; places go in through an import. Route C rebuilds the index from Photon's JSON dump with our alias places appended:
+
+```sh
+./build.sh fetch && ./build.sh image && ./build.sh check      # resolves names, writes data/aliases.json
+PHOTON_DUMP_URL=<photon-dump-…jsonl.zst covering Mauritius> ./build.sh import
+./build.sh image && ./build.sh check                          # image now holds the alias places
+```
+
+`import` writes `data/aliases.json` as Photon `Place` records (`python3 -m mu_search.photon_dump`), streams the upstream dump followed by those records into `java -jar photon.jar -nominatim-import -import-file - -languages en,fr -country-codes mu`, and swaps the new `photon_data/` into `build/context/`. Each alias place carries `name`, `name:en`, `name:fr`, the other aliases in `alt_name` (`;`-separated), category `koltar.alias`, `country_code` `mu` and the OSM position as `centroid`.
+
+What was confirmed, and where:
+
+- JSON dump import with `-import-file` (a file name, or `-` for standard input) and the `-country-codes` and `-languages` filters: Photon usage documentation, `docs/usage.md` in the komoot/photon repository.
+- Photon 0.7 added JSON export and re-import as an experimental feature; the format became stable with a published specification in Photon 1.0: Photon 0.7.0 release notes, and "Photon 1.0.0 released" on nominatim.org (11 Feb 2026). Release 0.7.2 fixed a mismatch between the JSON writer and reader.
+- The piped form `zstd --stdout -d photon-dump-*.jsonl.zst | java -jar photon.jar -nominatim-import -import-file -`, and that upstream publishes `photon-dump-*.jsonl.zst` files for the planet, continents and country extracts on download1.graphhopper.com: "Photon exports renewed" on nominatim.org (13 Aug 2025). The same post says smaller countries no longer get a ready-made database, so `PHOTON_DB_URL` may need to point at a regional file.
+- The record layout (`NominatimDumpFile` header, `Place` objects whose `content` is an array, `centroid` as `[lon, lat]`, OSM name keys, dotted categories): JSON dump format specification 0.1.0, `docs/json-dump-format-0.1.0.md` in the Photon repository.
+- Importing replaces any existing database, so the alias places cannot be added to the ready-made index in place.
+
+Not confirmed: that Photon 0.7's experimental reader accepts records in the 0.1.0 layout (the specification belongs to 1.0), and that an `alt_name` holding several `;`-separated names is searchable word by word. Neither could be run here. Until a build with the real dump shows `/api?q=jumbo` returning the alias place, the merge in `mu_search` stays the way local names reach search results, and Route C stays an opt-in step.
 
 ## Running
 
