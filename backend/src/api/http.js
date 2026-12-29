@@ -1,15 +1,23 @@
 // HTTP plumbing: errors, JSON responses, body reading, CORS and security headers.
+import { muTime } from '../lib/time.js';
 
 export const MAX_BODY_BYTES = 32 * 1024;
 
-/** An error the client sees: { ok: false, error: code, message } with an HTTP status. */
+/** When a block of `retryAfterS` seconds from `now` lifts, rounded up to the second, in Mauritius Time. */
+export const retryAtOf = (now, retryAfterS) => muTime(Math.ceil((now + retryAfterS * 1000) / 1000) * 1000);
+
+/**
+ * An error the client sees: { ok: false, error: code, message } with an HTTP status.
+ * With `retryAfterS` the reply carries a Retry-After header; with `now` as
+ * well, the body also carries `retryAt`, the time the block lifts.
+ */
 export class HttpError extends Error {
-  constructor(status, code, message, { retryAfterS, extra } = {}) {
+  constructor(status, code, message, { retryAfterS, now, extra } = {}) {
     super(message ?? code);
     this.status = status;
     this.code = code;
     this.retryAfterS = retryAfterS;
-    this.extra = extra;
+    this.extra = retryAfterS && Number.isFinite(now) ? { ...extra, retryAt: retryAtOf(now, retryAfterS) } : extra;
   }
 }
 

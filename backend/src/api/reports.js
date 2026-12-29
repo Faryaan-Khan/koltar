@@ -128,9 +128,9 @@ export async function createReport(req, c) {
 
   const account = await loadAccount(store, user.uid, now);
   const upload = uploadOk(account, now);
-  if (!upload.ok) throw fail(429, 'rate_limited', { retryAfterS: upload.retryAfterS });
+  if (!upload.ok) throw fail(429, 'rate_limited', { retryAfterS: upload.retryAfterS, now });
   const cool = cooldownOk(account, value.type, at, now);
-  if (!cool.ok) throw fail(429, 'report_cooldown', { retryAfterS: cool.retryAfterS });
+  if (!cool.ok) throw fail(429, 'report_cooldown', { retryAfterS: cool.retryAfterS, now });
 
   const gh5 = encode(value.lat, value.lng, AREA_PRECISION);
   const candidates = await store.reportsInCells(withNeighbours(gh5), { since: now - maxLifeMs });

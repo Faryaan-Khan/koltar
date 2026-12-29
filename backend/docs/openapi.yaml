@@ -564,10 +564,21 @@ components:
       description: report_too_old. The report arrived more than 24 h after its fix time or after its life ended; drop it from the queue.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     TooMany:
-      description: rate_limited (retry after Retry-After) or report_cooldown (drop the report; Retry-After is the wait before a new report of that type). The body is the Error object only.
+      description: rate_limited (retry after Retry-After) or report_cooldown (drop the report; Retry-After is the wait before a new report of that type). The body is the Error object plus retryAt.
       headers:
         Retry-After: { schema: { type: integer, minimum: 1 }, description: Whole seconds }
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                required: [retryAt]
+                properties:
+                  retryAt:
+                    $ref: '#/components/schemas/Time'
+                    description: When the block lifts (arrival time plus Retry-After, rounded up to the second), Mauritius Time.
+          example: { ok: false, error: report_cooldown, message: Wait before sending another report of this type, retryAt: '2026-12-30T08:03:58+04:00' }
     ServerError:
       description: internal_error. Details go to the server log only; retry later.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

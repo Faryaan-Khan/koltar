@@ -2,7 +2,7 @@
 
 Base URL: `https://<worker host>/v1`. JSON in and out (UTF-8). Times are ISO 8601 with offset; the server writes Mauritius Time (`+04:00`). Coordinates are WGS 84 `{ "lat": -20.16, "lng": 57.50 }`.
 
-Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 405, 409, 413, 422, 429 or 500 (`Retry-After` header on 429). Error codes are stable; the app translates them, the server never sends French text for errors. Every code is listed under Errors below.
+Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 405, 409, 413, 422, 429 or 500 (`Retry-After` header and `retryAt` in the body on 429). Error codes are stable; the app translates them, the server never sends French text for errors. Every code is listed under Errors below.
 
 Languages: every user-facing text the server produces is sent in both languages as `{ "en": "...", "fr": "..." }`. The app picks one.
 
@@ -34,7 +34,7 @@ A "still there" vote pushes the end time out by the type's life again (capped at
 
 `subtype` may be left out for types with a single subtype (`police`, `closure`, `traffic_light`); `jam`, `accident`, `hazard`, `flood` and `camera` need it. A fixed camera and a mobile speed check are different things: they never merge into each other.
 
-Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account in any hour, all types. Both are measured on report times (`fix.at`). Over either limit the server answers `429` `report_cooldown` with `Retry-After` in seconds. The full list is under Rate limits.
+Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account in any hour, all types. Both are measured on report times (`fix.at`). Over either limit the server answers `429` `report_cooldown` with `Retry-After` in seconds and `retryAt` in the body. The full list is under Rate limits.
 
 ## Rate limits
 
@@ -55,9 +55,9 @@ Probes have no account by design (`docs/privacy.md`), so their only limit is per
 
 What the app should do:
 
-- Read `Retry-After` (seconds) on every `429`.
+- Read `Retry-After` (seconds) on every `429`; the body's `retryAt` is the same moment as a Mauritius Time clock time.
 - `rate_limited`: keep the request (a queued report stays queued) and send it again after `Retry-After`.
-- `report_cooldown`: drop the report; its time is fixed, so it will not be accepted later. Use `Retry-After` to grey out that report button.
+- `report_cooldown`: drop the report; its time is fixed, so it will not be accepted later. Use `Retry-After` (or `retryAt`) to grey out that report button.
 - Keep its own limits the same as the server's, so drivers rarely see a refusal: at most 1 report of the same type per 2 min (5 min for `police`, `closure`, `traffic_light`, `camera`), at most 20 reports an hour, and when emptying the offline queue no more than 10 requests at once and then one every 6 s.
 
 ## Open data
@@ -228,16 +228,16 @@ cache-control: no-store
 ```
 With `"error": "app_check_failed"` and `"message": "App Check token missing or invalid"` when the App Check token is the problem. The ID token is checked first, so a request missing both gets `unauthenticated`. On `unauthenticated` the app refreshes the Firebase ID token (or signs in again) and retries once; on `app_check_failed` it gets a new App Check token and retries once.
 
-A `429` carries `Retry-After` in whole seconds (at least 1), and the body has no other field. A same-type cooldown looks like this:
+A `429` carries `Retry-After` in whole seconds (at least 1), and the body adds `retryAt`: the time the block lifts, ISO 8601 in Mauritius Time (`+04:00`), the arrival time plus `Retry-After`, rounded up to the second. It has no other field. A same-type cooldown looks like this:
 ```http
 HTTP/1.1 429 Too Many Requests
 content-type: application/json; charset=utf-8
 cache-control: no-store
 retry-after: 118
 
-{ "ok": false, "error": "report_cooldown", "message": "Wait before sending another report of this type" }
+{ "ok": false, "error": "report_cooldown", "message": "Wait before sending another report of this type", "retryAt": "2026-12-30T08:03:58+04:00" }
 ```
-`rate_limited` has the same shape with `"message": "Too many requests, try again later"`. `Retry-After` is exposed to the web map through CORS (`access-control-expose-headers`).
+`rate_limited` has the same shape with `"message": "Too many requests, try again later"`. `Retry-After` is exposed to the web map through CORS (`access-control-expose-headers`). The app can show `retryAt` as a clock time on a greyed-out button without working it out from `Retry-After`; when the phone clock is off, `Retry-After` is the one to count down from.
 
 | Code | HTTP | When |
 |---|---|---|
