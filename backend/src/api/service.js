@@ -39,7 +39,11 @@ export function accountCache(store, now) {
   };
 }
 
+// Reports older than 30 days lose their account id (docs/privacy.md). Their
+// reporter can no longer be credited or charged, and is scored from what the
+// report itself recorded.
 async function bumpAccount(store, uid, now, field, by = 1) {
+  if (uid == null) return null;
   const a = await loadAccount(store, uid, now);
   a[field] = Math.max(0, (a[field] ?? 0) + by);
   await store.putAccount(a);
@@ -70,7 +74,8 @@ export async function assessContext(store, report, now, { account = accountCache
     const a = await account(v.uid);
     votes.push({ uid: v.uid, kind: v.kind, at: v.at, trust: accountTrust(a, now), published: a.published ?? 0 });
   }
-  const reporter = await account(report.uid);
+  const reporter =
+    report.uid == null ? { published: report.reporterPublished ?? 0, rejected: 0 } : await account(report.uid);
   const ctx = {
     nearby,
     votes,
@@ -152,7 +157,7 @@ export async function settleExpired(ctx, now, { limit = 500 } = {}) {
   const due = await ctx.store.reportsToSettle({ now, limit });
   let credited = 0;
   for (const r of due) {
-    if (r.status === 'published' && (r.confirmations ?? 0) >= 1) {
+    if (r.uid != null && r.status === 'published' && (r.confirmations ?? 0) >= 1) {
       await bumpAccount(ctx.store, r.uid, now, 'published');
       credited++;
     }

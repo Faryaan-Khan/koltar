@@ -115,12 +115,14 @@ function corroboratorsOf(report, def, nearby, votes) {
     });
   };
   for (const o of nearby ?? []) {
-    if (!o || o.id === report.id || o.uid === report.uid || !sameKind(report, o)) continue;
+    if (!o || o.id === report.id || !sameKind(report, o)) continue;
+    // A report past 30 days has no account id (docs/privacy.md): it stands for an account of its own.
+    if (o.uid != null && o.uid === report.uid) continue;
     if (o.status === 'rejected' || o.status === 'removed') continue;
     if (Math.abs((o.createdAt ?? 0) - (report.createdAt ?? 0)) > life) continue;
     if (haversineM(report, o) > CORROBORATION_RADIUS_M) continue;
     if (!sameDirection(def, report, o)) continue;
-    add(o.uid, o.reporterTrust, o.reporterPublished);
+    add(o.uid ?? `report:${o.id}`, o.reporterTrust, o.reporterPublished);
   }
   for (const v of votes) {
     if (v.uid === report.uid) continue;
