@@ -1,6 +1,6 @@
 """HTTP front of the routing server (docs/api.md).
 
-POST /route, GET /search, GET /reverse, POST /internal/speeds, GET /health.
+POST /route, GET /search, GET /reverse, POST /internal/speeds, GET /health, GET /status.
 Standard library only: ``ThreadingHTTPServer`` with one handler class.
 """
 
@@ -22,6 +22,7 @@ from . import routing, upstream
 from .closures import ClosurePoller, ClosureStore
 from .config import Settings
 from .speeds import BadTraces, SinkBusy, SpeedSink, load_sink, parse_traces
+from .traffic import TrafficStatus, load_job
 
 log = logging.getLogger("mu_gateway")
 
@@ -39,6 +40,7 @@ class Gateway:
         sink: SpeedSink | None = None,
         search: SearchService | None = None,
         photon: PhotonClient | None = None,
+        traffic: TrafficStatus | None = None,
     ):
         self.settings = settings
         self.valhalla = upstream.Valhalla(settings.valhalla_url)
@@ -46,20 +48,25 @@ class Gateway:
         self.search = search or SearchService(self.photon, LocalIndex.load(settings.local_names))
         self.closures = closures or ClosureStore(max_stale_s=settings.closures_max_stale_s)
         self.sink = sink or load_sink(settings.speed_sink, settings.valhalla_url)
+        if traffic is None:
+            traffic = TrafficStatus(load_job(settings.traffic_job, settings.valhalla_url), settings.traffic_status)
+        self.traffic = traffic
         self.limits = routing.ExcludeLimits(settings.max_exclude_length_m, settings.max_exclude_vertices)
         self.poller: ClosurePoller | None = None
         if settings.backend_url:
             self.poller = ClosurePoller(settings.backend_url, self.closures, interval_s=settings.closures_interval_s)
         else:
-            log.warning("BACKEND_URL not set; routes are made without closures")
+            log.warning("API_URL not set; routes are made without closures")
 
     def start(self) -> None:
         if self.poller:
             self.poller.start()
+        self.traffic.start()
 
     def stop(self) -> None:
         if self.poller:
             self.poller.stop()
+        self.traffic.close()
         self.sink.close()
 
 
@@ -134,6 +141,8 @@ class Handler(BaseHTTPRequestHandler):
             self._reverse()
         elif path == "/health":
             self._health()
+        elif path == "/status":
+            self._status()
         else:
             self._error(404, "not found")
 
@@ -310,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
         photon_state = "ok" if self._photon_answers() else "down"
         closures_age = gw.closures.age_s()
-        traffic_age = gw.sink.traffic_age_s()
+        traffic_age = gw.traffic.age_s()
         body = {
             "valhalla": valhalla_state,
             "photon": photon_state,
@@ -320,6 +329,19 @@ class Handler(BaseHTTPRequestHandler):
         }
         ok = valhalla_state == "ok" and photon_state == "ok"
         self._json(200 if ok else 503, body)
+
+
+    def _status(self) -> None:
+        """What the background work last did: live traffic loads and the closures feed."""
+        gw = self.gateway
+        closures_age = gw.closures.age_s()
+        self._json(200, {
+            "traffic": gw.traffic.report(),
+            "closures": {
+                "age_s": None if closures_age is None else int(closures_age),
+                "active": len(gw.closures.active()),
+            },
+        })
 
 
 def _photon_ok(base_url: str) -> bool:

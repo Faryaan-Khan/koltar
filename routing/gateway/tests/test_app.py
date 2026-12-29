@@ -10,6 +10,8 @@ from contextlib import ExitStack
 from mu_gateway import Gateway, Settings, make_server
 from mu_gateway.closures import ClosurePoller
 from mu_gateway.speeds import DiscardingSpeedSink, SinkBusy
+from mu_gateway.traffic import TrafficStatus
+from tests.test_traffic import LOADED, FakeJob
 from tests.fakes import LOCAL_NAMES, FakeBackend, FakePhotonServer, FakeValhalla
 
 PORT_LOUIS = {"lat": -20.1609, "lon": 57.4989}
@@ -67,7 +69,8 @@ class GatewayCase(unittest.TestCase):
             ingest_token=self.token,
             cors_origin="*",
         )
-        self.gateway = Gateway(settings, sink=self.sink)
+        self.job = FakeJob()
+        self.gateway = Gateway(settings, sink=self.sink, traffic=TrafficStatus(self.job))
         # Read the feed once, as the background poller does at start.
         ClosurePoller(settings.backend_url, self.gateway.closures).poll_once()
         self.server = make_server(self.gateway)
@@ -304,8 +307,21 @@ class HealthTest(GatewayCase):
         self.assertEqual(payload["valhalla"], "ok")
         self.assertEqual(payload["photon"], "ok")
         self.assertEqual(payload["closures_age_s"], 0)
-        self.assertEqual(payload["traffic_age_s"], 240)
+        self.assertIsInstance(payload["traffic_age_s"], int)
         self.assertEqual(payload["data_date"], "2026-12-28")
+
+    def test_status_reports_traffic_load(self):
+        status, _, payload = self.request("GET", "/status")
+        self.assertEqual(status, 200)
+        traffic = payload["traffic"]
+        self.assertEqual((traffic["last_load_at"], traffic["runs_in"], traffic["edges"]), (LOADED, "gateway", 4))
+        self.assertEqual(payload["closures"], {"age_s": 0, "active": 1})
+
+    def test_status_without_traffic_job(self):
+        self.gateway.traffic = TrafficStatus()
+        status, _, payload = self.request("GET", "/status")
+        self.assertEqual((status, payload["traffic"]["state"]), (200, "off"))
+        self.assertIsNone(self.request("GET", "/health")[2]["traffic_age_s"])
 
     def test_photon_without_status_endpoint(self):
         self.photon.has_status = False
