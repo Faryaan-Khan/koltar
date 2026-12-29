@@ -16,6 +16,7 @@ internal class ApiClient(
     baseUrl: String,
     private val transport: HttpTransport,
     private val credentials: DriverCredentials? = null,
+    private val driverBucket: TokenBucket = TokenBucket(),
 ) {
     private val base = baseUrl.trimEnd('/')
 
@@ -40,6 +41,12 @@ internal class ApiClient(
     }
 
     private suspend fun call(method: HttpMethod, path: String, body: String?, auth: Auth): JsonElement {
+        if (auth == Auth.DRIVER) {
+            val waitMs = driverBucket.tryTake()
+            if (waitMs > 0) {
+                throw KoltarException(KoltarException.RATE_LIMITED, "local limit", retryAfterMs = waitMs)
+            }
+        }
         val headers = buildMap {
             put("Accept", "application/json")
             if (body != null) put("Content-Type", "application/json")

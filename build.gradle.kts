@@ -1,8 +1,2 @@
-// The Android Gradle plugin is applied in :app only, so the shared Kotlin modules
-// can be built on machines that have no Android SDK.
-plugins {
-    alias(libs.plugins.kotlin.jvm) apply false
-    alias(libs.plugins.kotlin.multiplatform) apply false
-    alias(libs.plugins.kotlin.compose) apply false
-    alias(libs.plugins.kotlin.serialization) apply false
-}
+// Each module applies its own plugins. Loading the Kotlin Gradle plugin here would put it in
+// the root class loader, where the Android Gradle plugin's built-in Kotlin support cannot use it.

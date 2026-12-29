@@ -21,11 +21,14 @@ class KoltarException(
     val stringKey: String get() = "error.$code"
 
     /**
-     * True when sending the same request again will fail the same way (a 4xx other than
-     * 401, 408, 425 and 429). Network failures, timeouts and server errors are worth retrying.
+     * True when sending the same request again will fail the same way: a 4xx other than
+     * 401, 408, 425 and 429, or a code the backend uses for a report it will never take
+     * (`report_cooldown`, `report_too_old`). Network failures, timeouts, server errors and
+     * `rate_limited` are worth retrying.
      */
     val isPermanent: Boolean
-        get() = httpStatus != null && httpStatus in 400..499 && httpStatus !in TEMPORARY_4XX
+        get() = code in PERMANENT_CODES ||
+            (httpStatus != null && httpStatus in 400..499 && httpStatus !in TEMPORARY_4XX)
 
     /** True when the server answered 2xx but its body could not be read. */
     val serverAccepted: Boolean get() = httpStatus != null && httpStatus in 200..299
@@ -52,5 +55,6 @@ class KoltarException(
         val APP_CODES: List<String> = listOf(NETWORK, TIMEOUT, BAD_RESPONSE, SERVER, RATE_LIMITED)
 
         private val TEMPORARY_4XX = setOf(401, 408, 425, 429)
+        private val PERMANENT_CODES = setOf("report_cooldown", "report_too_old")
     }
 }
