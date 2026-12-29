@@ -186,7 +186,7 @@ fun SharedTransitionScope.ReportSheet(
                     }
                     TintedCircleButton(KoltarIcon.Close, stringResource(R.string.common_close), onClick = onClose)
                 }
-                Column(with(visibility) { Modifier.sheetMask() }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(with(visibility) { sheetMask() }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SheetReport.entries.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { kind -> BadgeTile(kind, onClick = { onReport(kind) }, modifier = Modifier.weight(1f)) }

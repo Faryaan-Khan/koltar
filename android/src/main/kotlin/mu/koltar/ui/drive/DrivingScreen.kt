@@ -695,7 +695,7 @@ private fun SharedTransitionScope.DriveDetailsSheet(
         ) {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 SheetHandle(Modifier.align(Alignment.CenterHorizontally))
-                Column(with(visibility) { Modifier.sheetMask() }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(with(visibility) { sheetMask() }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (progress != null) {
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(arrivalClock(progress.durationRemaining, now), style = type.etaFigure, color = colors.ink, modifier = Modifier.semantics { heading() })
@@ -786,7 +786,7 @@ private fun SharedTransitionScope.SoundSheet(
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 SheetHandle(Modifier.align(Alignment.CenterHorizontally))
                 Text(stringResource(R.string.snd_title), style = type.sheetTitle, color = colors.ink, modifier = Modifier.semantics { heading() })
-                Column(with(visibility) { Modifier.sheetMask() }.padding(top = 8.dp).selectableGroup()) {
+                Column(with(visibility) { sheetMask() }.padding(top = 8.dp).selectableGroup()) {
                     rows.forEach { (mode, title, sub) ->
                         val chosen = mode == voice
                         Row(
