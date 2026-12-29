@@ -78,8 +78,11 @@ jobs:
           gh release view search-data > /dev/null 2>&1 || \
             gh release create search-data --title "Search data" \
               --notes "Resolved local place names, rebuilt weekly. Map data © OpenStreetMap contributors (ODbL)." --prerelease
-          gh release upload search-data build/local-names.resolved.json --clobber
+          gh release upload search-data build/local-names.resolved.json ../data/aliases.json --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: local-names-resolved
-          path: search/build/local-names.resolved.json
+          path: |
+            search/build/local-names.resolved.json
+            search/build/aliases.unresolved.txt
+            data/aliases.json

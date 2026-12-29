@@ -4,6 +4,7 @@
 #   ./build.sh fetch     download Photon and the Mauritius search index into build/context
 #   ./build.sh image     docker build the image from build/context
 #   ./build.sh check     run the image, try sample queries, resolve local-names.csv
+#                        and write the app's alias list (data/aliases.json)
 #   ./build.sh all       the three steps above
 #
 # Settings (environment variables):
@@ -13,6 +14,7 @@
 #   PHOTON_DB_URL      per-country Photon index for country code mu
 #   IMAGE              image tag (default mu-photon:local)
 #   PORT               host port for `check` (default 2322)
+#   ALIASES_OUT        alias list for the app (default ../data/aliases.json)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,6 +26,7 @@ PHOTON_JAR_SHA256="${PHOTON_JAR_SHA256:-}"
 PHOTON_DB_URL="${PHOTON_DB_URL:-https://download1.graphhopper.com/public/extracts/by-country-code/${COUNTRY}/photon-db-${COUNTRY}-latest.tar.bz2}"
 IMAGE="${IMAGE:-mu-photon:local}"
 PORT="${PORT:-2322}"
+ALIASES_OUT="${ALIASES_OUT:-$HERE/../data/aliases.json}"
 CONTAINER="mu-photon-check-$$"
 
 log() { printf '\n== %s\n' "$*"; }
@@ -133,8 +136,13 @@ check() {
   [[ "$failed" == 0 ]] || die "a sample query returned nothing"
 
   log "Resolving local-names.csv"
+  # A missing high-confidence row fails the alias step below, after the report is written.
   (cd "$HERE" && NO_PROXY="127.0.0.1,localhost" no_proxy="127.0.0.1,localhost" \
-    python3 -m mu_search.resolve local-names.csv "$BUILD_DIR/local-names.resolved.json" --photon "$base")
+    python3 -m mu_search.resolve local-names.csv "$BUILD_DIR/local-names.resolved.json" --photon "$base") || true
+
+  log "Alias list for the app"
+  (cd "$HERE" && python3 -m mu_search.aliases "$BUILD_DIR/local-names.resolved.json" "$ALIASES_OUT" \
+    --report "$BUILD_DIR/aliases.unresolved.txt")
 }
 
 case "${1:-}" in
