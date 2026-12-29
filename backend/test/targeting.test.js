@@ -121,7 +121,7 @@ test('fcm messages: conditions of at most 5 topics, one set per language', () =>
     const lang = [...langs][0];
     topics.forEach((t) => seen[lang].add(t.slice(5, 11)));
     assert.equal(m.notification.title, lang === 'en' ? 'Major accident' : 'Accident grave');
-    assert.match(m.notification.body, lang === 'en' ? /^Reported near you at 08:01$/ : /^Signalé près de chez vous à 08:01$/);
+    assert.match(m.notification.body, lang === 'en' ? /^Reported nearby, 08:01$/ : /^Signalement à proximité, 08h01$/);
     assert.deepEqual(m.data, { kind: 'report', id: 'r_test1' });
     assert.equal(m.android.ttl, `${(Date.parse(r.expiresAt) - NOW) / 1000}s`);
   }

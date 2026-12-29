@@ -12,7 +12,7 @@
 // cells becomes 4 sends per language.
 import { AREAS, areaOf } from '../lib/geo.js';
 import { cellsCoveringCircle, bounds, encode, center, ALERT_PRECISION } from '../lib/geohash.js';
-import { toMs, muTime } from '../lib/time.js';
+import { toMs, muTime, frTime } from '../lib/time.js';
 
 export const LANGS = Object.freeze(['en', 'fr']);
 export const FCM_CONDITION_MAX_TOPICS = 5;
@@ -100,9 +100,11 @@ export function deviceTopics({ cells = [], area, lang }) {
   return topics;
 }
 
+// The cells are around home or along the route, and the server cannot tell
+// which, so the wording fits both. The French noun agrees with any title.
 const NOTICE = {
-  en: (time) => `Reported near you at ${time}`,
-  fr: (time) => `Signalé près de chez vous à ${time}`,
+  en: (hm) => `Reported nearby, ${hm}`,
+  fr: (hm) => `Signalement à proximité, ${frTime(hm)}`,
 };
 
 // 'HH:MM' in Mauritius Time.
