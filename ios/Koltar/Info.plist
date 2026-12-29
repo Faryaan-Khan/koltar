@@ -64,7 +64,5 @@
 	<string>$(ROUTING_URL)</string>
 	<key>KoltarSearchURL</key>
 	<string>$(SEARCH_URL)</string>
-	<key>KoltarGlyphsURL</key>
-	<string>$(GLYPHS_URL)</string>
 </dict>
 </plist>

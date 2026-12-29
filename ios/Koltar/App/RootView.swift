@@ -28,5 +28,6 @@ struct RootView: View {
         .onChange(of: model.permission.status, initial: true) { _, _ in
             model.prepareEngineIfAllowed()
         }
+        .task { await model.refreshClosures() }
     }
 }

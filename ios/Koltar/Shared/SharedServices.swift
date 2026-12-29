@@ -10,25 +10,38 @@ protocol PlaceSearching: AnyObject {
     func search(_ text: String, language: KoltarLanguage, near: Coordinate?) async throws -> [PlaceItem]
 }
 
-/// What the route request needs besides the two ends.
+/// What the route request needs besides the two ends. The routing gateway adds every
+/// active closure and flooded road to the request itself.
 struct RouteRequestOptions: Equatable, Sendable {
     /// Valhalla costing model, e.g. "auto".
     var profile: String
     /// Extra Valhalla options as a JSON object string.
     var optionsJSON: String
-    /// False when closures could not be fetched and the route ignores them.
-    var closuresApplied: Bool
 }
 
-/// Builds route options, with reported closures and floods to avoid.
+/// Builds the extra Valhalla options for a route request.
 @MainActor
 protocol RouteOptionsProviding: AnyObject {
-    func routeOptions(language: KoltarLanguage) async -> RouteRequestOptions
+    func routeOptions(language: KoltarLanguage) -> RouteRequestOptions
+}
+
+/// A closed or flooded area to draw on the map.
+struct ClosureDrawing: Equatable, Identifiable, Sendable {
+    let id: String
+    /// Exterior ring, closed (the first point is repeated at the end).
+    let ring: [Coordinate]
+}
+
+/// Closures for the map only; routes already avoid them through the routing gateway.
+@MainActor
+protocol ClosuresProviding: AnyObject {
+    /// Active closures, or an empty list when they could not be fetched.
+    func closureAreas() async -> [ClosureDrawing]
 }
 
 /// One instance per app, created at start-up from the build configuration.
 @MainActor
-final class SharedServices: PlaceSearching, RouteOptionsProviding {
+final class SharedServices: PlaceSearching, RouteOptionsProviding, ClosuresProviding {
     private let koltar: Koltar
 
     init(config: AppConfig) {
@@ -57,18 +70,33 @@ final class SharedServices: PlaceSearching, RouteOptionsProviding {
         }
     }
 
-    func routeOptions(language: KoltarLanguage) async -> RouteRequestOptions {
+    func routeOptions(language: KoltarLanguage) -> RouteRequestOptions {
         let costing = Costing.auto
-        let profile = RouteOptions.shared.costingName(costing: costing)
+        return RouteRequestOptions(
+            profile: RouteOptions.shared.costingName(costing: costing),
+            optionsJSON: RouteOptions.shared.valhallaOptionsJson(language: language.shared, costing: costing)
+        )
+    }
+
+    func closureAreas() async -> [ClosureDrawing] {
         do {
-            let closures = try await koltar.closures.fetch()
-            let json = RouteOptions.shared.valhallaOptionsJson(language: language.shared, costing: costing, closures: closures)
-            return RouteRequestOptions(profile: profile, optionsJSON: json, closuresApplied: true)
+            return try await koltar.closures.fetch().map { area in
+                ClosureDrawing(
+                    id: area.id,
+                    ring: area.ring.map { Coordinate(latitude: $0.lat, longitude: $0.lon) }
+                )
+            }
         } catch {
-            // Closures come from the backend; without them the route is still worth showing.
-            let json = RouteOptions.shared.valhallaOptionsJson(language: language.shared, costing: costing, closures: [])
-            return RouteRequestOptions(profile: profile, optionsJSON: json, closuresApplied: false)
+            // Only the map uses closures, so without them it simply shows none.
+            return []
         }
+    }
+
+    /// String key for a failed answer from the routing gateway: route.no_road_link,
+    /// route.blocked_by_closure, route.outside_coverage, or route.failed for anything else.
+    static func routeErrorKey(body: Data) -> String {
+        let text = String(decoding: body, as: UTF8.self)
+        return RouteError.companion.parse(body: text)?.stringKey ?? "route.failed"
     }
 
     /// Turns a KoltarException into a CodedError so the UI can show `error.<code>`.

@@ -6,7 +6,6 @@ struct AppConfig: Equatable, Sendable {
     var apiURL: URL
     var routingURL: URL
     var searchURL: URL
-    var glyphsURL: String
 
     enum LoadError: Error, Equatable {
         case missing(String)
@@ -17,16 +16,14 @@ struct AppConfig: Equatable, Sendable {
         tiles: "KoltarTilesURL",
         api: "KoltarAPIURL",
         routing: "KoltarRoutingURL",
-        search: "KoltarSearchURL",
-        glyphs: "KoltarGlyphsURL"
+        search: "KoltarSearchURL"
     )
 
-    init(tilesURL: URL, apiURL: URL, routingURL: URL, searchURL: URL, glyphsURL: String) {
+    init(tilesURL: URL, apiURL: URL, routingURL: URL, searchURL: URL) {
         self.tilesURL = tilesURL
         self.apiURL = apiURL
         self.routingURL = routingURL
         self.searchURL = searchURL
-        self.glyphsURL = glyphsURL
     }
 
     init(info: [String: Any]) throws {
@@ -43,10 +40,6 @@ struct AppConfig: Equatable, Sendable {
         apiURL = try url(Self.infoKeys.api)
         routingURL = try url(Self.infoKeys.routing)
         searchURL = try url(Self.infoKeys.search)
-        guard let glyphs = info[Self.infoKeys.glyphs] as? String, glyphs.contains("{fontstack}") else {
-            throw LoadError.missing(Self.infoKeys.glyphs)
-        }
-        glyphsURL = glyphs
     }
 
     static func load(from bundle: Bundle = .main) throws -> AppConfig {
@@ -58,10 +51,20 @@ struct AppConfig: Equatable, Sendable {
         routingURL.appending(path: "route").absoluteString
     }
 
-    /// MapLibre reads PMTiles archives through the pmtiles:// scheme.
-    var pmtilesSourceURL: String {
-        let raw = tilesURL.absoluteString
-        return raw.hasPrefix("pmtiles://") ? raw : "pmtiles://\(raw)"
+    /// Base of the online map packs, without pmtiles:// or a trailing slash; a pack is read
+    /// from `<tilesBase>/<id>.pmtiles`.
+    var tilesBase: String {
+        var raw = tilesURL.absoluteString
+        if raw.hasPrefix("pmtiles://") { raw.removeFirst("pmtiles://".count) }
+        while raw.hasSuffix("/") { raw.removeLast() }
+        return raw
+    }
+
+    /// Map label glyphs, served by the routing gateway.
+    var glyphsURL: String {
+        var base = routingURL.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        return base + "/fonts/{fontstack}/{range}.pbf"
     }
 
     /// True while the xcconfig still holds the example.invalid placeholders.
