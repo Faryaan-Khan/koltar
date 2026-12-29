@@ -8,21 +8,21 @@ Code: `src/worker.js` (entry), `wrangler.toml` (bindings), `schema/` (D1 migrati
 
 ## Free-plan limits that matter
 
-Checked against Cloudflare's and Firebase's published free-plan limits in December 2026. Recheck before launch; providers change them.
+Values, source pages and the per-driver estimates are in `docs/adr/0001-storage.md` (read 30 Dec 2026). Recheck before launch; providers change them.
 
 | Service | Free limit | What uses it here | Headroom |
 |---|---|---|---|
-| Workers requests | 100,000 a day (API calls, cron runs and Durable Object calls together) | Every API call; 1,440 + 288 + 1 cron runs a day | Feeds are cacheable (15-60 s `cache-control`), so a Cloudflare cache rule on `/v1/reports`, `/v1/warnings`, `/v1/closures.geojson` and `/v1/cap*` keeps repeated reads off the Worker |
-| Workers CPU | 10 ms a request | Report creation (scoring, a few queries), CAP signing | Signing is one Ed25519 operation; scoring is arithmetic. Watch `cpu_time` in Workers Logs |
-| Workers subrequests | 50 `fetch` calls a request | FCM sends (about 12 for a flood report), topic changes, MMS polling (up to 17) | `POST /v1/devices` makes at most 40 topic changes and the minute job finishes the rest (30 a run) |
+| Workers requests | 100,000 a day, reset 00:00 UTC (04:00 Mauritius); cron runs count, Durable Object calls do not | Every API call; 1,440 + 288 + 1 cron runs a day | The first limit to bind, at about 1,000 drivers a day. Cache hits still count as requests, so caching does not help here; see the ADR for the fallback |
+| Workers CPU | 10 ms a request or cron run | Report creation (scoring, a few queries), CAP signing | Signing is one Ed25519 operation; scoring is arithmetic. Watch `cpu_time` in Workers Logs |
+| Workers subrequests | 50 a request (`fetch` and Cloudflare services), 1,000 to internal services; D1: 1,000 queries a request | FCM sends (about 12 for a flood report), topic changes, MMS polling (up to 17) | `POST /v1/devices` makes at most 40 topic changes and the minute job finishes the rest (30 a run) |
 | Cron Triggers | 5 per account | 3 used | |
-| D1 rows read | 5 million a day | Map lists, scoring (votes, nearby reports, accounts) | Indexed by status, expiry and geohash cell |
-| D1 rows written | 100,000 a day | Reports, votes, accounts, idempotency, probe batches, road speeds | The tightest limit, see below |
-| D1 storage | 5 GB | Reports and votes grow; probes and speeds are purged | Years at expected volume |
-| Durable Objects | SQLite-backed classes, 100,000 requests a day | Probe batches (one request each) and 4 shard calls a minute | Memory only; nothing is written to Durable Object storage |
-| Firebase Auth | Anonymous sign-in has no charge | Every driver | |
-| Firebase App Check | Play Integrity: 10,000 calls a day on the standard tier; App Attest: no Firebase quota | One attestation per app session, then cached tokens | Ask Google for a higher Play Integrity tier before launch if needed |
-| Firebase Cloud Messaging | No charge | Topic sends | |
+| D1 rows read | 5 million a day | Map lists, scoring (votes, nearby reports, accounts) | Binds at about 1,500 drivers a day unless feed responses are cached inside the Worker |
+| D1 rows written | 100,000 a day | Reports, votes, accounts, idempotency, probe batches, road speeds | About 7,000 drivers a day if road speeds are posted as changes only, see below |
+| D1 storage | 500 MB per database, 5 GB per account | Reports and votes grow; probes and speeds are purged | Years at expected volume for one database |
+| Durable Objects | SQLite-backed classes only; 100,000 requests and 13,000 GB-s a day, separate from Workers requests | Probe batches (one request each) and 4 shard calls a minute | Memory only; nothing is written to Durable Object storage. A shard idle for 10 s may hibernate and drop its open trips |
+| Firebase Auth | Anonymous sign-in at no cost; 100 sign-ups an hour per IP; 3,000 daily active users on Spark once on Identity Platform (needed for admin TOTP) | Every driver | Move to Blaze before 3,000 drivers a day; turn on automatic clean-up of anonymous accounts |
+| Firebase App Check | Play Integrity: 10,000 requests a day per app on the standard tier; App Attest: no Firebase quota | One attestation per app session, then cached tokens | About 5,000 drivers a day; ask Google for a higher Play Integrity tier before launch (app must be on Google Play) |
+| Firebase Cloud Messaging | No cost; 600,000 messages a minute; 2,000 topics per app instance; 3,000 topic changes a second per project | Topic sends | Far from all three |
 
 ### The D1 write budget
 
