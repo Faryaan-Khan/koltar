@@ -5,17 +5,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import mu.koltar.BuildConfig
 import mu.koltar.Fix
 import mu.koltar.R
 import mu.koltar.model.ClosureZone
 import mu.koltar.route.RoutePreviewState
+import mu.koltar.shared.i18n.AppLanguage
 import mu.koltar.ui.theme.Koltar
 import mu.koltar.ui.theme.KoltarColors
 import mu.koltar.ui.theme.KoltarTokens
@@ -73,17 +74,9 @@ fun KoltarMap(
     modifier: Modifier = Modifier,
 ) {
     val colors = Koltar.colors
-    val style = remember(colors.isDark, languageTag) {
-        MapStyle.build(
-            tilesUrl = BuildConfig.TILES_URL,
-            palette = if (colors.isDark) MapPalette.Dark else MapPalette.Light,
-            nameField = if (languageTag.startsWith("fr")) "name:fr" else "name:en",
-            glyphsUrl = BuildConfig.GLYPHS_URL,
-        )
-    }
     MaplibreMap(
         modifier = modifier,
-        baseStyle = BaseStyle.Json(style),
+        baseStyle = rememberMapStyle(colors.isDark, languageTag),
         cameraState = cameraState,
         options = MapOptions(ornamentOptions = OrnamentOptions.AllDisabled),
     ) {
@@ -118,6 +111,17 @@ fun ClosureAreas(closures: List<ClosureZone>) {
         width = const(2.dp),
         join = const(LineJoin.Round),
     )
+}
+
+/**
+ * Routing's night style in dark mode and day style otherwise, filled in for this phone and
+ * labelled in the app language. A new language loads the style again; the camera stays put.
+ */
+@Composable
+fun rememberMapStyle(dark: Boolean, languageTag: String): BaseStyle {
+    val context = LocalContext.current
+    val language = AppLanguage.fromLocaleTag(languageTag)
+    return remember(dark, language) { BaseStyle.Json(MapStyles.load(context, dark, language.tag)) }
 }
 
 @Composable

@@ -1,3 +1,4 @@
+import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -25,8 +26,9 @@ android {
         buildConfigField("String", "API_URL", "\"${endpoint("koltar.apiUrl", "https://api.koltar.invalid")}\"")
         buildConfigField("String", "ROUTING_URL", "\"${endpoint("koltar.routingUrl", "https://routing.koltar.invalid")}\"")
         buildConfigField("String", "SEARCH_URL", "\"${endpoint("koltar.searchUrl", "https://search.koltar.invalid")}\"")
-        buildConfigField("String", "TILES_URL", "\"${endpoint("koltar.tilesUrl", "https://tiles.koltar.invalid/mauritius.pmtiles")}\"")
-        buildConfigField("String", "GLYPHS_URL", "\"${endpoint("koltar.glyphsUrl", "")}\"")
+        // Folder on the tile server that holds mu.pmtiles and rod.pmtiles. Glyphs come from the
+        // routing gateway (ROUTING_URL/fonts).
+        buildConfigField("String", "TILES_URL", "\"${endpoint("koltar.tilesUrl", "https://tiles.koltar.invalid")}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -60,6 +62,43 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+}
+
+/**
+ * Copies the Routing team's map styles (day.json, night.json and the sprite) from
+ * routing/tiles/style into a generated assets folder, under map/, so the app always ships the
+ * styles in the repository and no copy is kept in android/.
+ */
+abstract class CopyMapStyles : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val styleDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun copy() {
+        files.sync {
+            from(styleDir.get().asFile) {
+                include("day.json", "night.json", "sprite/*.json", "sprite/*.png")
+                into("map")
+            }
+            into(outputDir.get().asFile)
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val copyStyles = tasks.register<CopyMapStyles>("copy${variant.name.replaceFirstChar { it.uppercase() }}MapStyles") {
+            styleDir.set(layout.projectDirectory.dir("../routing/tiles/style"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(copyStyles, CopyMapStyles::outputDir)
     }
 }
 
