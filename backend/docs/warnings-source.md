@@ -60,6 +60,15 @@ but the roads are not yet safe.
   given 30 minutes to 6 hours ahead of intense rain; we did not find this on an
   MMS page.
 
+### To check before v1.0
+
+The `severity` and `drivingImpact` we give each level (the tables above and in
+`docs/alerts.md`, values in `src/warnings/levels.js`) are our own reading of the
+MMS guidance, not values MMS publishes. Before v1.0 someone who knows MMS
+warnings and how drivers in Mauritius act on them must check every level, in
+particular `drivingImpact` for Class I (`none`), Termination (`caution`) and
+Heavy Rain (`caution`). Until then the mapping stays as it is.
+
 ### Rodrigues
 
 Rodrigues gets its own warnings: separate cyclone bulletin pages, and CAP alerts with

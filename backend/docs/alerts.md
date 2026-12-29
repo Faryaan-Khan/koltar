@@ -79,7 +79,7 @@ Sender: `<senderName>` is `Koltar` in both `<info>` blocks, and the Atom feed's 
 
 ### Official warnings
 
-`severity` is the level's severity in `src/warnings/levels.js`, the same value the API returns. `category` `Met`; area is the bounding box of Mauritius or Rodrigues as a `<polygon>`, `areaDesc` `Mauritius` / `Maurice` or `Rodrigues`. `instruction` carries the MMS advice and `web` the MMS page.
+`severity` is the level's severity in `src/warnings/levels.js`, the same value the API returns. The severity and driving impact per level are our own reading of the MMS guidance and must be checked by someone who knows MMS warnings before v1.0 (`docs/warnings-source.md`, "To check before v1.0"). `category` `Met`; area is the bounding box of Mauritius or Rodrigues as a `<polygon>`, `areaDesc` `Mauritius` / `Maurice` or `Rodrigues`. `instruction` carries the MMS advice and `web` the MMS page.
 
 | Level | `event` (en / fr) | `urgency` | `severity` | `certainty` | `responseType` |
 |---|---|---|---|---|---|
