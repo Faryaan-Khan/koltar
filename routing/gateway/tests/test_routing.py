@@ -90,6 +90,27 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(len(prepared.body["exclude_polygons"]), 2)
         self.assertEqual([c.id for c in prepared.applied], ["a"])
 
+    def test_closure_the_caller_already_sent_is_not_added_twice(self):
+        a, b = closure("a", 57.49, -20.2), closure("b", 57.60, -20.2)
+        # the App's copy of closure a: rounding noise past 6 decimals and no closing point
+        mine = [[lon + 4e-8, lat - 4e-8] for lon, lat in square(57.49, -20.2)[:-1]]
+        prepared = routing.prepare(self.body(exclude_polygons=[mine]), [a, b])
+        self.assertEqual(prepared.body["exclude_polygons"], [mine, [list(p) for p in square(57.60, -20.2)]])
+        self.assertEqual([c.id for c in prepared.applied], ["a", "b"])
+        self.assertEqual(prepared.caller_polygons, [])  # the copy is closure a's, so probes can open it
+        self.assertEqual(routing.probe_body(prepared, [a])["exclude_polygons"], [[list(p) for p in square(57.49, -20.2)]])
+
+    def test_duplicate_closure_fits_any_limit_and_other_rings_still_differ(self):
+        a = closure("a", 57.49, -20.2)
+        mine = [list(p) for p in square(57.49, -20.2)]
+        limits = routing.ExcludeLimits(max_length_m=10_000, max_vertices=5)  # room for the App's copy only
+        prepared = routing.prepare(self.body(exclude_polygons=[mine]), [a], limits)
+        self.assertEqual(([c.id for c in prepared.applied], prepared.skipped), (["a"], []))
+        self.assertEqual(prepared.body["exclude_polygons"], [mine])
+        moved = [[lon + 2e-6, lat] for lon, lat in mine]  # 2e-6 survives rounding: a different ring
+        self.assertEqual(len(routing.prepare(self.body(exclude_polygons=[moved]), [a]).body["exclude_polygons"]), 2)
+        self.assertIsNone(routing.ring_key("nope"))
+
     def test_geojson_caller_polygons_become_rings(self):
         fc = {"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[57.3, -20.3], [57.31, -20.3], [57.31, -20.31], [57.3, -20.3]]]}}]}
         prepared = routing.prepare(self.body(exclude_polygons=fc), [])

@@ -183,11 +183,24 @@ def _distance_to_trip(closure: Closure, coords: list[tuple[float, float]]) -> fl
     return min(geo.distance_m(center, c) for c in coords)
 
 
+def ring_key(ring: Any) -> tuple | None:
+    """A ring compared by its points rounded to 6 decimals, without the closing point."""
+    try:
+        points = [(round(float(p[0]), 6), round(float(p[1]), 6)) for p in ring]
+    except (TypeError, ValueError, IndexError):
+        return None
+    if len(points) > 1 and points[0] == points[-1]:
+        points.pop()
+    return tuple(points) or None
+
+
 def prepare(body: dict, closures: list[Closure], limits: ExcludeLimits = ExcludeLimits()) -> PreparedRoute:
     """Copy of the request with language, date_time and closures set.
 
     Closures nearest the trip's locations go first; any that would push the request past
-    Valhalla's exclude_polygons limits are left out (reported in ``skipped``).
+    Valhalla's exclude_polygons limits are left out (reported in ``skipped``). The App adds the
+    closures feed to its own requests, so a closure ring the caller already sent is not added
+    again: the caller's copy counts as that closure's.
     """
     out = copy.deepcopy(body)
     language = request_language(out)
@@ -198,27 +211,35 @@ def prepare(body: dict, closures: list[Closure], limits: ExcludeLimits = Exclude
         out["date_time"] = {"type": 0}
 
     caller = _caller_polygons(out.get("exclude_polygons"))
+    caller_keys = {k for k in map(ring_key, caller) if k is not None}
     length, vertices = _caller_cost(caller)
     coords = location_coords(out)
 
     applied: list[Closure] = []
     skipped: list[Closure] = []
+    covered: set[tuple] = set()  # caller rings that are an applied closure's
     rings = list(caller)
     for closure in sorted(closures, key=lambda c: _distance_to_trip(c, coords)):
-        c_len, c_vert = closure.length_m, closure.vertices
-        if length + c_len > limits.max_length_m or vertices + c_vert > limits.max_vertices:
+        polygons = closure.polygons()
+        keys = [ring_key(r) for r in polygons]
+        new = [r for r, k in zip(polygons, keys) if k not in caller_keys]
+        c_len = sum(geo.ring_length_m(r) for r in new)
+        c_vert = sum(len(r) for r in new)
+        if new and (length + c_len > limits.max_length_m or vertices + c_vert > limits.max_vertices):
             skipped.append(closure)
             continue
         length += c_len
         vertices += c_vert
         applied.append(closure)
-        rings.extend(closure.polygons())
+        covered.update(k for k in keys if k in caller_keys)
+        rings.extend(new)
 
     if rings:
         out["exclude_polygons"] = rings
     else:
         out.pop("exclude_polygons", None)
-    return PreparedRoute(body=out, applied=applied, skipped=skipped, caller_polygons=caller)
+    own = [r for r in caller if ring_key(r) not in covered]
+    return PreparedRoute(body=out, applied=applied, skipped=skipped, caller_polygons=own)
 
 
 def is_no_route(status: int, payload: Any) -> bool:

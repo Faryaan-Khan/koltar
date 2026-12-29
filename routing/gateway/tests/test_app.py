@@ -124,6 +124,11 @@ class RouteTest(GatewayCase):
         self.request("POST", "/route", self.route_body(exclude_polygons=[mine]))
         self.assertEqual(self.valhalla.route_requests()[-1]["exclude_polygons"], [mine, ELSEWHERE])
 
+    def test_feed_closure_sent_by_the_app_is_not_doubled(self):
+        status, headers, _ = self.request("POST", "/route", self.route_body(exclude_polygons=[ELSEWHERE]))
+        self.assertEqual((status, headers["X-Closures-Applied"]), (200, "1"))
+        self.assertEqual(self.valhalla.route_requests()[-1]["exclude_polygons"], [ELSEWHERE])
+
     def test_different_islands_answered_without_valhalla(self):
         status, headers, payload = self.request("POST", "/route", self.route_body(locations=[PORT_LOUIS, PORT_MATHURIN]))
         self.assertEqual(status, 400)
@@ -178,6 +183,13 @@ class BlockedRouteTest(GatewayCase):
         self.assertEqual(len(first["exclude_polygons"]), 2)
         self.assertNotIn("exclude_polygons", open_probe)  # every closure open: route crosses the flood
         self.assertEqual(flood_probe["exclude_polygons"], [FLOOD])  # flood closed: no way through
+
+    def test_blocked_when_the_app_sent_the_closures_itself(self):
+        body = {"locations": [PORT_LOUIS, EBENE], "costing": "auto", "exclude_polygons": [FLOOD, ELSEWHERE]}
+        status, headers, payload = self.request("POST", "/route", body)
+        self.assertEqual((status, payload["reason"], payload["closure_ids"]), (400, "blocked_by_closure", ["rpt_flood"]))
+        self.assertEqual(headers["X-Closures-Applied"], "2")
+        self.assertEqual(len(self.valhalla.route_requests()[0]["exclude_polygons"]), 2)
 
     def test_osrm_caller_gets_osrm_shaped_error(self):
         body = {"locations": [PORT_LOUIS, EBENE], "costing": "auto", "format": "osrm", "voice_instructions": True}
