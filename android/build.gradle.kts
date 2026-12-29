@@ -26,7 +26,8 @@ android {
         buildConfigField("String", "API_URL", "\"${endpoint("koltar.apiUrl", "https://api.koltar.invalid")}\"")
         buildConfigField("String", "ROUTING_URL", "\"${endpoint("koltar.routingUrl", "https://routing.koltar.invalid")}\"")
         buildConfigField("String", "SEARCH_URL", "\"${endpoint("koltar.searchUrl", "https://search.koltar.invalid")}\"")
-        // Folder on the tile server that holds mu.pmtiles and rod.pmtiles. Glyphs come from the
+        // Folder on the tile server that holds mauritius.pmtiles and rodrigues.pmtiles (the file
+        // names the tiles manifest gives for the packs mu and rod). Glyphs come from the
         // routing gateway (ROUTING_URL/fonts).
         buildConfigField("String", "TILES_URL", "\"${endpoint("koltar.tilesUrl", "https://tiles.koltar.invalid")}\"")
 
