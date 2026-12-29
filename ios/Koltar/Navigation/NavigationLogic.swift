@@ -61,14 +61,25 @@ struct GuidanceSummary: Equatable {
     /// The manoeuvre after the next one, for the Then row.
     var then: String?
     var lanes: [LaneInfo]
+    /// Degrees round the ring to the exit, clockwise from the entry, when the next manoeuvre
+    /// is a roundabout and the router gives the angle; the panel then draws the glyph from it.
+    var roundaboutDegrees: Double?
 
     init(state: NavigationState?) {
         let content = state?.currentVisualInstruction?.primaryContent
+        let type = content?.maneuverType.map { String(describing: $0) }
+        let degrees = content?.roundaboutExitDegrees.map(Double.init)
+        // The banner describes the manoeuvre that starts the next step, which carries its exit
+        // number; inside the ring the current step still has it.
+        let steps = state?.remainingSteps ?? []
+        let exitNumber = (steps.count > 1 ? steps[1].roundaboutExitNumber : nil) ?? steps.first?.roundaboutExitNumber
         glyph = ManeuverSymbol.icon(
-            type: content?.maneuverType.map { String(describing: $0) },
+            type: type,
             modifier: content?.maneuverModifier.map { String(describing: $0) },
-            roundaboutDegrees: content?.roundaboutExitDegrees.map(Double.init)
+            roundaboutDegrees: degrees,
+            roundaboutExit: exitNumber.map(Int.init)
         )
+        roundaboutDegrees = ManeuverSymbol.isRoundabout(type: type) ? degrees : nil
         distanceMetres = state?.currentProgress?.distanceToNextManeuver
         instruction = content?.text
         lanes = LaneHint.lanes(state?.currentVisualInstruction?.subContent?.laneInfo)

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import KoltarApp
@@ -103,6 +104,51 @@ struct ManeuverSymbolTests {
         #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil, roundaboutDegrees: 90) == .roundaboutExit1)
         #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil, roundaboutDegrees: 270) == .roundaboutExit5)
         #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil) == .roundaboutExit3)
+    }
+
+    @Test("Without the angle the static glyph follows the exit number, counted clockwise")
+    func roundaboutExitNumbers() {
+        #expect(ManeuverSymbol.icon(type: "rotary", modifier: "left", roundaboutExit: 2) == .roundaboutExit2)
+        #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil, roundaboutExit: 1) == .roundaboutExit1)
+        #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil, roundaboutExit: 7) == .roundaboutExit5)
+        #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil, roundaboutExit: 0) == .roundaboutExit3)
+        // The angle wins when both are known.
+        #expect(ManeuverSymbol.icon(type: "roundabout", modifier: nil, roundaboutDegrees: 90, roundaboutExit: 3) == .roundaboutExit1)
+        #expect(ManeuverSymbol.isRoundabout(type: "exitRotary"))
+        #expect(!ManeuverSymbol.isRoundabout(type: "turn"))
+        #expect(!ManeuverSymbol.isRoundabout(type: nil))
+    }
+
+    @Test("The drawn roundabout enters from the bottom and goes round clockwise")
+    func drawnRoundabout() throws {
+        let centre = RoundaboutGlyphGeometry.centre
+        let left = RoundaboutGlyphGeometry(degrees: 90)
+        #expect(left.exitEnd.x < centre.x - 0.3)
+        #expect(abs(left.exitEnd.y - centre.y) < 0.001)
+
+        let straight = RoundaboutGlyphGeometry(degrees: 180)
+        #expect(straight.exitEnd.y < centre.y - 0.3)
+        #expect(abs(straight.exitEnd.x - centre.x) < 0.001)
+
+        let right = RoundaboutGlyphGeometry(degrees: 270)
+        #expect(right.exitEnd.x > centre.x + 0.3)
+
+        // On the way round to a right exit the car passes the left of the ring first.
+        let path = right.path
+        let entry = try #require(path.first)
+        #expect(entry.y > centre.y)
+        let ringBottom = path[1]
+        #expect(abs(ringBottom.x - centre.x) < 0.001 && ringBottom.y > centre.y)
+        let firstStep = path[2]
+        #expect(firstStep.x < centre.x)
+
+        for geometry in [left, straight, right, RoundaboutGlyphGeometry(degrees: 355)] {
+            for point in geometry.path + geometry.arrowHead {
+                #expect((0...1).contains(point.x) && (0...1).contains(point.y))
+            }
+        }
+        #expect(RoundaboutGlyphGeometry(degrees: 400).degrees == 340)
+        #expect(RoundaboutGlyphGeometry(degrees: .nan).degrees == 180)
     }
 
     @Test("A U-turn swings to the right")
