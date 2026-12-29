@@ -147,12 +147,12 @@ enum class ReportType {
                                              // hazard 120, flood 180, closure 360, traffic light 720, camera 120
     val withoutSubtype: ReportSubtype?       // police visible, closure closed, traffic light not_working,
                                              // camera mobile; null for jam, accident, hazard, flood
-    val sides: List<ReportSide>              // police: MY_SIDE, OTHER_SIDE; accident: OTHER_SIDE; others: none
+    val sides: List<ReportSide>              // police: MY_SIDE, OTHER_SIDE; accident: OTHER_SIDE; closure: MY_SIDE, OTHER_SIDE, BOTH; others: none
     fun accepts(side: ReportSide?): Boolean
     fun accepts(subtype: ReportSubtype?): Boolean
     fun lifetimeMinutes(subtype: ReportSubtype?): Int
 }
-enum class ReportSide { MY_SIDE, OTHER_SIDE }   // wire my_side / other_side
+enum class ReportSide { MY_SIDE, OTHER_SIDE, BOTH }   // wire my_side / other_side / both (closures only)
 
 data class Report(val id: String, val type: ReportType, val subtype: ReportSubtype?, ...,
                   val side: ReportSide?, val receivedAtMs: Long?) {
@@ -244,3 +244,18 @@ any change to the JSON files (a test fails when they are out of date).
 - `{app_name}` is written out as the app name. Other `{name}` placeholders become `%1$s`,
   `%2$s` on Android and `%@` on iOS, or `%1$@`, `%2$@` when a text has more than one, numbered
   in the order of the English text so the French text may use another order.
+
+## Report sheet
+
+`ReportSheet` follows the backend's "Report sheet mapping" table. The first tap sends the type
+alone; each Undo-bar choice is refined with `ReportsService.refine`.
+
+```kotlin
+data class SheetChoice(val type: ReportType, val subtype: ReportSubtype?, val side: ReportSide?)
+object ReportSheet {
+    fun keysFor(type: ReportType): List<String>   // sheet string keys in display order
+    fun choiceFor(key: String): SheetChoice?       // fixed chips; null for "towards" closure chips
+    // "Towards <place>" closure chips: my_side when the place is ahead of the driver.
+    fun closureTowards(bearingToPlaceDeg: Double, driverHeadingDeg: Double?): SheetChoice?
+}
+```
