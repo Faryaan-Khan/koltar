@@ -1,0 +1,358 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.497,
+     -20.161
+    ]
+   },
+   "properties": {
+    "osm_type": "W",
+    "osm_id": 1001,
+    "osm_key": "shop",
+    "osm_value": "mall",
+    "name": "Le Caudan Waterfront",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "house",
+    "city": "Port Louis",
+    "name_fr": "Le Caudan Waterfront"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.498,
+     -20.16
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1002,
+    "osm_key": "place",
+    "osm_value": "locality",
+    "name": "Caudan",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "locality",
+    "city": "Port Louis"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.496,
+     -20.162
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1003,
+    "osm_key": "amenity",
+    "osm_value": "arts_centre",
+    "name": "Caudan Arts Centre",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "house",
+    "city": "Port Louis"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.685,
+     -20.103
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1010,
+    "osm_key": "place",
+    "osm_value": "village",
+    "name": "Rivière du Rempart",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "village",
+    "district": "Rivière du Rempart"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.489,
+     -20.243
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1020,
+    "osm_key": "place",
+    "osm_value": "suburb",
+    "name": "Ebène",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "suburb",
+    "city": "Quatre Bornes"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.487,
+     -20.244
+    ]
+   },
+   "properties": {
+    "osm_type": "W",
+    "osm_id": 1021,
+    "osm_key": "highway",
+    "osm_value": "primary",
+    "name": "Ebène Junction",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "house"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.683,
+     -20.43
+    ]
+   },
+   "properties": {
+    "osm_type": "W",
+    "osm_id": 1030,
+    "osm_key": "aeroway",
+    "osm_value": "aerodrome",
+    "name": "Sir Seewoosagur Ramgoolam International Airport",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "house",
+    "city": "Plaine Magnien",
+    "name_fr": "Aéroport international Sir Seewoosagur Ramgoolam"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.58,
+     -20.013
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1040,
+    "osm_key": "place",
+    "osm_value": "town",
+    "name": "Grand Baie",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "town",
+    "district": "Rivière du Rempart"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.479,
+     -20.265
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1050,
+    "osm_key": "place",
+    "osm_value": "town",
+    "name": "Quatre Bornes",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "town"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.521,
+     -20.218
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1060,
+    "osm_key": "place",
+    "osm_value": "village",
+    "name": "Saint-Pierre",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "village",
+    "district": "Moka"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     63.42,
+     -19.683
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1070,
+    "osm_key": "place",
+    "osm_value": "town",
+    "name": "Port Mathurin",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "town"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     63.361,
+     -19.757
+    ]
+   },
+   "properties": {
+    "osm_type": "W",
+    "osm_id": 1071,
+    "osm_key": "aeroway",
+    "osm_value": "aerodrome",
+    "name": "Sir Gaëtan Duval Airport",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "house"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     63.38,
+     -19.7
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1072,
+    "osm_key": "place",
+    "osm_value": "village",
+    "name": "Rivière Cocos",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "village"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.496,
+     -20.287
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1080,
+    "osm_key": "place",
+    "osm_value": "locality",
+    "name": "Pont Fer",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "locality",
+    "city": "Vacoas-Phoenix"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     57.4895,
+     -20.2445
+    ]
+   },
+   "properties": {
+    "osm_type": "W",
+    "osm_id": 1090,
+    "osm_key": "highway",
+    "osm_value": "primary",
+    "name": "Royal Road",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "house",
+    "city": "Quatre Bornes",
+    "district": "Ebène"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     56.65,
+     -10.42
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1100,
+    "osm_key": "place",
+    "osm_value": "island",
+    "name": "Agaléga",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "island"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     55.45,
+     -20.88
+    ]
+   },
+   "properties": {
+    "osm_type": "N",
+    "osm_id": 1101,
+    "osm_key": "place",
+    "osm_value": "city",
+    "name": "Saint-Denis",
+    "country": "Mauritius",
+    "countrycode": "MU",
+    "type": "city"
+   }
+  }
+ ]
+}
