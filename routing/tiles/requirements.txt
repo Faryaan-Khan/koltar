@@ -1,0 +1,8 @@
+# Python tools for the tile pipeline (checks, tests, fixtures, sprite).
+# tiles/scripts/check_pmtiles.py and tiles/style/make_styles.py need none of these.
+PyYAML==6.0.5            # scripts/check_style.py
+pmtiles==3.8.2           # tests: reference PMTiles writer
+mapbox-vector-tile==2.3.0  # tests: reference vector tile encoder
+osmium==4.4.0            # tests/osm_to_pbf.py
+pyshp==3.2.0             # tests/make_land.py
+Pillow==13.0.0           # style/make_sprite.py

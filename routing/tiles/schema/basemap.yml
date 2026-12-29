@@ -1,0 +1,575 @@
+# Vector tile schema for the Mauritius and Rodrigues basemap.
+#
+# Run with Planetiler's custom map engine (tiles/build.sh does this):
+#   java -jar planetiler.jar generate-custom --schema=tiles/schema/basemap.yml \
+#     --osm_path=mauritius-latest.osm.pbf --land_path=land-polygons-split-3857.zip \
+#     --bounds=57.20,-20.62,57.90,-19.75 --output=mu.pmtiles
+# Check the examples at the end of this file with:
+#   java -jar planetiler.jar verify tiles/schema/basemap.yml
+#
+# Layer and attribute names follow the Protomaps basemap conventions (earth,
+# water, landuse, roads, transit, pois, places, `kind`, `name:xx`) with extra
+# attributes the app needs: road refs for shields, roundabouts, oneway
+# direction, Metro Express stations and ferry routes.
+# The full list of layers and attributes is in tiles/README.md.
+
+schema_name: Mauritius basemap
+schema_description: Roads, places and land cover for Mauritius and Rodrigues, labels in English and French
+attribution: <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>
+
+args:
+  osm_path:
+    description: OpenStreetMap extract for the country (.osm.pbf)
+    default: data/sources/mauritius-latest.osm.pbf
+  land_path:
+    description: OSM land polygons, split, EPSG:3857 (zip from osmdata.openstreetmap.de)
+    default: data/sources/land-polygons-split-3857.zip
+
+sources:
+  osm:
+    type: osm
+    local_path: '${ args.osm_path }'
+    url: https://download.geofabrik.de/africa/mauritius-latest.osm.pbf
+  land:
+    type: shapefile
+    local_path: '${ args.land_path }'
+    url: https://osmdata.openstreetmap.de/download/land-polygons-split-3857.zip
+
+layers:
+
+# Land. The style paints the sea as the background colour and draws land on top.
+- id: earth
+  features:
+  - source: land
+    geometry: polygon
+    min_zoom: 0
+    attributes:
+    - key: kind
+      value: earth
+
+# Lakes, reservoirs, river areas and the coral reefs around both islands.
+- id: water
+  features:
+  - source: osm
+    geometry: polygon
+    include_when:
+      natural: [water, reef]
+      waterway: [riverbank, dock, canal]
+      landuse: [reservoir, basin]
+    min_zoom:
+      default_value: 9
+      overrides:
+        6:
+          natural: reef
+          water: [lake, reservoir, lagoon]
+          landuse: reservoir
+    attributes:
+    - key: kind
+      type: match_value
+    - key: water
+      include_when:
+        water: __any__
+    - key: name
+    - key: name:en
+      tag_value: name:en
+    - key: name:fr
+      tag_value: name:fr
+
+# Rivers, streams and canals as lines.
+- id: waterways
+  features:
+  - source: osm
+    geometry: line
+    include_when:
+      waterway: [river, stream, canal, drain, ditch]
+    exclude_when:
+      tunnel: ["yes", culvert]
+    min_zoom:
+      default_value: 13
+      overrides:
+        10:
+          waterway: [river, canal]
+    attributes:
+    - key: kind
+      type: match_value
+    - key: name
+      min_zoom: 12
+    - key: name:en
+      tag_value: name:en
+      min_zoom: 12
+    - key: name:fr
+      tag_value: name:fr
+      min_zoom: 12
+
+# Land use and land cover: sugar cane fields, forest, beaches, towns, parks.
+- id: landuse
+  features:
+  - source: osm
+    geometry: polygon
+    include_when:
+      landuse: [farmland, forest, meadow, grass, orchard, residential, commercial, industrial, retail, cemetery,
+                military, recreation_ground, village_green, quarry, railway, construction, farmyard, plant_nursery]
+      natural: [wood, scrub, grassland, heath, beach, sand, wetland, bare_rock, scree, mangrove]
+      leisure: [park, golf_course, nature_reserve, pitch, stadium, garden, playground]
+      amenity: [hospital, school, university, college, parking]
+      aeroway: [aerodrome, apron]
+      boundary: [national_park, protected_area]
+    min_zoom:
+      default_value: 12
+      overrides:
+        6:
+          boundary: national_park
+          landuse: [forest, farmland]
+          natural: [wood, beach]
+        9:
+          landuse: [residential, industrial, commercial, retail]
+          leisure: [golf_course, nature_reserve]
+          aeroway: aerodrome
+          natural: [scrub, grassland, sand, wetland, mangrove]
+    attributes:
+    - key: kind
+      type: match_value
+    - key: category
+      type: match_key
+    - key: crop
+      include_when:
+        crop: __any__
+
+# Buildings at street level only.
+- id: buildings
+  features:
+  - source: osm
+    geometry: polygon
+    include_when:
+      building: __any__
+    exclude_when:
+      building: ["no"]
+    min_zoom: 14
+    attributes:
+    - key: kind
+      value: building
+
+# Streets and roads. `kind` is the OSM highway class without the _link suffix.
+- id: roads
+  features:
+  - source: osm
+    geometry: line
+    min_size: 0
+    include_when:
+      highway: [motorway, motorway_link, trunk, trunk_link, primary, primary_link, secondary, secondary_link,
+                tertiary, tertiary_link, unclassified, residential, living_street, service, pedestrian, track,
+                road, busway, footway, path, steps, cycleway]
+    exclude_when:
+      area: "yes"
+    min_zoom:
+      default_value: 14
+      overrides:
+        5:
+          highway: [motorway, trunk]
+        7:
+          highway: primary
+        9:
+          highway: [secondary, motorway_link, trunk_link]
+        10:
+          highway: [tertiary, primary_link]
+        12:
+          highway: [unclassified, residential, living_street, secondary_link, tertiary_link, road, busway]
+        13:
+          highway: [service, pedestrian, track]
+    attributes:
+    - key: kind
+      value: '${ match_value.replace("_link", "") }'
+    - key: link
+      type: boolean
+      value: true
+      include_when:
+        highway: "%_link"
+    # Road numbers as signed: M1, M2, M3, A1, B28. Several refs are joined with " / ".
+    - key: ref
+      min_zoom: 7
+      exclude_when:
+        ref: ''
+      value: '${ feature.tags["ref"].replace(";", " / ") }'
+    # 1 = drawn direction, -1 = against drawn direction, 0 = both ways. Missing means both ways.
+    - key: oneway
+      type: integer
+      min_zoom: 12
+      value:
+        match:
+        - if:
+            oneway: ["no", "false", "0"]
+          value: 0
+        - if:
+            junction: [roundabout, circular]
+          value: 1
+        - if:
+            oneway: ["yes", "true", "1"]
+          value: 1
+        - if:
+            oneway: ["-1", reverse]
+          value: -1
+        - if:
+            highway: [motorway, motorway_link]
+          value: 1
+    - key: roundabout
+      type: boolean
+      value: true
+      include_when:
+        junction: [roundabout, circular]
+    - key: bridge
+      type: boolean
+      value: true
+      include_when:
+        bridge: __any__
+      exclude_when:
+        bridge: ["no"]
+    - key: tunnel
+      type: boolean
+      value: true
+      include_when:
+        tunnel: __any__
+      exclude_when:
+        tunnel: ["no"]
+    - key: layer
+      type: integer
+      include_when:
+        layer: __any__
+    - key: unpaved
+      type: boolean
+      value: true
+      include_when:
+        surface: [unpaved, gravel, fine_gravel, dirt, ground, compacted, sand, grass, mud]
+    - key: name
+      min_zoom: 11
+    - key: name:en
+      tag_value: name:en
+      min_zoom: 11
+    - key: name:fr
+      tag_value: name:fr
+      min_zoom: 11
+
+# Rail (Metro Express light rail), ferry routes and runways.
+- id: transit
+  features:
+  - source: osm
+    geometry: line
+    include_when:
+      railway: [rail, light_rail, tram, subway, narrow_gauge, monorail]
+    exclude_when:
+      service: [yard, siding, spur, crossover]
+    min_zoom: 9
+    attributes:
+    - key: kind
+      type: match_value
+    - key: bridge
+      type: boolean
+      value: true
+      include_when:
+        bridge: __any__
+      exclude_when:
+        bridge: ["no"]
+    - key: tunnel
+      type: boolean
+      value: true
+      include_when:
+        tunnel: __any__
+      exclude_when:
+        tunnel: ["no"]
+    - key: name
+    - key: name:en
+      tag_value: name:en
+    - key: name:fr
+      tag_value: name:fr
+  - source: osm
+    geometry: line
+    include_when:
+      route: ferry
+    min_zoom: 7
+    attributes:
+    - key: kind
+      value: ferry
+    - key: name
+    - key: name:en
+      tag_value: name:en
+    - key: name:fr
+      tag_value: name:fr
+  - source: osm
+    geometry: line
+    include_when:
+      aeroway: [runway, taxiway]
+    min_zoom:
+      default_value: 13
+      overrides:
+        9:
+          aeroway: runway
+    attributes:
+    - key: kind
+      type: match_value
+
+# Points of interest. Areas (a mall, a hospital) are reduced to their centre.
+- id: pois
+  features:
+  - source: osm
+    geometry: point
+    include_when: &poi_tags
+      amenity: [fuel, charging_station, hospital, clinic, police, parking, pharmacy, bank, atm, bus_station,
+                ferry_terminal, toilets, school, university, college, place_of_worship, restaurant, fast_food,
+                cafe, marketplace, townhall, post_office, fire_station]
+      shop: [supermarket, mall, department_store, convenience, car_repair, hardware]
+      tourism: [attraction, museum, viewpoint, hotel, information, zoo, theme_park]
+      leisure: [park, stadium, sports_centre, nature_reserve, golf_course]
+      aeroway: [aerodrome, terminal]
+      railway: [station, halt, tram_stop]
+      highway: [bus_stop, speed_camera]
+      natural: [peak, waterfall, beach]
+    min_zoom: &poi_zoom
+      default_value: 14
+      overrides:
+        10:
+          aeroway: aerodrome
+        12:
+          amenity: [hospital, fuel, ferry_terminal, bus_station]
+          shop: mall
+          railway: [station, halt, tram_stop]
+          natural: [peak, waterfall]
+        13:
+          amenity: [police, clinic, pharmacy, charging_station, marketplace, townhall]
+          shop: [supermarket, department_store]
+          tourism: [attraction, museum, viewpoint, zoo, theme_park]
+          leisure: [stadium, nature_reserve, golf_course]
+          highway: speed_camera
+          natural: beach
+    attributes: &poi_attributes
+    - key: kind
+      type: match_value
+    - key: category
+      type: match_key
+    # Metro Express stations carry station=light_rail
+    - key: station
+      include_when:
+        station: __any__
+    - key: ele
+      type: integer
+      include_when:
+        natural: peak
+    - key: name
+    - key: name:en
+      tag_value: name:en
+    - key: name:fr
+      tag_value: name:fr
+  - source: osm
+    geometry: polygon_centroid
+    include_when: *poi_tags
+    min_zoom: *poi_zoom
+    attributes: *poi_attributes
+
+# Cities, towns, villages and islands.
+- id: places
+  features:
+  - source: osm
+    geometry: point
+    include_when: &place_tags
+      place: [city, town, village, suburb, quarter, hamlet, neighbourhood, locality, island, islet]
+    exclude_when:
+      name: ''
+    min_zoom: &place_zoom
+      default_value: 14
+      overrides:
+        6:
+          place: city
+        8:
+          place: [town, island]
+        10:
+          place: village
+        12:
+          place: [suburb, quarter, hamlet, islet]
+        13:
+          place: [neighbourhood, locality]
+    attributes: &place_attributes
+    - key: kind
+      type: match_value
+    - key: population
+      type: integer
+      include_when:
+        population: __any__
+    - key: capital
+      include_when:
+        capital: __any__
+    - key: name
+    - key: name:en
+      tag_value: name:en
+    - key: name:fr
+      tag_value: name:fr
+  # Islands and islets are usually mapped as areas: label them at their centre.
+  - source: osm
+    geometry: polygon_centroid
+    include_when:
+      place: [island, islet]
+    exclude_when:
+      name: ''
+    min_zoom: *place_zoom
+    attributes: *place_attributes
+
+examples:
+- name: M1 motorway keeps its ref and runs one way
+  input:
+    source: osm
+    geometry: line
+    tags:
+      highway: motorway
+      ref: M1
+      name: Autoroute M1
+  output:
+    layer: roads
+    min_zoom: 5
+    allow_extra_tags: true
+    tags:
+      kind: motorway
+      ref: M1
+      oneway: 1
+- name: slip road is a link of its class
+  input:
+    source: osm
+    geometry: line
+    tags:
+      highway: motorway_link
+      oneway: "yes"
+  output:
+    layer: roads
+    min_zoom: 9
+    allow_extra_tags: true
+    tags:
+      kind: motorway
+      link: true
+      oneway: 1
+- name: roundabout on a B road is one way and flagged
+  input:
+    source: osm
+    geometry: line
+    tags:
+      highway: secondary
+      ref: B28
+      junction: roundabout
+  output:
+    layer: roads
+    min_zoom: 9
+    allow_extra_tags: true
+    tags:
+      kind: secondary
+      ref: B28
+      roundabout: true
+      oneway: 1
+- name: two refs on one road are joined
+  input:
+    source: osm
+    geometry: line
+    tags:
+      highway: primary
+      ref: A1;A10
+      bridge: "yes"
+      layer: "1"
+  output:
+    layer: roads
+    min_zoom: 7
+    allow_extra_tags: true
+    tags:
+      kind: primary
+      ref: A1 / A10
+      bridge: true
+      layer: 1
+- name: town keeps English and French names
+  input:
+    source: osm
+    geometry: point
+    tags:
+      place: town
+      name: Curepipe
+      name:en: Curepipe
+      name:fr: Curepipe
+  output:
+    layer: places
+    min_zoom: 8
+    allow_extra_tags: true
+    tags:
+      kind: town
+      name: Curepipe
+      name:en: Curepipe
+      name:fr: Curepipe
+- name: unnamed hamlet is dropped
+  input:
+    source: osm
+    geometry: point
+    tags:
+      place: hamlet
+  output: []
+- name: Metro Express line is light rail
+  input:
+    source: osm
+    geometry: line
+    tags:
+      railway: light_rail
+      name: Metro Express
+  output:
+    layer: transit
+    min_zoom: 9
+    allow_extra_tags: true
+    tags:
+      kind: light_rail
+      name: Metro Express
+- name: Metro Express station
+  input:
+    source: osm
+    geometry: point
+    tags:
+      railway: station
+      station: light_rail
+      name: Rose-Hill Central
+  output:
+    layer: pois
+    min_zoom: 12
+    allow_extra_tags: true
+    tags:
+      kind: station
+      category: railway
+      station: light_rail
+- name: Rodrigues ferry route
+  input:
+    source: osm
+    geometry: line
+    tags:
+      route: ferry
+      name: Port Louis - Port Mathurin
+  output:
+    layer: transit
+    min_zoom: 7
+    allow_extra_tags: true
+    tags:
+      kind: ferry
+- name: sugar cane field
+  input:
+    source: osm
+    geometry: polygon
+    tags:
+      landuse: farmland
+      crop: sugarcane
+  output:
+    layer: landuse
+    min_zoom: 6
+    allow_extra_tags: true
+    tags:
+      kind: farmland
+      category: landuse
+      crop: sugarcane
+- name: speed camera
+  input:
+    source: osm
+    geometry: point
+    tags:
+      highway: speed_camera
+  output:
+    layer: pois
+    min_zoom: 13
+    allow_extra_tags: true
+    tags:
+      kind: speed_camera
+      category: highway

@@ -1,0 +1,192 @@
+# Map tiles
+
+The basemap is two vector tile packs built from OpenStreetMap with
+[Planetiler](https://github.com/onthegomap/planetiler) and drawn with MapLibre:
+
+| Pack | Area | Box (min lon, min lat, max lon, max lat) |
+|---|---|---|
+| `mu.pmtiles` | Mauritius main island and its islets (Coin de Mire to Île aux Aigrettes, Round and Serpent islands) | `57.20,-20.62,57.90,-19.75` |
+| `rod.pmtiles` | Rodrigues and its lagoon islets | `63.20,-19.90,63.60,-19.55` |
+
+Agaléga and St Brandon are outside both boxes and are not built. The two islands
+have no road link, so each pack works on its own.
+
+```
+tiles/
+  build.sh               build both packs from a country extract
+  schema/basemap.yml     Planetiler schema: which OSM features go into which layer
+  style/day.json         MapLibre style, day
+  style/night.json       MapLibre style, night
+  style/make_styles.py   writes day.json and night.json from one layer list
+  style/make_sprite.py   draws the road shields and oneway arrows
+  style/sprite/          sprite sheet (mu.png, mu@2x.png and their .json)
+  scripts/check_pmtiles.py  checks a built pack (layers, bounds, values)
+  scripts/check_style.py    checks the styles against the schema and the sprite
+  tests/                 unit tests and a synthetic extract for an end-to-end build
+```
+
+## Build locally
+
+You need Java 21 or newer, `curl` and Python 3.
+
+```sh
+# downloads the Geofabrik extract, the OSM land polygons (about 700 MB, once)
+# and Planetiler into data/osm/ and build/cache/, then builds and checks both packs
+tiles/build.sh --download
+
+# or with files you already have
+tiles/build.sh --input ~/osm/mauritius-latest.osm.pbf --land ~/osm/land-polygons-split-3857.zip
+
+# one island only
+tiles/build.sh --island rod
+```
+
+Output goes to `build/tiles/`: `mu.pmtiles`, `rod.pmtiles` and a JSON summary of
+each (size, tile count per zoom, features and attribute keys per layer).
+Planetiler needs about 2 GB of memory for the country (`JAVA_OPTS=-Xmx2g`, the
+default) and takes a minute or two; most of the time goes into reading the
+world land polygon file.
+
+Expected sizes, to be replaced by the numbers from the first weekly build: the
+Mauritius extract is a few tens of MB, `mu.pmtiles` should land in the same
+range (most of it is buildings at zoom 14) and `rod.pmtiles` a few MB.
+
+`build.sh` runs `scripts/check_pmtiles.py` on each pack and stops if a pack is
+empty, is not a vector tileset, lies outside its box, misses a layer, or if
+`mu` has no road with ref `M1` or no `name:fr` on its places.
+
+To test the whole pipeline without real data:
+
+```sh
+python3 -m pip install -r tiles/requirements.txt
+tiles/tests/smoke.sh          # builds tiles/tests/fixtures/sample.osm into build/test-tiles/
+python3 -m unittest discover -s tiles/tests
+python3 tiles/scripts/check_style.py
+```
+
+## Where the packs live
+
+`.pmtiles`, `.osm.pbf` and `build/` are in `.gitignore`. The packs are never
+committed: the `Map tiles` workflow (`.github/workflows/tiles.yml`) rebuilds them
+every Monday from the latest Geofabrik extract, and on manual runs, and uploads
+them as workflow artifacts. Releases attach those files as release assets.
+
+The workflow also runs on pull requests that touch `tiles/`: it checks the
+styles, runs Planetiler's schema examples (`planetiler.jar verify`) and builds
+the synthetic extract, without downloading the country.
+
+## How the app loads a pack
+
+A PMTiles file is one archive with an index, read with byte-range requests, so
+the same file works offline and over HTTP.
+
+- **Offline (Android app)**: download `mu.pmtiles` (and `rod.pmtiles` when the
+  user wants Rodrigues) from the release assets into the app's files folder, then
+  point the style's source at it before loading the style:
+  `sources.mu.url = "pmtiles://file:///data/user/0/<app>/files/maps/mu.pmtiles"`.
+  MapLibre Native reads `pmtiles://` sources directly in recent releases (11.8
+  and later).
+- **Over HTTP (web map, or before the download finishes)**: serve the file from
+  any host that supports `Range` requests and set
+  `sources.mu.url = "pmtiles://https://<tiles host>/mu.pmtiles"`. MapLibre GL JS
+  needs the `pmtiles` package registered once:
+  `maplibregl.addProtocol("pmtiles", new pmtiles.Protocol().tile)`. Browsers also
+  need CORS headers, which GitHub release downloads do not send, so the web map
+  needs its own static host for the files.
+
+The committed styles use `pmtiles://asset://map/{mu,rod}.pmtiles` as a
+placeholder that the app always replaces. To write copies with real addresses:
+
+```sh
+python3 tiles/style/make_styles.py --out dist/style \
+  --tiles "pmtiles://https://tiles.example.org/{island}.pmtiles" \
+  --sprite https://tiles.example.org/sprite/mu \
+  --glyphs "https://tiles.example.org/fonts/{fontstack}/{range}.pbf"
+```
+
+The sprite (`style/sprite/`) ships in the app under `assets/map/sprite/`, which
+is what the default `asset://map/sprite/mu` points at. Labels use Noto Sans
+Regular, Medium and Italic; the default glyph address is the free Protomaps font
+host. For full offline use, bundle the glyph ranges `0-255`, `256-511` and
+`8192-8447` of those three fonts (enough for English and French) and pass
+`--glyphs asset://map/fonts/{fontstack}/{range}.pbf`.
+
+## Label language
+
+Every label layer reads `name:en` or `name:fr` and falls back to `name` (in
+Mauritius `name` is usually the French form). The committed styles label in
+English. Two ways to switch:
+
+1. **At runtime (what the app does)**: the style's `metadata` lists the label
+   layers in `mu:label-layers` and the `text-field` expression for each language
+   in `mu:text-field`. On a language change, set that expression on each listed
+   layer. No reload, the map keeps its position.
+
+   ```kotlin
+   // MapLibre Native Android. styleJson is the style text the app loaded.
+   val meta = JSONObject(styleJson).getJSONObject("metadata")
+   val field = meta.getJSONObject("mu:text-field").getJSONArray(lang).toString() // "en" or "fr"
+   val ids = meta.getJSONArray("mu:label-layers")
+   for (i in 0 until ids.length()) {
+       (style.getLayer(ids.getString(i)) as? SymbolLayer)
+           ?.setProperties(PropertyFactory.textField(Expression.raw(field)))
+   }
+   ```
+
+   ```js
+   // MapLibre GL JS
+   const meta = map.getStyle().metadata;
+   for (const id of meta["mu:label-layers"]) {
+     map.setLayoutProperty(id, "text-field", meta["mu:text-field"][lang]);
+   }
+   ```
+
+2. **A style file per language**: `make_styles.py --lang fr --out dist/fr`
+   writes French `day.json` and `night.json`.
+
+Road shields show the `ref` as signed (M1, A1, B28) in every language.
+
+## Style
+
+Both styles come from `style/make_styles.py`; edit the palettes or layers there
+and run it, never edit the JSON by hand (`check_style.py` fails when the JSON and
+the generator disagree). Look: sea and lagoon blue background, land in a pale
+grey green, sugar cane fields, forest and beaches in their own tones, reefs as a
+lighter band in the lagoon. Motorways are deep blue with white `M` shields, A
+roads amber with `A` shields, B roads white with `B` shields. The Metro Express
+line is drawn in its own colour, ferries as dashed blue lines. The night style
+keeps the same layers with dark land and brighter roads.
+
+Each style has one source per pack (`mu`, `rod`) and draws the same layers for
+both, so the app can load either or both packs with the same style.
+
+Attribution: each source carries "© OpenStreetMap contributors", and so does
+each pack's metadata. The map must show it on screen.
+
+To refresh the sprite after changing a shield: `python3 tiles/style/make_sprite.py`
+(needs Pillow).
+
+## Schema
+
+`schema/basemap.yml` is a Planetiler custom map schema. Layer and attribute
+names follow the Protomaps basemap conventions, with extra attributes for
+driving. Zoom levels are the lowest zoom a feature appears at; tiles go up to
+zoom 14 and MapLibre overzooms past that.
+
+| Layer | Features | Attributes |
+|---|---|---|
+| `earth` | land (OSM land polygons) | `kind` |
+| `water` | lakes, reservoirs, river areas, coral reefs (`kind=reef`) | `kind`, `water`, `name`, `name:en`, `name:fr` |
+| `waterways` | rivers, streams, canals | `kind`, names from z12 |
+| `landuse` | farmland (`crop=sugarcane`), forest, beach, parks, towns, airports, national parks | `kind` (OSM value), `category` (OSM key), `crop` |
+| `buildings` | buildings, z14 | `kind` |
+| `roads` | `highway=*` from motorway (z5) to paths (z14) | `kind` (highway class, `_link` removed), `link`, `ref` (z7+, several refs joined with ` / `), `oneway` (1 with the drawn direction, -1 against, 0 both ways; set on roundabouts and motorways), `roundabout`, `bridge`, `tunnel`, `layer`, `unpaved`, names from z11 |
+| `transit` | rail and Metro Express (`kind=light_rail`), ferry routes (`kind=ferry`), runways and taxiways | `kind`, `bridge`, `tunnel`, names |
+| `pois` | fuel, hospitals, police, Metro and bus stations, ferry terminals, malls, supermarkets, beaches, peaks, speed cameras and more | `kind`, `category`, `station` (`light_rail` for Metro Express stations), `ele`, names |
+| `places` | city (z6), towns and islands (z8), villages (z10), suburbs and islets (z12), localities (z13) | `kind`, `population`, `capital`, names |
+
+Names are `name`, `name:en` and `name:fr`. Unnamed places are dropped. Test cases
+for the schema sit at the end of the file under `examples:` and run with
+`java -jar planetiler.jar verify tiles/schema/basemap.yml`.
+
+Data © OpenStreetMap contributors, available under the Open Database License.
