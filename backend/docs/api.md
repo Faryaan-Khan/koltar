@@ -2,7 +2,7 @@
 
 Base URL: `https://<worker host>/v1`. JSON in and out (UTF-8). Times are ISO 8601 with offset; the server writes Mauritius Time (`+04:00`). Coordinates are WGS 84 `{ "lat": -20.16, "lng": 57.50 }`.
 
-Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 409, 413 or 429 (`Retry-After` header on 429). Error codes are stable; the app translates them, the server never sends French text for errors.
+Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 409, 413, 422 or 429 (`Retry-After` header on 429). Error codes are stable; the app translates them, the server never sends French text for errors.
 
 Languages: every user-facing text the server produces is sent in both languages as `{ "en": "...", "fr": "..." }`. The app picks one.
 
@@ -34,7 +34,31 @@ A "still there" vote pushes the end time out by the type's life again (capped at
 
 `subtype` may be left out for types with a single subtype (`police`, `closure`, `traffic_light`); `jam`, `accident`, `hazard`, `flood` and `camera` need it. A fixed camera and a mobile speed check are different things: they never merge into each other.
 
-Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account per rolling hour, all types. Over either limit the server answers `429` `rate_limited` with `Retry-After` in seconds.
+Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account in any hour, all types. Both are measured on report times (`fix.at`). Over either limit the server answers `429` `report_cooldown` with `Retry-After` in seconds. The full list is under Rate limits.
+
+## Rate limits
+
+An account is the anonymous Firebase user of one install, so "per account" is per install. The limits below come from `src/api/ratelimit.js` and `src/reports/abuse.js`. Request limits are token buckets: a burst of N, then refilled at a steady rate. They are kept per Worker instance, so treat them as the most a client may send; the Cloudflare rule in front (`docs/deployment.md`) may cut in earlier for a single IP.
+
+| Scope | Applies to | Limit | Over the limit |
+|---|---|---|---|
+| Per account | `POST /v1/reports`, `POST /v1/reports/{id}/votes` and `POST /v1/devices`, together | 10 at once, then 1 every 6 s (10 a minute; at most 610 in an hour) | `429` `rate_limited` |
+| Per account, reports | uploads accepted (merged ones included, retries of the same `clientId` not) | 40 per rolling hour of arrival | `429` `rate_limited` |
+| Per account, reports | same `type`, by report time | 1 per 2 min (`jam`, `accident`, `hazard`, `flood`); 1 per 5 min (`police`, `closure`, `traffic_light`, `camera`) | `429` `report_cooldown` |
+| Per account, reports | all types, by report time | 20 in any hour | `429` `report_cooldown` |
+| Per account, votes | | No limit of their own beyond the shared per-account bucket. One vote per account per report: a new vote replaces the earlier one. | |
+| Per IP | open data: `GET` routes and `POST /v1/reports/along-route` | 600 at once, then 10 a second | `429` `rate_limited` |
+| Per IP | driver and admin writes: reports, votes, devices, admin routes | 120 at once, then 2 a second | `429` `rate_limited` |
+| Per IP | `POST /v1/probes` | 600 at once, then 5 a second | `429` `rate_limited` |
+
+Probes have no account by design (`docs/privacy.md`), so their only limit is per IP, loose because many phones share one address behind mobile carrier NAT. There is no per App Check token limit: every install presents a token for the same Firebase app, and tokens are short-lived, so a limit keyed on the token would either be one bucket for every driver or reset each time the token changes. App Check decides whether a request comes from the genuine app; the per-IP bucket and the Cloudflare rule handle volume.
+
+What the app should do:
+
+- Read `Retry-After` (seconds) on every `429`.
+- `rate_limited`: keep the request (a queued report stays queued) and send it again after `Retry-After`.
+- `report_cooldown`: drop the report; its time is fixed, so it will not be accepted later. Use `Retry-After` to grey out that report button.
+- Keep its own limits the same as the server's, so drivers rarely see a refusal: at most 1 report of the same type per 2 min (5 min for `police`, `closure`, `traffic_light`, `camera`), at most 20 reports an hour, and when emptying the offline queue no more than 10 requests at once and then one every 6 s.
 
 ## Open data
 
@@ -96,6 +120,7 @@ Active official warnings (cyclone classes, heavy and torrential rain) from the M
 }
 ```
 `kind`: `cyclone` (`level`: `class_1` … `class_4`, `termination`) or `rain` (`level`: `heavy`, `torrential`). `area`: `mauritius` | `rodrigues`.
+These `kind` and `level` values are stable: they keep their meaning and are never renamed. New ones may be added (another MMS warning type, or a new level for an existing kind) without a new API version, so the app must ignore a warning whose `kind` it does not know, and ignore a `level` it does not know on a known kind: it still shows that warning's `headline` and `advice`, but applies no level-specific rule of its own, so a new cyclone level is never hidden. Unknown `severity` and `drivingImpact` values are ignored the same way.
 `source`: `mms-cap` (MMS CAP feed), `mms-html` (bulletin pages, fallback) or `null` when neither could be read; in that case the app shows "warnings unavailable", never "no warnings".
 `id` stays the same while a warning changes level (`w_cyclone_<area>_<storm name or season>`, `w_rain_<area>_<start day>`). `system` is the storm name when MMS gives one. `severity` is CAP-style (`Minor` … `Extreme`); `drivingImpact` is `none` | `caution` | `avoid` | `stay_home`. `expiresAt` is `null` when the source gives no end time. See `docs/warnings-source.md`.
 
@@ -136,7 +161,11 @@ Atom feed of published road incidents and official warnings, each a CAP 1.2 docu
   "until": null
 }
 ```
-`fix` is the phone's GPS fix when the button was pressed; the report must be within 500 m of it and the fix less than 2 min old. `clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice.
+`fix` is the phone's GPS fix when the button was pressed; the report must be within 500 m of it. `fix.at` is the report time: the report's `createdAt`, and its life runs from it.
+
+Reports made with no signal: the app keeps the report in its queue with the fix it had when the button was pressed and sends it unchanged when signal returns. The server accepts it while `fix.at` is at most 24 h before arrival and the report's life has not ended (`fix.at` + the type's life, or `until` for a closure that has one); otherwise it answers `422` `report_too_old` and the app drops it. `fix.at` more than 30 s in the future is `400` `stale_fix`. A late report that matches a report still on the map counts as a confirmation of it as seen at `fix.at`; one with under 5 min of life left is published but not pushed.
+
+`clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice: a retry with the same `clientId` returns the original answer, even after the report has ended.
 `until` is accepted only for `closure`: ISO 8601, in the future and at most 7 days ahead (longer works go through admin closures).
 Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending" }, "merged": false }`. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
 
@@ -155,9 +184,11 @@ Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "publish
 | `invalid_until` | 400 | `until` on a type other than `closure`, not a time, in the past or more than 7 days ahead |
 | `out_of_area` | 400 | Report or fix outside Mauritius and Rodrigues |
 | `too_far_from_fix` | 400 | Report more than 500 m from the fix (vote: more than 1 km) |
-| `stale_fix` | 400 | Fix more than 2 min old, or more than 30 s in the future |
+| `stale_fix` | 400 | Fix more than 30 s in the future (vote: also more than 2 min old) |
+| `report_too_old` | 422 | `fix.at` more than 24 h before arrival, or the report's life already over when it arrived; drop it from the queue |
 | `poor_accuracy` | 400 | Fix accuracy worse than 100 m |
-| `rate_limited` | 429 | Same-type cooldown or hourly cap reached; see `Retry-After` |
+| `report_cooldown` | 429 | Same-type cooldown or hourly cap, measured on report times; drop the report, it will not be accepted later. `Retry-After` is the wait before a new report of that type |
+| `rate_limited` | 429 | Request, vote or upload limit (see Rate limits); keep the report queued and retry after `Retry-After` |
 | `report_not_active` | 409 | Vote on a report that has expired or been taken down |
 
 ### `POST /v1/devices`

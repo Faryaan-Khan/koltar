@@ -27,7 +27,8 @@
  *
  * Accounts (reputation only, no personal data)
  *   getAccount(uid)                         { uid, createdAt, published, rejected, gone,
- *                                             goneContradicted, lastByType, recentAt } or null
+ *                                             goneContradicted, recentReports: [{ type, at }],
+ *                                             recentUploads: [ms] } or null
  *   putAccount(account)
  *
  * Warnings (official, ingested)

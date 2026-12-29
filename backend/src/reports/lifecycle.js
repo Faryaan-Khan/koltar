@@ -24,11 +24,13 @@ export const DUPLICATE_HEADING_DEG = 45; // beyond this it is another road or th
 const round3 = (x) => Math.round(x * 1000) / 1000;
 
 /**
- * Builds the stored report from validated input.
+ * Builds the stored report from validated input. `at` is the report time (the
+ * fix time, see abuse.reportTimeOf); it is `now` for a report sent at once and
+ * earlier for one that waited in the app's offline queue. The life runs from it.
  * Confidence starts from the reporter's trust alone (score.js weighs it at
  * 0.3); run score.assess with the full context and applyAssessment afterwards.
  */
-export function newReport(value, { id, uid, now, reporterTrust, reporterPublished = 0 }) {
+export function newReport(value, { id, uid, now, at = now, reporterTrust, reporterPublished = 0 }) {
   const until = value.type === 'closure' && value.until ? value.until : null;
   return {
     id,
@@ -42,8 +44,8 @@ export function newReport(value, { id, uid, now, reporterTrust, reporterPublishe
     gh5: encode(value.lat, value.lng, AREA_PRECISION),
     gh7: encode(value.lat, value.lng, MAP_PRECISION),
     area: areaOf(value),
-    createdAt: now,
-    expiresAt: until ?? now + lifeOf(value),
+    createdAt: at,
+    expiresAt: until ?? at + lifeOf(value),
     until,
     status: reporterTrust < MIN_TRUST_TO_PUBLISH ? 'pending' : 'published',
     confidence: round3(0.3 * reporterTrust),
@@ -78,13 +80,20 @@ export function isPublic(report, now) {
  * An active report of the same type (and subtype, for cameras) within 150 m
  * and the same direction of travel. Headings are compared only for one-sided types and only when both
  * are known. Returns the closest match or null.
+ *
+ * `at` is the new report's time. A report from the offline queue matches a
+ * report still active now that it could have seen: one that had not ended by
+ * `at` and was made no more than one lifetime after it. Once the match has
+ * ended, the late report stands on its own (or is refused as too old).
  */
-export function findDuplicate(value, candidates, now) {
+export function findDuplicate(value, candidates, now, at = now) {
   const def = REPORT_TYPES[value.type];
+  const life = lifeOf(value);
   let best = null;
   let bestM = Infinity;
   for (const c of candidates ?? []) {
     if (!sameKind(value, c) || !isActive(c, now)) continue;
+    if (c.expiresAt <= at || c.createdAt - at > life) continue;
     const m = haversineM(value, c);
     if (m > DUPLICATE_RADIUS_M || m >= bestM) continue;
     if (def?.directional && value.heading != null && c.heading != null) {
@@ -108,6 +117,8 @@ function extendedExpiry(report, now) {
  * Someone else saw the same thing: a merged duplicate or a still_there vote.
  * The reporter cannot confirm their own report. Pass `repeat: true` when this
  * account had already confirmed: the end time still moves, the count does not.
+ * `now` is when it was seen, which for a merged report from the offline queue
+ * is its report time, so a late upload extends the life only from then.
  */
 export function applyConfirmation(report, { uid, now, repeat = false }) {
   if (uid === report.uid) return report;
@@ -115,7 +126,7 @@ export function applyConfirmation(report, { uid, now, repeat = false }) {
     ...report,
     expiresAt: extendedExpiry(report, now),
     confirmations: report.confirmations + (repeat ? 0 : 1),
-    lastConfirmedAt: now,
+    lastConfirmedAt: Math.max(report.lastConfirmedAt ?? now, now),
   };
 }
 
