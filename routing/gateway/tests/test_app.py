@@ -307,6 +307,11 @@ class HealthTest(GatewayCase):
         self.assertEqual(payload["traffic_age_s"], 240)
         self.assertEqual(payload["data_date"], "2026-12-28")
 
+    def test_photon_without_status_endpoint(self):
+        self.photon.has_status = False
+        status, _, payload = self.request("GET", "/health")
+        self.assertEqual((status, payload["photon"]), (200, "ok"))
+
     def test_photon_down(self):
         self.photon.fail = True
         status, _, payload = self.request("GET", "/health")
