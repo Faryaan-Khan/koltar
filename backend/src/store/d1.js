@@ -1,4 +1,4 @@
-// Cloudflare D1 store (SQLite). Schema: schema/0001_init.sql.
+// Cloudflare D1 store (SQLite). Schema: schema/*.sql, applied in order.
 //
 // Every query is a prepared statement with bound values. D1 allows at most
 // 100 bound values in one statement, so lookups by many cells are split.
@@ -136,6 +136,15 @@ export class D1Store {
     return rows.map((row) => parse(row.data));
   }
 
+  async stripReportAccounts(before) {
+    const res = await this.#run(
+      `UPDATE reports SET uid = NULL, client_id = NULL, data = json_set(data, '$.uid', NULL, '$.clientId', NULL)
+       WHERE created_at < ? AND (uid IS NOT NULL OR client_id IS NOT NULL)`,
+      before,
+    );
+    return res.meta?.changes ?? 0;
+  }
+
   // Idempotency -------------------------------------------------------------
 
   async getIdempotency(uid, clientId) {
@@ -169,6 +178,13 @@ export class D1Store {
   async votesFor(reportId) {
     const rows = await this.#all('SELECT * FROM votes WHERE report_id = ? ORDER BY at ASC', reportId);
     return rows.map((r) => ({ reportId: r.report_id, uid: r.uid, kind: r.kind, at: r.at, contradicted: r.contradicted === 1 }));
+  }
+
+  async purgeVotes(before) {
+    const rows = await this.#all('DELETE FROM votes WHERE at < ? RETURNING *', before);
+    return rows
+      .map((r) => ({ reportId: r.report_id, uid: r.uid, kind: r.kind, at: r.at, contradicted: r.contradicted === 1 }))
+      .sort((a, b) => a.at - b.at);
   }
 
   // Accounts ----------------------------------------------------------------
