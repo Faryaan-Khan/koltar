@@ -30,10 +30,10 @@ export function xmlEscape(s) {
 // restricted characters.
 const capToken = (s) => String(s ?? '').replace(/[\s,<>&"']/g, '_');
 
-const AREA_NAMES = {
+export const AREA_NAMES = Object.freeze({
   mauritius: { en: 'Mauritius', fr: 'Maurice' },
   rodrigues: { en: 'Rodrigues', fr: 'Rodrigues' },
-};
+});
 
 // ---------------------------------------------------------------------------
 // Road reports
@@ -81,7 +81,7 @@ const km = (m, lang) => {
   return lang === 'fr' ? s.replace('.', ',') : s;
 };
 
-const REPORT_TEXT = {
+export const REPORT_TEXT = Object.freeze({
   en: {
     description: (r) =>
       `${r.text?.en ?? reportEvent(r)?.en ?? 'Road report'}. Reported by drivers at ${hhmm(r.createdAt)}` +
@@ -97,7 +97,7 @@ const REPORT_TEXT = {
     // Nouns rather than participles, so the text agrees with any title.
     cleared: (h) => `Fin du signalement : ${h}`,
   },
-};
+});
 
 const isOver = (entity, now) =>
   entity.status === 'removed' ||
@@ -240,7 +240,7 @@ export function areaPolygon(area) {
 // ended takes the level name ("Cyclone warning Class II"), not the headline,
 // which already says "in force". issued takes 'HH:MM'.
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
-const WARNING_TEXT = {
+export const WARNING_TEXT = Object.freeze({
   en: {
     ended: (name) => `No longer in force: ${name}`,
     issued: (hm) => `Bulletin issued by the Mauritius Meteorological Services at ${hm}.`,
@@ -249,7 +249,7 @@ const WARNING_TEXT = {
     ended: (name) => `N’est plus en vigueur : ${lowerFirst(name)}`,
     issued: (hm) => `Bulletin émis par les Services météorologiques de Maurice à ${frTime(hm)}.`,
   },
-};
+});
 
 /**
  * CAP 1.2 document for an official warning.
@@ -306,7 +306,7 @@ export function warningToCap(warning, opts) {
 // Atom index
 // ---------------------------------------------------------------------------
 
-const DEFAULT_FEED_TITLE = { en: 'Road incidents and official warnings, Mauritius', fr: 'Incidents routiers et avis officiels, Maurice' };
+export const DEFAULT_FEED_TITLE = Object.freeze({ en: 'Road incidents and official warnings, Mauritius', fr: 'Incidents routiers et avis officiels, Maurice' });
 const both = (t) => (typeof t === 'string' ? t : [t?.en, t?.fr].filter(Boolean).join(' / '));
 
 /**

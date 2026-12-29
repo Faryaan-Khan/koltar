@@ -103,10 +103,10 @@ export function deviceTopics({ cells = [], area, lang }) {
 
 // The cells are around home or along the route, and the server cannot tell
 // which, so the wording fits both. The French noun agrees with any title.
-const NOTICE = {
+export const NOTICE = Object.freeze({
   en: (hm) => `Reported nearby, ${hm}`,
   fr: (hm) => `Signalement à proximité, ${frTime(hm)}`,
-};
+});
 
 // 'HH:MM' in Mauritius Time.
 const hhmm = (v) => muTime(v).slice(11, 16);
