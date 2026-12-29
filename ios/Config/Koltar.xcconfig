@@ -5,8 +5,8 @@
 // Config/Local.xcconfig.example to Config/Local.xcconfig and fill it in.
 // "//" starts a comment in xcconfig files, hence the "/$()/" in each URL.
 
-// Base URL of the online map packs. The app reads $(TILES_URL)/mu.pmtiles (Mauritius) and
-// $(TILES_URL)/rod.pmtiles (Rodrigues) unless the pack is downloaded on the phone.
+// Base URL of the online map packs. The app reads $(TILES_URL)/mauritius.pmtiles and
+// $(TILES_URL)/rodrigues.pmtiles unless the pack is downloaded on the phone.
 TILES_URL = https:/$()/tiles.example.invalid
 
 // Koltar backend (/v1).

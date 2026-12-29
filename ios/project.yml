@@ -86,11 +86,11 @@ targets:
     platform: iOS
     sources:
       - path: KoltarTests
-        excludes:
-          - "Fixtures/**"
-      # Sample answers the tests read from the test bundle.
-      - path: KoltarTests/Fixtures
+      # A route answer captured from the routing gateway, read from the test bundle. Optional,
+      # so the project still generates in a checkout without the routing workspace.
+      - path: ../routing/test/fixtures/route-port-louis-mahebourg.osrm.json
         buildPhase: resources
+        optional: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: mu.koltar.tests

@@ -63,6 +63,23 @@ struct ReportFlowTests {
         #expect(model.bar?.subtype == .hazardPothole)
     }
 
+    @Test("One tap sends the report with no subtype; nothing follows when none is chosen")
+    func oneTapNoSubtype() async {
+        let sender = FakeReportSender()
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.police, at: here, heading: 90, road: "M2")
+        await settle()
+        #expect(sender.submitted.count == 1)
+        #expect(sender.submitted.first?.kind == .police)
+        #expect(model.bar?.phase == .sent)
+        #expect(model.bar?.subtype == nil)
+        model.expire()
+        await settle()
+        #expect(model.bar == nil)
+        #expect(sender.refined.isEmpty)
+        #expect(sender.withdrawn.isEmpty)
+    }
+
     @Test("Undo takes the report back and closes the bar")
     func undo() async {
         let sender = FakeReportSender()

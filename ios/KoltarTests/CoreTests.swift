@@ -138,38 +138,41 @@ struct ConfigTests {
 
 @Suite("Map style")
 struct MapStyleTests {
-    /// The shape of the routing workspace's styles: two pack sources, label layers listed in
-    /// the metadata with one text expression per language.
+    /// The shape of the bundled styles: one `base` vector source, label layers listed in the
+    /// metadata with one text expression per language, and the layer the route goes under.
     private let style = Data("""
     {"version":8,"glyphs":"https://example.org/{fontstack}/{range}.pbf","sprite":"asset://map/sprite/mu",
-     "metadata":{"mu:label-language":"en","mu:label-layers":["label-places-mu","label-places-rod"],
+     "metadata":{"mu:label-language":"en","mu:label-layers":["label-places"],"mu:insert-route-before":"label-places",
       "mu:text-field":{"en":["coalesce",["get","name:en"],["get","name"]],
                        "fr":["coalesce",["get","name:fr"],["get","name"]]}},
-     "sources":{"mu":{"type":"vector","url":"pmtiles://asset://map/mu.pmtiles"},
-                "rod":{"type":"vector","url":"pmtiles://asset://map/rod.pmtiles"},
+     "sources":{"base":{"type":"vector","url":"pmtiles://asset://map/mauritius.pmtiles"},
                 "pins":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}},
      "layers":[{"id":"land","type":"background"},
-               {"id":"label-places-mu","type":"symbol","source":"mu","source-layer":"places",
+               {"id":"roads","type":"line","source":"base","source-layer":"roads"},
+               {"id":"label-places","type":"symbol","source":"base","source-layer":"places",
                 "layout":{"text-field":["get","name"],"text-size":14}},
-               {"id":"label-places-rod","type":"symbol","source":"rod","source-layer":"places"},
-               {"id":"road-shields","type":"symbol","source":"mu","source-layer":"roads",
-                "layout":{"text-field":["get","ref"]}}]}
+               {"id":"road-shields","type":"symbol","source":"base","source-layer":"roads",
+                "layout":{"text-field":["get","ref"]}},
+               {"id":"pins","type":"circle","source":"pins"}]}
     """.utf8)
 
     private let endpoints = MapStyleProvider.Endpoints(
         tilesBase: "https://tiles.example.org",
         glyphs: "https://routing.example.org/fonts/{fontstack}/{range}.pbf",
         sprite: "file:///app/Koltar.app/sprite/mu",
-        downloadedPacks: ["mu": URL(filePath: "/data/Application Support/maps/mu.pmtiles")]
+        downloadedPacks: ["mu": URL(filePath: "/data/Application Support/maps/mauritius.pmtiles")]
     )
 
     private func object(_ data: Data) throws -> [String: Any] {
         try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
+    private func layers(in style: [String: Any]) throws -> [[String: Any]] {
+        try #require(style["layers"] as? [[String: Any]])
+    }
+
     private func layer(_ id: String, in style: [String: Any]) throws -> [String: Any] {
-        let layers = try #require(style["layers"] as? [[String: Any]])
-        return try #require(layers.first { $0["id"] as? String == id })
+        try #require(try layers(in: style).first { $0["id"] as? String == id })
     }
 
     private func sourceURL(_ id: String, in style: [String: Any]) throws -> String? {
@@ -177,12 +180,57 @@ struct MapStyleTests {
         return (sources[id] as? [String: Any])?["url"] as? String
     }
 
-    @Test("A downloaded pack is read from the phone, the other one online")
+    @Test("A downloaded pack is read from the phone, the other one online under its file name")
     func packs() throws {
         let resolved = try object(MapStyleProvider.resolve(style: style, endpoints: endpoints, language: .en))
-        #expect(try sourceURL("mu", in: resolved) == "pmtiles://file:///data/Application%20Support/maps/mu.pmtiles")
-        #expect(try sourceURL("rod", in: resolved) == "pmtiles://https://tiles.example.org/rod.pmtiles")
+        #expect(try sourceURL("base", in: resolved) == "pmtiles://file:///data/Application%20Support/maps/mauritius.pmtiles")
+        #expect(try sourceURL("base_rod", in: resolved) == "pmtiles://https://tiles.example.org/rodrigues.pmtiles")
         #expect(try sourceURL("pins", in: resolved) == nil)
+    }
+
+    @Test("Online packs take the file names the manifest gives, never the source id")
+    func manifestFileNames() throws {
+        var online = endpoints
+        online.downloadedPacks = [:]
+        online.packs = [
+            MapPack(id: "mu", fileName: "mauritius-2026-12-30.pmtiles"),
+            MapPack(id: "rod", fileName: "rodrigues-2026-12-30.pmtiles"),
+        ]
+        let resolved = try object(MapStyleProvider.resolve(style: style, endpoints: online, language: .en))
+        #expect(try sourceURL("base", in: resolved) == "pmtiles://https://tiles.example.org/mauritius-2026-12-30.pmtiles")
+        #expect(try sourceURL("base_rod", in: resolved) == "pmtiles://https://tiles.example.org/rodrigues-2026-12-30.pmtiles")
+
+        online.packs = [MapPack(id: "mu", fileName: "mauritius-2026-12-30.pmtiles")]
+        let partial = try object(MapStyleProvider.resolve(style: style, endpoints: online, language: .en))
+        #expect(try sourceURL("base_rod", in: partial) == "pmtiles://https://tiles.example.org/rodrigues.pmtiles")
+    }
+
+    @Test("Every layer that reads base gets a Rodrigues copy right after it")
+    func rodriguesCopies() throws {
+        let resolved = try object(MapStyleProvider.resolve(style: style, endpoints: endpoints, language: .en))
+        #expect(try layers(in: resolved).compactMap { $0["id"] as? String } == [
+            "land", "roads", "roads-rod", "label-places", "label-places-rod",
+            "road-shields", "road-shields-rod", "pins",
+        ])
+        let roads = try layer("roads-rod", in: resolved)
+        #expect(roads["source"] as? String == "base_rod")
+        #expect(roads["source-layer"] as? String == "roads")
+        #expect(try layer("roads", in: resolved)["source"] as? String == "base")
+        #expect(try layer("pins", in: resolved)["source"] as? String == "pins")
+
+        let metadata = try #require(resolved["metadata"] as? [String: Any])
+        #expect(metadata["mu:label-layers"] as? [String] == ["label-places", "label-places-rod"])
+        let resolvedData = try JSONSerialization.data(withJSONObject: resolved)
+        #expect(MapStyleProvider.labelLayerIDs(style: resolvedData) == ["label-places", "label-places-rod"])
+    }
+
+    @Test("Resolving a resolved style adds nothing more")
+    func resolvesOnce() throws {
+        let once = try MapStyleProvider.resolve(style: style, endpoints: endpoints, language: .en)
+        let twice = try object(MapStyleProvider.resolve(style: once, endpoints: endpoints, language: .fr))
+        #expect(try layers(in: twice).count == 8)
+        let metadata = try #require(twice["metadata"] as? [String: Any])
+        #expect(metadata["mu:label-layers"] as? [String] == ["label-places", "label-places-rod"])
     }
 
     @Test("Glyphs come from the routing gateway and the sprite from the bundle")
@@ -192,23 +240,49 @@ struct MapStyleTests {
         #expect(resolved["sprite"] as? String == "file:///app/Koltar.app/sprite/mu")
     }
 
-    @Test("Label layers take the expression for the app language, other layers stay as they are")
+    @Test("Label layers and their Rodrigues copies take the expression for the app language")
     func labels() throws {
         let data = try MapStyleProvider.resolve(style: style, endpoints: endpoints, language: .fr)
         let resolved = try object(data)
         let expected: [Any] = ["coalesce", ["get", "name:fr"], ["get", "name"]]
         let french = try JSONSerialization.data(withJSONObject: expected)
-        for id in ["label-places-mu", "label-places-rod"] {
+        for id in ["label-places", "label-places-rod"] {
             let layout = try #require(try layer(id, in: resolved)["layout"] as? [String: Any])
             let field = try #require(layout["text-field"])
             #expect(try JSONSerialization.data(withJSONObject: field) == french)
+            #expect(layout["text-size"] as? Int == 14)
         }
-        let placesLayout = try #require(try layer("label-places-mu", in: resolved)["layout"] as? [String: Any])
-        #expect(placesLayout["text-size"] as? Int == 14)
-        let shields = try #require(try layer("road-shields", in: resolved)["layout"] as? [String: Any])
-        #expect(shields["text-field"] as? [String] == ["get", "ref"])
+        for id in ["road-shields", "road-shields-rod"] {
+            let shields = try #require(try layer(id, in: resolved)["layout"] as? [String: Any])
+            #expect(shields["text-field"] as? [String] == ["get", "ref"])
+        }
         let metadata = try #require(resolved["metadata"] as? [String: Any])
         #expect(metadata["mu:label-language"] as? String == "fr")
+    }
+
+    @Test("The route goes under the layer the metadata names, when the style has it")
+    func routeInsertion() throws {
+        #expect(MapStyleProvider.routeInsertionLayer(style: style) == "label-places")
+        let resolved = try MapStyleProvider.resolve(style: style, endpoints: endpoints, language: .en)
+        #expect(MapStyleProvider.routeInsertionLayer(style: resolved) == "label-places")
+        let missing = #"{"version":8,"metadata":{"mu:insert-route-before":"gone"},"layers":[{"id":"land"}]}"#
+        #expect(MapStyleProvider.routeInsertionLayer(style: Data(missing.utf8)) == nil)
+        #expect(MapStyleProvider.routeInsertionLayer(style: Data(#"{"version":8,"layers":[]}"#.utf8)) == nil)
+    }
+
+    @Test("Downloaded packs are found by their file names and keyed by manifest id")
+    func downloadedPacks() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "koltar-packs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(MapPacks.downloaded(in: directory).isEmpty)
+
+        try Data().write(to: directory.appending(path: "rodrigues.pmtiles"))
+        try Data().write(to: directory.appending(path: "rod.pmtiles"))
+        let found = MapPacks.downloaded(in: directory)
+        #expect(Array(found.keys) == ["rod"])
+        #expect(found["rod"]?.lastPathComponent == "rodrigues.pmtiles")
+        #expect(MapPacks.fileURL(for: .mauritius, in: directory).lastPathComponent == "mauritius.pmtiles")
     }
 
     @Test("Something that is not a style is refused")
@@ -239,9 +313,19 @@ struct MapStyleTests {
             directory: directory
         )
         let resolved = try object(Data(contentsOf: url))
-        #expect(try sourceURL("mu", in: resolved) == "pmtiles://https://tiles.example.org/mu.pmtiles")
-        #expect(try sourceURL("rod", in: resolved) == "pmtiles://https://tiles.example.org/rod.pmtiles")
+        #expect(try sourceURL("base", in: resolved) == "pmtiles://https://tiles.example.org/mauritius.pmtiles")
+        #expect(try sourceURL("base_rod", in: resolved) == "pmtiles://https://tiles.example.org/rodrigues.pmtiles")
         #expect(resolved["glyphs"] as? String == "https://routing.example.org/fonts/{fontstack}/{range}.pbf")
+
+        // Every layer that reads the Mauritius pack has a Rodrigues twin.
+        let all = try layers(in: resolved)
+        let ids = Set(all.compactMap { $0["id"] as? String })
+        let baseLayers = all.filter { $0["source"] as? String == "base" }.compactMap { $0["id"] as? String }
+        #expect(!baseLayers.isEmpty)
+        for id in baseLayers {
+            #expect(ids.contains(id + "-rod"))
+            #expect(try layer(id + "-rod", in: resolved)["source"] as? String == "base_rod")
+        }
 
         let sprite = try #require(resolved["sprite"] as? String)
         let spriteJSON = try #require(URL(string: sprite + ".json"))
@@ -251,6 +335,7 @@ struct MapStyleTests {
         let metadata = try #require(resolved["metadata"] as? [String: Any])
         let labelLayers = try #require(metadata["mu:label-layers"] as? [String])
         #expect(!labelLayers.isEmpty)
+        #expect(labelLayers.contains { $0.hasSuffix("-rod") })
         for id in labelLayers {
             let layout = try #require(try layer(id, in: resolved)["layout"] as? [String: Any])
             let field = try JSONSerialization.data(withJSONObject: try #require(layout["text-field"]))

@@ -1,3 +1,4 @@
+import FerrostarCoreFFI
 import Foundation
 import Testing
 @testable import KoltarApp
@@ -33,6 +34,19 @@ struct DrivingTests {
         #expect(RoundaboutExit.exit(forDegrees: 230) == 4)
         #expect(RoundaboutExit.exit(forDegrees: 300) == 5)
         #expect(RoundaboutExit.icon(forDegrees: nil) == .roundaboutExit3)
+    }
+
+    @Test("The lane row shows only for real lane data with a lane to use")
+    func laneHint() {
+        let left = LaneInfo(active: true, directions: ["left"], activeDirection: "left")
+        let straight = LaneInfo(active: false, directions: ["straight"], activeDirection: nil)
+        #expect(LaneHint.lanes([left, straight]) == [left, straight])
+        #expect(LaneHint.lanes(nil).isEmpty)
+        #expect(LaneHint.lanes([]).isEmpty)
+        #expect(LaneHint.lanes([left]).isEmpty)
+        #expect(LaneHint.lanes([straight, straight]).isEmpty)
+        let unknown = LaneInfo(active: true, directions: [], activeDirection: nil)
+        #expect(LaneHint.lanes([unknown, straight]).isEmpty)
     }
 
     @Test("Moving above 10 km/h, parked again after 5 s stopped")
