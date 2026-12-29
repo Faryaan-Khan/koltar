@@ -71,7 +71,8 @@ final class SharedServices: PlaceSearching, RouteOptionsProviding, ClosuresProvi
     }
 
     func routeOptions(language: KoltarLanguage) -> RouteRequestOptions {
-        let costing = Costing.auto
+        // Kotlin/Native renames the AUTO entry because `auto` is a C keyword, so go through the wire id.
+        let costing = Costing.Companion.shared.fromWireId(id: "auto")
         return RouteRequestOptions(
             profile: RouteOptions.shared.costingName(costing: costing),
             optionsJSON: RouteOptions.shared.valhallaOptionsJson(language: language.shared, costing: costing)
