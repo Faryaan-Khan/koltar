@@ -1,5 +1,9 @@
 package mu.koltar.ui.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -43,6 +47,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -54,7 +59,9 @@ import mu.koltar.BuildConfig
 import mu.koltar.R
 import mu.koltar.data.AppPreferences
 import mu.koltar.data.MapViewChoice
+import mu.koltar.data.PlaceRole
 import mu.koltar.data.ThemeChoice
+import mu.koltar.model.PlaceItem
 import mu.koltar.ui.Page
 import mu.koltar.ui.currentLocale
 import mu.koltar.ui.icons.KoltarGlyph
@@ -75,23 +82,99 @@ import mu.koltar.ui.theme.motionTween
 fun SettingsPage(
     page: Page,
     preferences: AppPreferences,
+    savedPlaces: Map<PlaceRole, PlaceItem?>,
     onChange: ((AppPreferences) -> AppPreferences) -> Unit,
     onOpen: (Page) -> Unit,
+    onPickPlace: (PlaceRole) -> Unit,
     onBack: () -> Unit,
 ) {
     val title = when (page) {
+        Page.SAVED_PLACES -> R.string.ui_saved_places_title
         Page.SETTINGS -> R.string.settings_title
         Page.MAP_DISPLAY -> R.string.settings_map_display
         Page.LANGUAGE -> R.string.settings_language
+        Page.HELP -> R.string.ui_menu_help
         Page.ABOUT -> R.string.ui_settings_about
     }
+    val context = LocalContext.current
     PageFrame(title = stringResource(title), onBack = onBack) {
         when (page) {
+            Page.SAVED_PLACES -> savedPlaceRows(savedPlaces, onPickPlace)
             Page.SETTINGS -> settingsRows(preferences, onOpen)
             Page.MAP_DISPLAY -> mapDisplayRows(preferences, onChange)
             Page.LANGUAGE -> languageRows()
+            Page.HELP -> helpRows(onCall = { number -> dial(context, number) })
             Page.ABOUT -> aboutRows()
         }
+    }
+}
+
+/** Home and Work, each set or changed by choosing a place in search. */
+private fun LazyListScope.savedPlaceRows(places: Map<PlaceRole, PlaceItem?>, onPick: (PlaceRole) -> Unit) {
+    PlaceRole.entries.forEach { role ->
+        item {
+            val place = places[role]
+            val icon = if (role == PlaceRole.HOME) KoltarIcon.Home else KoltarIcon.Work
+            val title = if (role == PlaceRole.HOME) R.string.search_home else R.string.search_work
+            val unset = if (role == PlaceRole.HOME) R.string.search_set_home else R.string.search_set_work
+            NavRow(
+                icon = icon,
+                title = title,
+                supporting = { Text(place?.name ?: stringResource(unset), style = Koltar.type.secondary, color = Koltar.colors.ink2) },
+                onClick = { onPick(role) },
+            )
+        }
+    }
+}
+
+/** A help topic: its title and the text under it. */
+private data class HelpTopic(val title: Int, val body: Int)
+
+private val HelpTopics = listOf(
+    HelpTopic(R.string.ui_help_getting_started, R.string.ui_help_getting_started_body),
+    HelpTopic(R.string.ui_help_routes_traffic, R.string.ui_ob1_body),
+    HelpTopic(R.string.ui_help_reports, R.string.ui_ob2_body),
+    HelpTopic(R.string.ui_help_no_signal, R.string.offline_body),
+)
+
+/** Emergency numbers in Mauritius: SAMU 114, fire and rescue 115. */
+private val EmergencyNumbers = listOf(R.string.ui_call_samu to "114", R.string.ui_call_fire to "115")
+
+private fun LazyListScope.helpRows(onCall: (String) -> Unit) {
+    item { SectionHeader(R.string.ui_help_using) }
+    HelpTopics.forEach { topic ->
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(topic.title),
+                    style = Koltar.type.headline,
+                    color = Koltar.colors.ink,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(stringResource(topic.body), style = Koltar.type.body, color = Koltar.colors.ink2)
+            }
+        }
+    }
+    item { SectionHeader(R.string.ui_help_emergency) }
+    EmergencyNumbers.forEach { (name, number) ->
+        item {
+            NavRow(
+                icon = KoltarIcon.Phone,
+                title = name,
+                supporting = { Text(stringResource(R.string.ui_call_number, number), style = Koltar.type.secondary, color = Koltar.colors.ink2) },
+                onClick = { onCall(number) },
+            )
+        }
+    }
+    item { Footer(stringResource(R.string.ui_help_emergency_footer)) }
+}
+
+/** Opens the phone app with [number] filled in; the driver presses call there. */
+private fun dial(context: Context, number: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
+    } catch (e: ActivityNotFoundException) {
+        // A phone with no dialler (some tablets): nothing to open.
     }
 }
 

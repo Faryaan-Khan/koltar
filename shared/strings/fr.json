@@ -733,5 +733,6 @@
   "sub_haz_lane": "Voie bloquée",
   "cl_both": "Dans les deux sens",
   "cl_both_sent": "Route fermée dans les deux sens",
-  "cl_towards": "Vers {place}"
+  "cl_towards": "Vers {place}",
+  "ui.help_getting_started_body": "Cherchez un lieu, ou touchez Domicile ou Travail, puis choisissez un itinéraire et touchez Démarrer. Vous pouvez définir Domicile et Travail dans Lieux enregistrés."
 }
