@@ -656,4 +656,8 @@
     <string name="cl_both">Both directions</string>
     <string name="cl_both_sent">Road closed in both directions</string>
     <string name="ui_help_getting_started_body">Search for a place, or tap Home or Work, then choose a route and tap Start. You can set Home and Work in Saved places.</string>
+    <string name="route_alternates">Alternate routes</string>
+    <string name="route_faster_by">Faster by %1$s min</string>
+    <string name="nav_roundabout_named">At %1$s roundabout, take the %2$s exit</string>
+    <string name="about_description">Koltar is a road navigation app for Mauritius and Rodrigues, with reports shared by drivers.</string>
 </resources>

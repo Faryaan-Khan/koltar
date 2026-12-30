@@ -51,6 +51,8 @@ internal data class ReportDto(
     val side: String? = null,
     /** When the server took the report, if the answer says. */
     val receivedAt: String? = null,
+    /** End of the 60 s window for PATCH, sent to the reporter in POST 201 and PATCH answers. */
+    val editableUntil: String? = null,
 ) {
     /**
      * Null when the type or subtype is unknown to this app version. A missing or null subtype
@@ -81,6 +83,7 @@ internal data class ReportDto(
             confirmationsMissing = confirmationsMissing,
             side = if (reportType.sides.isEmpty()) null else ReportSide.fromWireId(side),
             receivedAtMs = IsoTime.parseOrNull(receivedAt),
+            editableUntilMs = IsoTime.parseOrNull(editableUntil),
         )
     }
 }

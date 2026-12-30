@@ -654,5 +654,9 @@
   "cl_both": "Dans les deux sens",
   "cl_both_sent": "Route fermée dans les deux sens",
   "cl_towards": "Vers {place}",
-  "ui.help_getting_started_body": "Cherchez un lieu, ou touchez Domicile ou Travail, puis choisissez un itinéraire et touchez Démarrer. Vous pouvez définir Domicile et Travail dans Lieux enregistrés."
+  "ui.help_getting_started_body": "Cherchez un lieu, ou touchez Domicile ou Travail, puis choisissez un itinéraire et touchez Démarrer. Vous pouvez définir Domicile et Travail dans Lieux enregistrés.",
+  "route.alternates": "Itinéraires alternatifs",
+  "route.faster_by": "Plus rapide de {minutes} min",
+  "nav.roundabout_named": "Au rond-point de {name}, prenez la {ordinal} sortie",
+  "about.description": "{app_name} est une application de navigation routière pour Maurice et Rodrigues, avec des signalements partagés par les conducteurs."
 }

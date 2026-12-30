@@ -164,6 +164,16 @@ class OneTapReportsTest {
         assertFalse(jam.isRefinable(now))
     }
 
+    @Test fun serverEditDeadlineWinsOverReceivedAtPlusSixtySeconds() {
+        val r = ApiClient.json.decodeFromString(
+            ReportDto.serializer(),
+            reportJson("police", null, ""","receivedAt":"2026-12-30T08:01:12+04:00","editableUntil":"2026-12-30T08:02:05+04:00""""),
+        ).toReport()!!
+        assertEquals(now + 53_000, r.refinableUntilMs)
+        assertTrue(r.isRefinable(now + 53_000))
+        assertFalse(r.isRefinable(now + 53_001))
+    }
+
     // --- queue ---
 
     @Test fun theQueueSendsATypeAloneAndLeavesSubtypeOutOfTheBody() = runTest {

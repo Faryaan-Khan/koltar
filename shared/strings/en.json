@@ -654,5 +654,9 @@
   "cl_both": "Both directions",
   "cl_both_sent": "Road closed in both directions",
   "cl_towards": "Towards {place}",
-  "ui.help_getting_started_body": "Search for a place, or tap Home or Work, then choose a route and tap Start. You can set Home and Work in Saved places."
+  "ui.help_getting_started_body": "Search for a place, or tap Home or Work, then choose a route and tap Start. You can set Home and Work in Saved places.",
+  "route.alternates": "Alternate routes",
+  "route.faster_by": "Faster by {minutes} min",
+  "nav.roundabout_named": "At {name} roundabout, take the {ordinal} exit",
+  "about.description": "{app_name} is a road navigation app for Mauritius and Rodrigues, with reports shared by drivers."
 }

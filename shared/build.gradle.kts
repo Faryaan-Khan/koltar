@@ -229,4 +229,17 @@ tasks.withType<Test>().configureEach {
     val routeFixtures = providers.gradleProperty("koltar.routeFixtures")
         .orElse(layout.projectDirectory.dir("../routing/test/fixtures").asFile.path)
     systemProperty("koltar.routeFixtures", routeFixtures.get())
+
+    // The tests read these files directly, so changes to them must rerun the tests rather than
+    // reuse a cached result.
+    inputs.dir(layout.projectDirectory.dir("strings")).withPropertyName("strings")
+    val generated = listOf(
+        "../android/src/main/res/values/strings.xml",
+        "../android/src/main/res/values-fr/strings.xml",
+        "../ios/Koltar/Localizable.xcstrings",
+    ).map { layout.projectDirectory.file(it).asFile }.filter { it.exists() }
+    inputs.files(generated).withPropertyName("generatedStrings")
+    listOf(reference.get(), routeFixtures.get()).map(::file).filter { it.isDirectory }.forEachIndexed { i, dir ->
+        inputs.dir(dir).withPropertyName("routingFiles$i")
+    }
 }
