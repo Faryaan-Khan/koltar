@@ -2197,6 +2197,42 @@
         }
       }
     },
+    "help_routes_body" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you start, you can choose from up to three routes. Every route goes around roads reported as closed or impassable."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avant de partir, vous pouvez choisir parmi trois itinéraires au plus. Chaque itinéraire contourne les routes signalées comme fermées ou impraticables."
+          }
+        }
+      }
+    },
+    "help_start_body" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search for a place, or tap Home or Work on the map, then pick a route and tap Start. Directions are spoken in the language chosen in Settings."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cherchez un lieu, ou touchez Domicile ou Travail sur la carte, puis choisissez un itinéraire et touchez Démarrer. Le guidage vocal suit la langue choisie dans Paramètres."
+          }
+        }
+      }
+    },
     "language_footer" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -6740,13 +6776,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto switches to dark at sunset and back at sunrise where you are."
+            "value" : "Auto follows your phone’s light or dark setting."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto passe en sombre au coucher du soleil et revient en clair au lever, là où vous êtes."
+            "value" : "Auto suit le réglage clair ou sombre de votre téléphone."
           }
         }
       }

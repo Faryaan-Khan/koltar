@@ -59,13 +59,18 @@ struct MapScreen: View {
                         model: search,
                         saved: model.saved,
                         choosing: model.choosingShortcut,
+                        addingFavourite: model.addingFavourite,
                         onChoose: { model.choose($0) },
                         onShortcut: { role in model.openShortcut(role) }
                     )
                     .navigationTransition(.zoom(sourceID: SearchSheet.transitionID, in: sheetSource))
                 }
+            case .savedPlaces:
+                SavedPlacesScreen(model: model)
             case .settings:
                 SettingsScreen(model: model)
+            case .help:
+                HelpScreen(reportsOffered: model.reports != nil)
             case .about:
                 NavigationStack { AboutScreen(model: model) }
             case .routeList:
@@ -319,8 +324,7 @@ struct MapScreen: View {
                     .mapControlFrame("search-capsule", probe: probe)
                 } else {
                     MenuPanel(
-                        onSettings: { model.isMenuOpen = false; model.sheet = .settings },
-                        onAbout: { model.isMenuOpen = false; model.sheet = .about },
+                        onOpen: { model.openFromMenu($0) },
                         onClose: {
                             withAnimation(KoltarMotion.spring(KoltarSprings.morph, reduceMotion: reduceMotion)) { model.isMenuOpen = false }
                         }

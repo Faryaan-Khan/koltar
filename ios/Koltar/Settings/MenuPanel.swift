@@ -3,8 +3,15 @@ import SwiftUI
 /// The main menu, grown out of the Menu target in the search capsule. Floating thick glass,
 /// 28 top corners and bottom corners concentric with the screen.
 struct MenuPanel: View {
-    let onSettings: () -> Void
-    let onAbout: () -> Void
+    /// The menu's rows in order, each with the sheet it opens.
+    static let items: [(icon: KoltarIcon, titleKey: String, sheet: AppModel.Sheet)] = [
+        (.star, "ui.menu_saved_places", .savedPlaces),
+        (.settings, "menu_settings", .settings),
+        (.help, "ui.menu_help", .help),
+        (.info, "menu_about", .about),
+    ]
+
+    let onOpen: (AppModel.Sheet) -> Void
     let onClose: () -> Void
 
     @State private var revealed = false
@@ -25,9 +32,12 @@ struct MenuPanel: View {
             .padding(.trailing, 8)
 
             VStack(spacing: 0) {
-                row(.settings, "menu_settings", action: onSettings)
-                Rectangle().fill(KoltarColor.outline.opacity(0.35)).frame(height: 1).padding(.leading, 54)
-                row(.info, "menu_about", action: onAbout)
+                ForEach(Array(Self.items.enumerated()), id: \.offset) { index, item in
+                    if index > 0 {
+                        Rectangle().fill(KoltarColor.outline.opacity(0.35)).frame(height: 1).padding(.leading, 54)
+                    }
+                    row(item.icon, item.titleKey) { onOpen(item.sheet) }
+                }
             }
             .padding(.bottom, 12)
             // Rows are uncovered by a clip growing down from the top edge with the panel.

@@ -88,7 +88,7 @@ private struct BadgeTileStyle: ButtonStyle {
 }
 
 /// The bar that shows the moment a report is tapped: what was sent and where, Undo, and the
-/// question that refines it, with the 5 s timer shortening under a mask.
+/// question whose chips refine it, with the 5 s timer shortening under a mask.
 struct ReportSentBar: View {
     let model: ReportFlowModel
     let bar: ReportFlowModel.Bar
@@ -116,12 +116,19 @@ struct ReportSentBar: View {
                     .frame(minWidth: 64)
                 }
             }
-            if bar.phase != .failed, let question = ReportSubtype.questionKey(for: bar.kind) {
-                Text(L10n.string(question))
-                    .koltarText(KoltarTypeScale.secondary)
-                    .foregroundStyle(KoltarColor.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                subtypes
+            if bar.offersChoices {
+                if let problem = bar.problem {
+                    Text(text(for: problem))
+                        .koltarText(KoltarTypeScale.secondary)
+                        .foregroundStyle(KoltarColor.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let question = ReportText.questionKey(for: bar.kind) {
+                    Text(L10n.string(question))
+                        .koltarText(KoltarTypeScale.secondary)
+                        .foregroundStyle(KoltarColor.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                choices
             }
             if bar.phase != .failed {
                 timer
@@ -133,24 +140,34 @@ struct ReportSentBar: View {
     }
 
     private var headline: String {
-        if bar.phase == .failed { return L10n.string("report.failed") }
-        let line = ReportText.sentLine(kind: bar.kind, road: bar.road)
+        if bar.phase == .failed, let problem = bar.problem { return text(for: problem) }
+        let line = ReportText.headline(for: bar)
         return L10n.format(line.key, line.arguments)
     }
 
-    /// Capsules for the subtypes. Two or three share the row; four make a two-by-two grid.
-    /// Labels wrap inside their capsule instead of being cut.
-    private var subtypes: some View {
-        let options = ReportSubtype.options(for: bar.kind)
-        let columns = Array(
-            repeating: GridItem(.flexible(), spacing: 8),
-            count: options.count == 4 ? 2 : max(options.count, 1)
-        )
+    /// error.report_cooldown names the time the next report is taken.
+    private func text(for problem: ReportFlowModel.Problem) -> String {
+        guard let retryAt = problem.retryAt else { return L10n.string(problem.key) }
+        let now = Date.now
+        return L10n.string(problem.key, ArrivalText.time(after: retryAt.timeIntervalSince(now), from: now, locale: locale))
+    }
+
+    /// Capsules for the chips. Two or three share the row, four make a two-by-two grid and
+    /// more go three to a row. Labels wrap inside their capsule instead of being cut.
+    private var choices: some View {
+        let options = bar.choices
+        let perRow = switch options.count {
+        case 4: 2
+        case 0...3: max(options.count, 1)
+        default: 3
+        }
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: perRow)
         return LazyVGrid(columns: columns, spacing: 8) {
-            ForEach(options) { subtype in
-                let chosen = bar.subtype == subtype
-                Button { model.choose(subtype) } label: {
-                    Text(SoftHyphenation.hyphenated(L10n.string(subtype.labelKey), locale: locale))
+            ForEach(options) { choice in
+                let chosen = bar.isChosen(choice)
+                let label = L10n.format(choice.labelKey, choice.labelArguments)
+                Button { model.choose(choice) } label: {
+                    Text(SoftHyphenation.hyphenated(label, locale: locale))
                         .koltarText(KoltarTypeScale.button)
                         .foregroundStyle(chosen ? Color(light: KoltarPalette.white.light, dark: KoltarPalette.koltar900.dark) : KoltarColor.ink)
                         .multilineTextAlignment(.center)
@@ -168,7 +185,7 @@ struct ReportSentBar: View {
                 }
                 .buttonStyle(.koltarPress)
                 .confirmPulse(trigger: model.refinedCount, peak: 1.06, isActive: chosen)
-                .accessibilityLabel(L10n.string(subtype.labelKey))
+                .accessibilityLabel(label)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }

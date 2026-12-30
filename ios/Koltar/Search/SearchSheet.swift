@@ -10,6 +10,8 @@ struct SearchSheet: View {
     let saved: SavedPlacesStore
     /// Set when the search picks the place for Home or Work.
     let choosing: SavedPlacesStore.Role?
+    /// True when the search picks a place to add to the favourites.
+    var addingFavourite = false
     let onChoose: (PlaceItem) -> Void
     let onShortcut: (SavedPlacesStore.Role) -> Void
 
@@ -35,12 +37,18 @@ struct SearchSheet: View {
         .animation(KoltarMotion.spring(KoltarSprings.snappy, reduceMotion: reduceMotion), value: model.phase)
     }
 
+    /// The line above the field when the search picks a place to save.
+    private var titleKey: String? {
+        if let choosing { return choosing.setKey }
+        return addingFavourite ? "ui.cd_add_place" : nil
+    }
+
     // MARK: Field
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let choosing {
-                Text(L10n.string(choosing.setKey))
+            if let titleKey {
+                Text(L10n.string(titleKey))
                     .koltarText(KoltarTypeScale.headline)
                     .foregroundStyle(KoltarColor.ink)
                     .padding(.horizontal, KoltarShape.contentInset)
@@ -108,7 +116,7 @@ struct SearchSheet: View {
         switch model.phase {
         case .recents:
             categories
-            if choosing == nil { shortcutRows }
+            if choosing == nil, !addingFavourite { shortcutRows }
             recentSection
         case .searching where model.results.isEmpty:
             statusRow(L10n.string("search.searching"), showsProgress: true)

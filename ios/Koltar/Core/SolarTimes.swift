@@ -1,7 +1,7 @@
 import Foundation
 
 /// Sunrise and sunset from the sunrise equation (solar elevation -0.833 degrees), accurate to a
-/// minute or two, which is all the Auto theme needs.
+/// minute or two.
 enum SolarTimes {
     struct Day: Equatable, Sendable {
         var sunrise: Date

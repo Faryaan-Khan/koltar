@@ -2,8 +2,8 @@
 
 SwiftUI app for iOS 26 and later, with Liquid Glass controls over a full-screen MapLibre map.
 Routing and turn-by-turn guidance come from [Ferrostar](https://github.com/stadiamaps/ferrostar)
-0.61.0 against Koltar's routing gateway (Valhalla); search, closures, route options and route
-error reasons come from the shared Kotlin module (`../shared`) as the `KoltarShared`
+0.61.0 against Koltar's routing gateway (Valhalla); search, closures, route options, route
+error reasons and reports come from the shared Kotlin module (`../shared`) as the `KoltarShared`
 XCFramework. The map styles and sprite come from the routing workspace (`../routing/tiles/style-draft`).
 
 ## Build
@@ -49,7 +49,7 @@ speed. Search for Mahébourg, pick the route and press Start.
 |---|---|
 | `Koltar/App` | App entry, `AppModel` (search to preview to guidance), theme and glass rules at the root |
 | `Koltar/Core` | Language, string lookup, formatting, settings, Home and Work, connectivity, sunset, hyphenation |
-| `Koltar/Shared` | The only file that imports `KoltarShared`, behind small protocols |
+| `Koltar/Shared` | The only folder that imports `KoltarShared`, behind small protocols: search, route options, closures and reports |
 | `Koltar/Theme` | Generated tokens, colour roles, type, motion, the four glass levels, icons and shared controls |
 | `Koltar/Location` | Location permission state |
 | `Koltar/Permission` | Location explanation screen |
@@ -57,8 +57,8 @@ speed. Search for Mahébourg, pick the route and press Start.
 | `Koltar/Search` | Search sheet and its view model |
 | `Koltar/Route` | Route sheet, route list, route reveal, view model and the Ferrostar route engine |
 | `Koltar/Navigation` | Turn-by-turn: instruction panel, speed, trip bar, Drive details, Sound, overview, arrival |
-| `Koltar/Report` | Report sheet, the Undo bar with subtypes, and the report flow behind `ReportSubmitting` |
-| `Koltar/Settings` | Menu panel, Settings, Map display, Voice and sound, Language, About and licences |
+| `Koltar/Report` | Report sheet, the Undo bar and its chips, and the report flow behind `ReportSubmitting` |
+| `Koltar/Settings` | Menu panel, Saved places, Settings, Map display, Voice and sound, Language, Help, About and licences |
 | `KoltarTests` | Swift Testing unit tests for the pure logic, view models and route parsing; the route tests read the gateway answer in `../routing/test/fixtures` |
 | `scripts` | `generate-tokens` and `import-icons` |
 
@@ -112,9 +112,17 @@ SF Symbol stand-in with the same meaning.
 
 ## Trying the report flow
 
-Reports go to the backend once driver sign-in is in place. Until then no sender is configured
-and Report is not shown. In Debug builds the launch argument `-KoltarPreviewReports YES` offers
-Report with a sender that keeps everything on the phone, to try the sheet and the Undo bar.
+The first tap on a badge sends the report with its type alone, through the shared
+`ReportQueue` (which applies the backend's rules on the phone and keeps reports made with no
+signal) and `ReportsService`. The Undo bar's chips come from `ReportSheet`, and each chip
+refines the report with `ReportsService.refine`; a queued report is refined once it has gone up.
+A closure offers "Towards" chips for the nearest town ahead and behind (`TowardsPlaces`), turned
+into a side by `ReportSheet.closureTowards`, and "Both directions".
+
+Release builds show Report once driver sign-in is in place: until then the driver credentials
+are empty and the backend refuses driver calls. Debug builds with endpoints configured send to
+the backend; the launch argument `-KoltarPreviewReports YES` uses a sender that keeps
+everything on the phone instead, to try the sheet and the Undo bar.
 
 ## Map tiles and style
 
