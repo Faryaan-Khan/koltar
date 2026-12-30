@@ -6,18 +6,25 @@ import Testing
 @MainActor
 final class FakeReportSender: ReportSubmitting {
     var fails = false
+    var receiptState: ReportReceipt.State = .sent
+    var refineError: (any Error)?
     private(set) var submitted: [ReportDraft] = []
-    private(set) var refined: [(ReportReceipt, ReportSubtype)] = []
+    private(set) var refined: [(receipt: ReportReceipt, subtype: String?, side: RoadSide?)] = []
     private(set) var withdrawn: [ReportReceipt] = []
+
+    func choices(for draft: ReportDraft) -> [ReportChoice] {
+        ReportChoice.previewChoices(for: draft.kind)
+    }
 
     func submit(_ draft: ReportDraft) async throws -> ReportReceipt {
         submitted.append(draft)
         if fails { throw URLError(.notConnectedToInternet) }
-        return ReportReceipt(id: "r\(submitted.count)")
+        return ReportReceipt(id: "r\(submitted.count)", state: receiptState)
     }
 
-    func refine(_ receipt: ReportReceipt, subtype: ReportSubtype) async throws {
-        refined.append((receipt, subtype))
+    func refine(_ receipt: ReportReceipt, subtype: String?, side: RoadSide?) async throws {
+        refined.append((receipt, subtype, side))
+        if let refineError { throw refineError }
     }
 
     func withdraw(_ receipt: ReportReceipt) async throws {
@@ -31,49 +38,137 @@ private func settle() async {
     for _ in 0..<20 { await Task.yield() }
 }
 
+private let here = Coordinate(latitude: -20.2400, longitude: 57.4900)
+
+private func fix(heading: Double? = nil, at coordinate: Coordinate = here) -> ReportFix {
+    ReportFix(coordinate: coordinate, accuracyMeters: 8, speedKph: 40, headingDegrees: heading, takenAt: .now)
+}
+
 @MainActor
 @Suite("Reporting")
 struct ReportFlowTests {
-    private let here = Coordinate(latitude: -20.2400, longitude: 57.4900)
+    private func choice(_ model: ReportFlowModel, _ key: String) throws -> ReportChoice {
+        try #require(model.bar?.choices.first { $0.labelKey == key })
+    }
 
     @Test("The bar shows at the first tap, before the server answers, then the report lands once")
     func sendsAtOnce() async {
         let sender = FakeReportSender()
         let model = ReportFlowModel(sender: sender, window: .seconds(60))
-        model.send(.jam, at: here, heading: 270, road: "M1")
+        model.send(.jam, fix: fix(heading: 270), road: "M1")
         #expect(model.bar?.phase == .sending)
         #expect(model.bar?.kind == .jam)
+        #expect(model.bar?.choices.map(\.labelKey) == ["sub_jam_moderate", "sub_jam_heavy", "sub_jam_standstill"])
         await settle()
         #expect(model.bar?.phase == .sent)
         #expect(model.landedCount == 1)
         #expect(sender.submitted.map(\.kind) == [.jam])
         #expect(sender.submitted.first?.headingDegrees == 270)
+        #expect(sender.submitted.first?.fix.accuracyMeters == 8)
     }
 
-    @Test("A subtype chosen before the answer is sent once the report has a receipt")
-    func refinesAfterReceipt() async {
+    @Test("A chip chosen before the answer is sent once the report has a receipt")
+    func refinesAfterReceipt() async throws {
         let sender = FakeReportSender()
         let model = ReportFlowModel(sender: sender, window: .seconds(60))
-        model.send(.hazard, at: here, heading: nil, road: nil)
-        model.choose(.hazardPothole)
-        #expect(model.bar?.subtype == .hazardPothole)
+        model.send(.hazard, fix: fix(), road: nil)
+        let pothole = try choice(model, "sub_haz_pothole")
+        model.choose(pothole)
+        #expect(model.bar?.subtypeChoice == pothole)
         #expect(model.refinedCount == 1)
+        #expect(sender.refined.isEmpty)
         await settle()
-        #expect(sender.refined.map { $0.1 } == [.hazardPothole])
-        model.choose(.jamHeavy)
-        #expect(model.bar?.subtype == .hazardPothole)
+        #expect(sender.refined.count == 1)
+        #expect(sender.refined.first?.subtype == "pothole")
+        #expect(sender.refined.first?.side == nil)
+        // A chip of another report is ignored.
+        model.choose(ReportChoice(labelKey: "sub_jam_heavy", subtype: "heavy"))
+        #expect(model.bar?.subtypeChoice == pothole)
+    }
+
+    @Test("A side chip keeps the subtype chosen before, and both go in the refinement")
+    func subtypeAndSide() async throws {
+        let sender = FakeReportSender()
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.accident, fix: fix(), road: "M2")
+        await settle()
+        let major = try choice(model, "sub_acc_major")
+        let otherSide = try choice(model, "sub_acc_other")
+        model.choose(major)
+        model.choose(otherSide)
+        #expect(model.bar?.isChosen(major) == true)
+        #expect(model.bar?.isChosen(otherSide) == true)
+        await settle()
+        #expect(sender.refined.last?.subtype == "major")
+        #expect(sender.refined.last?.side == .otherSide)
+    }
+
+    @Test("Both directions sends side both and the bar says the road is closed both ways")
+    func closureBoth() async throws {
+        let sender = FakeReportSender()
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.closed, fix: fix(heading: 0), road: "A1")
+        await settle()
+        let both = try choice(model, "cl_both")
+        model.choose(both)
+        await settle()
+        #expect(sender.refined.last?.side == .both)
+        let bar = try #require(model.bar)
+        #expect(ReportText.headline(for: bar).key == "cl_both_sent")
+    }
+
+    @Test("A refusal from the server shows its error line on the bar")
+    func refineError() async throws {
+        let sender = FakeReportSender()
+        sender.refineError = CodedError(code: "edit_window_closed")
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.police, fix: fix(), road: nil)
+        await settle()
+        let otherSide = try choice(model, "sub_police_other")
+        model.choose(otherSide)
+        await settle()
+        #expect(model.bar?.problem?.key == "error.edit_window_closed")
+        #expect(model.bar?.phase == .sent)
+    }
+
+    @Test("A queued report keeps its chips; a merged one offers none")
+    func queuedAndMerged() async throws {
+        let sender = FakeReportSender()
+        sender.receiptState = .queued
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.jam, fix: fix(), road: nil)
+        await settle()
+        #expect(model.bar?.phase == .queued)
+        #expect(model.bar?.offersChoices == true)
+        let queuedBar = try #require(model.bar)
+        #expect(ReportText.headline(for: queuedBar).key == "report_queued")
+        let heavy = try choice(model, "sub_jam_heavy")
+        model.choose(heavy)
+        await settle()
+        #expect(sender.refined.last?.subtype == "heavy")
+
+        sender.receiptState = .merged
+        model.send(.flood, fix: fix(), road: nil)
+        await settle()
+        #expect(model.bar?.phase == .merged)
+        #expect(model.bar?.offersChoices == false)
+        let before = sender.refined.count
+        let water = try choice(model, "sub_flood_water")
+        model.choose(water)
+        await settle()
+        #expect(sender.refined.count == before)
     }
 
     @Test("One tap sends the report with no subtype; nothing follows when none is chosen")
     func oneTapNoSubtype() async {
         let sender = FakeReportSender()
         let model = ReportFlowModel(sender: sender, window: .seconds(60))
-        model.send(.police, at: here, heading: 90, road: "M2")
+        model.send(.police, fix: fix(heading: 90), road: "M2")
         await settle()
         #expect(sender.submitted.count == 1)
         #expect(sender.submitted.first?.kind == .police)
         #expect(model.bar?.phase == .sent)
-        #expect(model.bar?.subtype == nil)
+        #expect(model.bar?.subtypeChoice == nil && model.bar?.sideChoice == nil)
         model.expire()
         await settle()
         #expect(model.bar == nil)
@@ -85,7 +180,7 @@ struct ReportFlowTests {
     func undo() async {
         let sender = FakeReportSender()
         let model = ReportFlowModel(sender: sender, window: .seconds(60))
-        model.send(.police, at: here, heading: nil, road: "A1")
+        model.send(.police, fix: fix(), road: "A1")
         await settle()
         model.undo()
         #expect(model.bar == nil)
@@ -98,15 +193,18 @@ struct ReportFlowTests {
         let sender = FakeReportSender()
         sender.fails = true
         let model = ReportFlowModel(sender: sender, window: .seconds(60))
-        model.send(.flood, at: here, heading: nil, road: nil)
+        model.send(.flood, fix: fix(), road: nil)
         await settle()
         #expect(model.bar?.phase == .failed)
+        #expect(model.bar?.problem?.key == "error.no_connection")
+        #expect(model.bar?.offersChoices == false)
         model.expire()
         #expect(model.bar?.phase == .failed)
         sender.fails = false
         model.retry()
         await settle()
         #expect(model.bar?.phase == .sent)
+        #expect(model.bar?.problem == nil)
         #expect(sender.submitted.count == 2)
     }
 
@@ -114,7 +212,7 @@ struct ReportFlowTests {
     func expires() async throws {
         let sender = FakeReportSender()
         let model = ReportFlowModel(sender: sender, window: .milliseconds(50))
-        model.send(.accident, at: here, heading: nil, road: nil)
+        model.send(.accident, fix: fix(), road: nil)
         try await Task.sleep(for: .milliseconds(300))
         #expect(model.bar == nil)
     }
@@ -129,14 +227,71 @@ struct ReportFlowTests {
         #expect(ReportText.sentLine(kind: .signal, road: "M1") == ("sent_signal", []))
     }
 
-    @Test("Subtypes per report, two to four choices, none for closures and lights")
-    func subtypes() {
-        #expect(ReportSubtype.options(for: .jam).count == 3)
-        #expect(ReportSubtype.options(for: .police).count == 2)
-        #expect(ReportSubtype.options(for: .hazard).count == 4)
-        #expect(ReportSubtype.options(for: .closed).isEmpty)
-        #expect(ReportSubtype.questionKey(for: .signal) == nil)
+    @Test("Each report but the broken light asks a question")
+    func questions() {
+        #expect(ReportText.questionKey(for: .closed) == "ui.cl_q")
+        #expect(ReportText.questionKey(for: .signal) == nil)
         #expect(ReportKind.allCases.count == 7)
+    }
+
+    @Test("Errors become their error line; a wait names its time, and unknown ones the general line")
+    func problems() {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(ReportText.problem(for: CodedError(code: "report_cooldown", retryAt: at)) == .init(key: "error.report_cooldown", retryAt: at))
+        #expect(ReportText.problem(for: CodedError(code: "report_cooldown")).key == "error.rate_limited")
+        #expect(ReportText.problem(for: CodedError(code: "not_report_owner")).key == "error.not_report_owner")
+        #expect(ReportText.problem(for: CodedError(code: "no_such_code")).key == "report.failed")
+    }
+}
+
+@Suite("Closure directions")
+struct TowardsPlacesTests {
+    /// On the motorway between Rose-Hill and Moka, near Ébène.
+    private let ebene = Coordinate(latitude: -20.2440, longitude: 57.4890)
+
+    @Test("Heading south picks the nearest town ahead and the nearest behind")
+    func aheadAndBehind() {
+        let picks = TowardsPlaces.pick(from: ebene, heading: 180)
+        #expect(picks.map(\.name) == ["Quatre Bornes", "Moka"])
+        #expect(TowardsPlaces.angle(between: picks[0].bearingDegrees, and: 180) <= TowardsPlaces.coneDegrees)
+        #expect(TowardsPlaces.angle(between: picks[1].bearingDegrees, and: 0) <= TowardsPlaces.coneDegrees)
+    }
+
+    @Test("No heading, or a place off both islands, gives no town")
+    func unknown() {
+        #expect(TowardsPlaces.pick(from: ebene, heading: nil).isEmpty)
+        #expect(TowardsPlaces.pick(from: Coordinate(latitude: -4.6, longitude: 55.45), heading: 0).isEmpty)
+    }
+
+    @Test("Rodrigues names only its own towns")
+    func rodrigues() {
+        let picks = TowardsPlaces.pick(from: Coordinate(latitude: -19.7000, longitude: 63.4000), heading: 45)
+        #expect(picks.map(\.name) == ["Port Mathurin", "La Ferme"])
+    }
+
+    @Test("Bearings run clockwise from north and angles fold to 0...180")
+    func bearings() {
+        let origin = Coordinate(latitude: -20.2, longitude: 57.5)
+        #expect(abs(TowardsPlaces.bearing(from: origin, to: Coordinate(latitude: -20.1, longitude: 57.5))) < 0.01)
+        #expect(abs(TowardsPlaces.bearing(from: origin, to: Coordinate(latitude: -20.2, longitude: 57.6)) - 90) < 0.1)
+        #expect(abs(TowardsPlaces.bearing(from: origin, to: Coordinate(latitude: -20.3, longitude: 57.5)) - 180) < 0.01)
+        #expect(TowardsPlaces.angle(between: 350, and: 10) == 20)
+        #expect(TowardsPlaces.angle(between: 90, and: 270) == 180)
+    }
+
+    @Test("The route gives the heading at the nearest point when the phone has no course")
+    func routeHeading() throws {
+        let line = [
+            Coordinate(latitude: -20.20, longitude: 57.50),
+            Coordinate(latitude: -20.20, longitude: 57.50),
+            Coordinate(latitude: -20.30, longitude: 57.50),
+            Coordinate(latitude: -20.30, longitude: 57.60),
+        ]
+        let south = try #require(TowardsPlaces.heading(along: line, near: Coordinate(latitude: -20.21, longitude: 57.50)))
+        #expect(abs(south - 180) < 0.01)
+        let east = try #require(TowardsPlaces.heading(along: line, near: Coordinate(latitude: -20.30, longitude: 57.59)))
+        #expect(abs(east - 90) < 0.1)
+        #expect(TowardsPlaces.heading(along: [line[0]], near: line[0]) == nil)
     }
 }
 

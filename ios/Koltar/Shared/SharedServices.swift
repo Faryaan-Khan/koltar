@@ -44,14 +44,19 @@ protocol ClosuresProviding: AnyObject {
 final class SharedServices: PlaceSearching, RouteOptionsProviding, ClosuresProviding {
     private let koltar: Koltar
 
+    /// Sends reports and refines them from the Undo bar.
+    let reportSender: SharedReportSender
+
     init(config: AppConfig) {
         koltar = Koltar(
             config: KoltarConfig(
                 apiUrl: config.apiURL.absoluteString,
                 routingUrl: config.routingURL.absoluteString,
                 searchUrl: config.searchURL.absoluteString
-            )
+            ),
+            credentials: SignedOutDriverCredentials()
         )
+        reportSender = SharedReportSender(reports: koltar.reports)
     }
 
     func search(_ text: String, language: KoltarLanguage, near: Coordinate?) async throws -> [PlaceItem] {
@@ -100,10 +105,13 @@ final class SharedServices: PlaceSearching, RouteOptionsProviding, ClosuresProvi
         return RouteError.companion.parse(body: text)?.stringKey ?? "route.failed"
     }
 
-    /// Turns a KoltarException into a CodedError so the UI can show `error.<code>`.
-    private static func translate(_ error: any Error) -> any Error {
+    /// Turns a KoltarException into a CodedError so the UI can show `error.<code>`, with the
+    /// time a throttled request would be taken again.
+    static func translate(_ error: any Error) -> any Error {
         if let kotlin = (error as NSError).kotlinException as? KoltarException {
-            return CodedError(code: kotlin.code)
+            let nowMs = Int64((Date().timeIntervalSince1970 * 1_000).rounded())
+            let retryAt = kotlin.retryAtOrNull(nowMs: nowMs).map { Date(timeIntervalSince1970: Double($0.int64Value) / 1_000) }
+            return CodedError(code: kotlin.code, retryAt: retryAt)
         }
         return error
     }

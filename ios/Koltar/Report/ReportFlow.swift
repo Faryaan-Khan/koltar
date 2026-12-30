@@ -1,84 +1,91 @@
 import Foundation
 import Observation
 
-/// The detail a driver can add on the Undo bar after a report has gone.
-enum ReportSubtype: String, Sendable, CaseIterable, Identifiable {
-    case jamModerate, jamHeavy, jamStandstill
-    case policeMySide, policeOtherSide
-    case accidentMinor, accidentMajor, accidentOtherSide
-    case floodWater, floodImpassable
-    case hazardObject, hazardPothole, hazardVehicle, hazardAnimal
-
-    var id: String { rawValue }
-
-    var labelKey: String {
-        switch self {
-        case .jamModerate: "sub_jam_moderate"
-        case .jamHeavy: "sub_jam_heavy"
-        case .jamStandstill: "sub_jam_standstill"
-        case .policeMySide: "sub_police_mine"
-        case .policeOtherSide: "sub_police_other"
-        case .accidentMinor: "sub_acc_minor"
-        case .accidentMajor: "sub_acc_major"
-        case .accidentOtherSide: "sub_acc_other"
-        case .floodWater: "sub_flood_water"
-        case .floodImpassable: "sub_flood_impassable"
-        case .hazardObject: "sub_haz_object"
-        case .hazardPothole: "sub_haz_pothole"
-        case .hazardVehicle: "sub_haz_vehicle"
-        case .hazardAnimal: "sub_haz_animal"
-        }
-    }
-
-    /// The choices offered for a report, in the bar's order. Closures and broken lights have none.
-    static func options(for kind: ReportKind) -> [ReportSubtype] {
-        switch kind {
-        case .jam: [.jamModerate, .jamHeavy, .jamStandstill]
-        case .police: [.policeMySide, .policeOtherSide]
-        case .accident: [.accidentMinor, .accidentMajor, .accidentOtherSide]
-        case .flood: [.floodWater, .floodImpassable]
-        case .hazard: [.hazardObject, .hazardPothole, .hazardVehicle, .hazardAnimal]
-        case .closed, .signal: []
-        }
-    }
-
-    /// The question above the choices.
-    static func questionKey(for kind: ReportKind) -> String? {
-        switch kind {
-        case .jam: "q_jam"
-        case .police: "q_police"
-        case .accident: "q_accident"
-        case .flood: "q_flood"
-        case .hazard: "q_hazard"
-        case .closed, .signal: nil
-        }
-    }
+/// Which carriageway a report is on, by the backend's wire ids.
+enum RoadSide: String, Sendable, Hashable {
+    case mySide = "my_side"
+    case otherSide = "other_side"
+    /// Closures only: the whole road.
+    case both
 }
 
-/// A report as the phone sends it: what, where, and which way the car was heading.
+/// One chip on the Undo bar: its label and what it changes on the report already sent.
+struct ReportChoice: Sendable, Hashable, Identifiable {
+    /// String key of the label.
+    var labelKey: String
+    /// Text for the label's placeholders ("Towards {place}").
+    var labelArguments: [String]
+    /// Backend subtype id, or nil when the chip only picks a side.
+    var subtype: String?
+    var side: RoadSide?
+    /// The bar's line once this chip is chosen, when the chip has its own ("Road closed in both directions").
+    var confirmationKey: String?
+
+    init(labelKey: String, labelArguments: [String] = [], subtype: String? = nil, side: RoadSide? = nil, confirmationKey: String? = nil) {
+        self.labelKey = labelKey
+        self.labelArguments = labelArguments
+        self.subtype = subtype
+        self.side = side
+        self.confirmationKey = confirmationKey
+    }
+
+    var id: String { ([labelKey] + labelArguments).joined(separator: "\u{1F}") }
+}
+
+/// The phone's position when Report was tapped. The report goes out with it, so the server
+/// can check where and when it was made.
+struct ReportFix: Sendable, Equatable {
+    var coordinate: Coordinate
+    /// Horizontal accuracy in metres.
+    var accuracyMeters: Double
+    var speedKph: Double?
+    /// Direction of travel in degrees, when the phone or the route gives one.
+    var headingDegrees: Double?
+    var takenAt: Date
+}
+
+/// A report as the phone sends it: what, and the fix taken when the badge was tapped.
 struct ReportDraft: Sendable, Equatable {
     var kind: ReportKind
-    var coordinate: Coordinate
-    var headingDegrees: Double?
+    var fix: ReportFix
     var createdAt: Date
+
+    var coordinate: Coordinate { fix.coordinate }
+    var headingDegrees: Double? { fix.headingDegrees }
 }
 
-/// The server's handle on a sent report, used to refine or withdraw it.
+/// The handle on a report once it has left the bar, used to refine or withdraw it.
 struct ReportReceipt: Sendable, Hashable {
+    enum State: Sendable, Hashable {
+        /// The server has it and it can still be refined.
+        case sent
+        /// No signal yet; it goes up, with what was chosen, when the phone is back online.
+        case queued
+        /// Counted as a confirmation of another driver's report, which only that driver can change.
+        case merged
+    }
+
     var id: String
+    var state: State = .sent
 }
 
-/// Sends reports. The app wires this to the shared module's ReportsService once driver
-/// credentials are in place; until then no sender is configured and Report is not offered.
+/// Sends reports and builds the Undo bar's chips. Backed by the shared module's ReportQueue and
+/// ReportsService; tests and previews use their own.
 @MainActor
 protocol ReportSubmitting: AnyObject {
+    /// The chips for a report about to be sent, in the bar's order. Empty when it has none.
+    func choices(for draft: ReportDraft) -> [ReportChoice]
+    /// Sends the report with its type alone.
     func submit(_ draft: ReportDraft) async throws -> ReportReceipt
-    func refine(_ receipt: ReportReceipt, subtype: ReportSubtype) async throws
+    /// Sets the subtype and/or the side; nil keeps the current value. A queued report is
+    /// refined once it has gone up.
+    func refine(_ receipt: ReportReceipt, subtype: String?, side: RoadSide?) async throws
     func withdraw(_ receipt: ReportReceipt) async throws
 }
 
-/// The sentence on the Undo bar: "Traffic jam reported on M1." with the road when it is known.
+/// Texts on the Undo bar.
 enum ReportText {
+    /// "Traffic jam reported on M1." with the road when it is known.
     static func sentLine(kind: ReportKind, road: String?) -> (key: String, arguments: [String]) {
         let base: String
         switch kind {
@@ -91,27 +98,97 @@ enum ReportText {
         }
         return (RoadName.key(base, for: road), [road])
     }
+
+    /// The question above the chips.
+    static func questionKey(for kind: ReportKind) -> String? {
+        switch kind {
+        case .jam: "q_jam"
+        case .police: "q_police"
+        case .accident: "q_accident"
+        case .flood: "q_flood"
+        case .hazard: "q_hazard"
+        case .closed: "ui.cl_q"
+        case .signal: nil
+        }
+    }
+
+    /// The bar's first line while the report is going or has gone.
+    static func headline(for bar: ReportFlowModel.Bar) -> (key: String, arguments: [String]) {
+        switch bar.phase {
+        case .merged: return ("report.merged", [])
+        case .queued: return ("report_queued", [])
+        case .failed: return (bar.problem?.key ?? "report.failed", [])
+        case .sending, .sent:
+            if let key = bar.sideChoice?.confirmationKey ?? bar.subtypeChoice?.confirmationKey {
+                return (key, [])
+            }
+            return sentLine(kind: bar.kind, road: bar.road)
+        }
+    }
+
+    /// What to say about a failed send or refinement: `error.<code>` when the code is known,
+    /// otherwise the general line for a report that did not go.
+    static func problem(for error: any Error) -> ReportFlowModel.Problem {
+        let key = ErrorMessage.key(for: error)
+        let retryAt = (error as? CodedError)?.retryAt
+        switch key {
+        case "error.unknown":
+            return .init(key: "report.failed")
+        case "error.report_cooldown":
+            // The line names the time the next report is taken; without it, say why only.
+            guard let retryAt else { return .init(key: "error.rate_limited") }
+            return .init(key: key, retryAt: retryAt)
+        default:
+            return .init(key: key)
+        }
+    }
 }
 
-/// From the first tap on a badge to the end of the Undo window. The report goes at once; the
-/// bar shows straight away, before the server answers, and a subtype chosen there refines it.
+/// From the first tap on a badge to the end of the Undo window. The report goes at once with
+/// its type alone; the bar shows straight away, before the server answers, and each chip
+/// chosen there refines it.
 @MainActor
 @Observable
 final class ReportFlowModel {
     enum Phase: Equatable {
         case sending
         case sent
+        /// Saved on the phone until there is signal.
+        case queued
+        /// Counted as a confirmation of another driver's report; nothing to refine.
+        case merged
         /// The server did not take it; the bar becomes a retry line.
         case failed
+    }
+
+    /// A failed send or refinement, as a string key. `retryAt` fills the time in
+    /// error.report_cooldown.
+    struct Problem: Equatable, Sendable {
+        var key: String
+        var retryAt: Date?
     }
 
     struct Bar: Equatable {
         var kind: ReportKind
         var road: String?
         var phase: Phase
-        var subtype: ReportSubtype?
+        /// The chips offered, in order.
+        var choices: [ReportChoice]
+        /// The last chip chosen that sets a subtype, and the last that sets a side.
+        var subtypeChoice: ReportChoice?
+        var sideChoice: ReportChoice?
+        var problem: Problem?
         /// When the Undo window started, for the timer drawn on the bar.
         var shownAt: Date
+
+        func isChosen(_ choice: ReportChoice) -> Bool {
+            choice == subtypeChoice || choice == sideChoice
+        }
+
+        /// Chips are offered while the report can still change: not after a failure or a merge.
+        var offersChoices: Bool {
+            !choices.isEmpty && phase != .failed && phase != .merged
+        }
     }
 
     static let undoWindow: Duration = .seconds(5)
@@ -119,7 +196,7 @@ final class ReportFlowModel {
     private(set) var bar: Bar?
     /// Bumped when a report lands, so the Report button and the pin pulse once.
     private(set) var landedCount = 0
-    /// Bumped when a subtype is chosen, so the chosen capsule pulses once.
+    /// Bumped when a chip is chosen, so the chosen capsule pulses once.
     private(set) var refinedCount = 0
 
     @ObservationIgnored private let sender: ReportSubmitting
@@ -136,24 +213,27 @@ final class ReportFlowModel {
         self.now = now
     }
 
-    /// Sends a report of `kind` at the car's position. The bar shows at once.
-    func send(_ kind: ReportKind, at coordinate: Coordinate, heading: Double?, road: String?) {
+    /// Sends a report of `kind` from `fix`. The bar shows at once.
+    func send(_ kind: ReportKind, fix: ReportFix, road: String?) {
         generation += 1
-        let draft = ReportDraft(kind: kind, coordinate: coordinate, headingDegrees: heading, createdAt: now())
+        let draft = ReportDraft(kind: kind, fix: fix, createdAt: now())
         self.draft = draft
         receipt = nil
-        bar = Bar(kind: kind, road: road, phase: .sending, subtype: nil, shownAt: now())
+        bar = Bar(kind: kind, road: road, phase: .sending, choices: sender.choices(for: draft), shownAt: now())
         restartTimer()
         submit(draft, generation: generation)
     }
 
-    /// Refines the report on the bar. Sent as soon as the report has a receipt.
-    func choose(_ subtype: ReportSubtype) {
-        guard var bar, ReportSubtype.options(for: bar.kind).contains(subtype) else { return }
-        bar.subtype = subtype
+    /// Refines the report on the bar with a chip. Sent as soon as the report has a receipt;
+    /// a subtype chip keeps the side chosen before, and the other way round.
+    func choose(_ choice: ReportChoice) {
+        guard var bar, bar.offersChoices, bar.choices.contains(choice) else { return }
+        if choice.subtype != nil { bar.subtypeChoice = choice }
+        if choice.side != nil { bar.sideChoice = choice }
+        bar.problem = nil
         self.bar = bar
         refinedCount += 1
-        if let receipt { refine(receipt, subtype) }
+        if let receipt { refine(receipt, generation: generation) }
     }
 
     /// Takes the report back and closes the bar.
@@ -170,6 +250,7 @@ final class ReportFlowModel {
         guard let draft, bar?.phase == .failed else { return }
         generation += 1
         bar?.phase = .sending
+        bar?.problem = nil
         bar?.shownAt = now()
         restartTimer()
         submit(draft, generation: generation)
@@ -196,19 +277,37 @@ final class ReportFlowModel {
                 let receipt = try await sender.submit(draft)
                 guard generation == self.generation else { return }
                 self.receipt = receipt
-                bar?.phase = .sent
+                switch receipt.state {
+                case .sent: bar?.phase = .sent
+                case .queued: bar?.phase = .queued
+                case .merged: bar?.phase = .merged
+                }
                 landedCount += 1
-                if let subtype = bar?.subtype { refine(receipt, subtype) }
+                if receipt.state != .merged, bar?.subtypeChoice != nil || bar?.sideChoice != nil {
+                    refine(receipt, generation: generation)
+                }
             } catch {
                 guard generation == self.generation else { return }
                 bar?.phase = .failed
+                bar?.problem = ReportText.problem(for: error)
                 timer?.cancel()
             }
         }
     }
 
-    private func refine(_ receipt: ReportReceipt, _ subtype: ReportSubtype) {
-        Task { try? await sender.refine(receipt, subtype: subtype) }
+    /// Sends everything chosen so far in one refinement.
+    private func refine(_ receipt: ReportReceipt, generation: Int) {
+        guard receipt.state != .merged, let bar else { return }
+        let subtype = bar.subtypeChoice?.subtype
+        let side = bar.sideChoice?.side
+        Task {
+            do {
+                try await sender.refine(receipt, subtype: subtype, side: side)
+            } catch {
+                guard generation == self.generation else { return }
+                self.bar?.problem = ReportText.problem(for: error)
+            }
+        }
     }
 
     private func restartTimer() {
@@ -229,14 +328,47 @@ final class ReportFlowModel {
 final class PreviewReportSender: ReportSubmitting {
     private var count = 0
 
+    func choices(for draft: ReportDraft) -> [ReportChoice] {
+        ReportChoice.previewChoices(for: draft.kind)
+    }
+
     func submit(_ draft: ReportDraft) async throws -> ReportReceipt {
         try await Task.sleep(for: .milliseconds(300))
         count += 1
         return ReportReceipt(id: "preview-\(count)")
     }
 
-    func refine(_: ReportReceipt, subtype _: ReportSubtype) async throws {}
+    func refine(_: ReportReceipt, subtype _: String?, side _: RoadSide?) async throws {}
 
     func withdraw(_: ReportReceipt) async throws {}
+}
+
+extension ReportChoice {
+    /// The chips the backend's sheet mapping gives, written out for previews.
+    static func previewChoices(for kind: ReportKind) -> [ReportChoice] {
+        switch kind {
+        case .jam:
+            [.init(labelKey: "sub_jam_moderate", subtype: "moderate"), .init(labelKey: "sub_jam_heavy", subtype: "heavy"),
+             .init(labelKey: "sub_jam_standstill", subtype: "standstill")]
+        case .police:
+            [.init(labelKey: "sub_police_mine", side: .mySide), .init(labelKey: "sub_police_other", side: .otherSide)]
+        case .accident:
+            [.init(labelKey: "sub_acc_minor", subtype: "minor"), .init(labelKey: "sub_acc_major", subtype: "major"),
+             .init(labelKey: "sub_acc_other", side: .otherSide)]
+        case .flood:
+            [.init(labelKey: "sub_flood_water", subtype: "passable"), .init(labelKey: "sub_flood_impassable", subtype: "impassable")]
+        case .hazard:
+            [.init(labelKey: "sub_haz_object", subtype: "object"), .init(labelKey: "sub_haz_pothole", subtype: "pothole"),
+             .init(labelKey: "sub_haz_vehicle", subtype: "stopped_vehicle"), .init(labelKey: "sub_haz_animal", subtype: "animal"),
+             .init(labelKey: "sub_haz_fog", subtype: "fog"), .init(labelKey: "sub_haz_slippery", subtype: "slippery"),
+             .init(labelKey: "sub_haz_lane", subtype: "blocked_lane")]
+        case .closed:
+            [.init(labelKey: "cl_towards", labelArguments: ["Curepipe"], side: .mySide),
+             .init(labelKey: "cl_towards", labelArguments: ["Port Louis"], side: .otherSide),
+             .init(labelKey: "cl_both", side: .both, confirmationKey: "cl_both_sent")]
+        case .signal:
+            []
+        }
+    }
 }
 #endif

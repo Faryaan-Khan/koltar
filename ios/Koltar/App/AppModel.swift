@@ -57,15 +57,23 @@ final class AppModel {
         self.settings = settings
         language = settings.languageOverride ?? .system
         L10n.use(settings.languageOverride)
-        shared = SharedServices(config: config)
+        let shared = SharedServices(config: config)
+        self.shared = shared
         #if DEBUG
         // Launch argument "-KoltarSimulatedDrive YES" drives a simulated car from Port Louis.
         simulateDrive = defaults.bool(forKey: "KoltarSimulatedDrive")
         // Launch argument "-KoltarPreviewReports YES" offers Report with a sender that keeps
-        // everything on the phone.
-        reports = defaults.bool(forKey: "KoltarPreviewReports") ? ReportFlowModel(sender: PreviewReportSender()) : nil
+        // everything on the phone; otherwise Report goes to the backend when one is configured.
+        if defaults.bool(forKey: "KoltarPreviewReports") {
+            reports = ReportFlowModel(sender: PreviewReportSender())
+        } else if !config.usesPlaceholders {
+            reports = ReportFlowModel(sender: shared.reportSender)
+        } else {
+            reports = nil
+        }
         #else
         simulateDrive = false
+        // Release builds offer Report once driver sign-in gives the backend its tokens.
         reports = nil
         #endif
     }
@@ -253,20 +261,43 @@ final class AppModel {
 
     // MARK: Reports
 
-    /// Sends a report at the car's position, with the road it is on when known.
+    /// Sends a report from the car's latest fix, with the road it is on when known.
     func report(_ kind: ReportKind) {
         guard let reports else { return }
-        guard let position = currentCoordinate else {
+        guard let fix = reportFix() else {
             notice = "nogps_report_needs_fix"
             return
         }
-        let location = engine?.navigationState?.preferredUserLocation
-        reports.send(
-            kind,
-            at: position,
-            heading: location?.courseOverGround.map { Double($0.degrees) },
-            road: engine?.navigationState?.currentRoadName
-        )
+        reports.send(kind, fix: fix, road: engine?.navigationState?.currentRoadName)
+    }
+
+    /// The fix a report goes out with: the engine's last position, else the last one iOS has.
+    /// The heading comes from the course, or from the route when the phone gives none.
+    private func reportFix() -> ReportFix? {
+        var fix: ReportFix
+        if let location = engine?.locationProvider.lastLocation ?? engine?.navigationState?.preferredUserLocation {
+            fix = ReportFix(
+                coordinate: Coordinate(latitude: location.coordinates.lat, longitude: location.coordinates.lng),
+                accuracyMeters: location.horizontalAccuracy,
+                speedKph: location.speed.map { $0.value * 3.6 },
+                headingDegrees: location.courseOverGround.map { Double($0.degrees) },
+                takenAt: location.timestamp
+            )
+        } else if let location = permission.lastLocation, location.horizontalAccuracy >= 0 {
+            fix = ReportFix(
+                coordinate: Coordinate(location.coordinate),
+                accuracyMeters: location.horizontalAccuracy,
+                speedKph: location.speed >= 0 ? location.speed * 3.6 : nil,
+                headingDegrees: location.course >= 0 ? location.course : nil,
+                takenAt: location.timestamp
+            )
+        } else {
+            return nil
+        }
+        if fix.headingDegrees == nil, isNavigating, let line = preview?.selected?.coordinates {
+            fix.headingDegrees = TowardsPlaces.heading(along: line, near: fix.coordinate)
+        }
+        return fix
     }
 }
 

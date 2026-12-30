@@ -28,4 +28,11 @@ enum ErrorMessage {
 /// An error with a stable code from the backend or the shared module.
 struct CodedError: Error, Equatable, Sendable {
     var code: String
+    /// When the same request would be taken again, for waits such as report_cooldown.
+    var retryAt: Date?
+
+    init(code: String, retryAt: Date? = nil) {
+        self.code = code
+        self.retryAt = retryAt
+    }
 }
