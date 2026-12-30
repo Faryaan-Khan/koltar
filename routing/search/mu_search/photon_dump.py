@@ -1,17 +1,23 @@
 """Write ``data/aliases.json`` as Photon JSON dump records, so Photon can index them.
 
 Photon imports places from a dump in concatenated JSON (one object per line):
-a ``NominatimDumpFile`` header, then ``Place`` objects. Upstream publishes the
-Mauritius data in that format; appending these lines to it before the import
-makes every alias a place of its own, found by a plain ``/api?q=jumbo``.
+one ``NominatimDumpFile`` header first, then ``Place`` objects. Upstream
+publishes the OSM data in that format; appending these lines after it, before
+the import, makes every alias a place of its own, found by a plain
+``/api?q=jumbo``.
 
     cd search && python3 -m mu_search.photon_dump ../data/aliases.json build/aliases.jsonl
 
 Records follow Photon's dump specification 0.1.0 (docs/json-dump-format-0.1.0.md
-in the Photon repository): ``content`` is an array of place objects, each with
-a ``centroid`` of ``[lon, lat]``, a ``name`` dictionary using OSM name keys and
-``categories`` of dot-separated labels. ``--header`` adds the file header for
-a dump made of aliases alone.
+in the Photon repository), which Photon 1.x reads: ``content`` is an array of
+place objects, each with a ``centroid`` of ``[lon, lat]``, a ``name``
+dictionary using OSM name keys and ``categories`` of dot-separated labels.
+``place_id`` keeps to letters, digits, ``-`` and ``_``, at most 60 characters,
+which Photon checks.
+
+The specification allows only one header per file, as the first object, so the
+lines written for appending carry none. ``--header`` adds one for a dump made
+of aliases alone.
 """
 
 from __future__ import annotations
@@ -31,6 +37,8 @@ OBJECT_TYPE = "X"  # not an OSM object: one of the project's own names
 # names people type come near the top.
 IMPORTANCE = 0.6
 _LABEL = re.compile(r"[^a-zA-Z0-9_-]+")
+# Photon refuses a string place_id outside this pattern.
+_PLACE_ID = re.compile(r"[0-9a-zA-Z_-]{1,60}")
 
 
 def _label(text: str) -> str:
@@ -43,6 +51,12 @@ def header(generated_at: dt.datetime | None = None) -> dict:
         "type": "NominatimDumpFile",
         "content": {"version": DUMP_VERSION, "generator": "koltar-aliases", "data_timestamp": stamp},
     }
+
+
+def place_id(entry_id: str, index: int) -> str:
+    """``koltar-<id>``, or ``koltar_<index>`` when the id would not pass Photon's check."""
+    candidate = f"koltar-{entry_id}"
+    return candidate if _PLACE_ID.fullmatch(candidate) else f"koltar_{index}"
 
 
 def place_record(entry: dict, index: int) -> dict:
@@ -59,7 +73,7 @@ def place_record(entry: dict, index: int) -> dict:
     return {
         "type": "Place",
         "content": [{
-            "place_id": f"koltar-{entry['id']}",
+            "place_id": place_id(str(entry["id"]), index),
             "object_type": OBJECT_TYPE,
             "object_id": index,
             "osm_key": "koltar",
