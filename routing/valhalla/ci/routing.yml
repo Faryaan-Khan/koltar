@@ -1,0 +1,33 @@
+# Routing engine tests. Copy to .github/workflows/routing.yml.
+name: routing
+
+on:
+  push:
+    paths: ["valhalla/**", "test/network/**"]
+  pull_request:
+    paths: ["valhalla/**", "test/network/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Valhalla and pyosmium
+        run: |
+          python -m venv /tmp/vh
+          /tmp/vh/bin/pip install pyvalhalla==3.9.3 osmium pytest
+      - name: Test network is up to date
+        run: |
+          python test/network/make_network.py /tmp/net.osm
+          diff -q /tmp/net.osm test/network/mauritius-test.osm
+      - name: Tests
+        working-directory: valhalla
+        env:
+          VALHALLA_BIN: /tmp/vh/bin
+        run: /tmp/vh/bin/python -m pytest -q

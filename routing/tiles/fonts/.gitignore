@@ -1,0 +1,6 @@
+# Font files come from the Design team and are not kept here; see tiles/README.md#label-fonts
+*.ttf
+*.otf
+*.ttc
+*.woff
+*.woff2

@@ -1,0 +1,13 @@
+{
+  "locations": [
+    {"lat": -20.1609, "lon": 57.4989, "type": "break"},
+    {"lat": -20.4081, "lon": 57.7000, "type": "break"}
+  ],
+  "costing": "auto",
+  "costing_options": {"auto": {}},
+  "directions_options": {"language": "en-GB", "units": "kilometers"},
+  "format": "osrm",
+  "banner_instructions": true,
+  "voice_instructions": true,
+  "alternates": 2
+}

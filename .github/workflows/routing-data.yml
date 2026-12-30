@@ -1,0 +1,165 @@
+name: Routing data
+
+# Weekly rebuild of the routing server: routing graph from the Mauritius OpenStreetMap extract,
+# place search index, and the three images (mu-valhalla, mu-photon, mu-gateway). The images are
+# tried together with deploy/compose.yml, then published to GitHub Packages for amd64 and arm64.
+#
+# Expects valhalla/build.sh <extract.osm.pbf> <output dir> to write valhalla_tiles.tar,
+# traffic.tar and valhalla.json into the output dir.
+
+on:
+  schedule:
+    # Mondays 03:30 UTC (07:30 in Mauritius), after Geofabrik's nightly extract and the map tiles
+    - cron: "30 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "routing/gateway/**"
+      - "routing/deploy/**"
+      - "routing/valhalla/**"
+      - "routing/search/mu_search/**"
+      - ".github/workflows/routing-data.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: routing-data-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.13"
+  VALHALLA_VERSION: "3.9.3"
+  PHOTON_VERSION: "0.7.0"
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  checks:
+    name: Gateway tests and image checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: routing
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install test tools (Valhalla from PyPI for the live tests)
+        run: python -m pip install pytest "pyvalhalla==${VALHALLA_VERSION}" osmium
+      - name: Gateway tests, including against a real Valhalla
+        working-directory: routing/gateway
+        run: python -m pytest -q -rs
+      - name: Dockerfiles
+        run: |
+          for f in deploy/valhalla.Dockerfile deploy/gateway.Dockerfile; do
+            docker run --rm -i hadolint/hadolint hadolint - < "$f"
+          done
+      - name: Start-up script
+        run: shellcheck deploy/valhalla/entrypoint.sh
+      - name: Compose file
+        run: docker compose -f deploy/compose.yml --env-file deploy/.env.example config --quiet
+      - name: Gateway image builds
+        run: docker build -f deploy/gateway.Dockerfile -t mu-gateway:check .
+
+  build:
+    name: Build, try and publish
+    needs: checks
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: routing
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PHOTON_JAR_SHA256: ${{ vars.PHOTON_JAR_SHA256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Image names and tag
+        run: |
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          echo "TAG=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+
+      - name: Download the Mauritius extract
+        run: |
+          mkdir -p data/osm
+          base=https://download.geofabrik.de/africa/mauritius-latest.osm.pbf
+          curl --fail --location --retry 3 --retry-delay 10 -o data/osm/mauritius-latest.osm.pbf "$base"
+          curl --fail --location --retry 3 -o data/osm/mauritius-latest.osm.pbf.md5 "$base.md5"
+          want="$(cut -d' ' -f1 data/osm/mauritius-latest.osm.pbf.md5)"
+          got="$(md5sum data/osm/mauritius-latest.osm.pbf | cut -d' ' -f1)"
+          [ "$want" = "$got" ] || { echo "extract checksum $got does not match $want"; exit 1; }
+          ls -l data/osm
+
+      - name: Valhalla tools
+        run: python -m pip install "pyvalhalla==${VALHALLA_VERSION}"
+
+      - name: Build the routing graph
+        run: valhalla/build.sh data/osm/mauritius-latest.osm.pbf build/valhalla
+
+      - name: Check the routing data
+        run: |
+          for f in valhalla_tiles.tar traffic.tar valhalla.json; do
+            [ -s "build/valhalla/$f" ] || { echo "build/valhalla/$f is missing or empty"; exit 1; }
+          done
+          python -I -c 'import json, sys; json.load(open(sys.argv[1]))' build/valhalla/valhalla.json
+          ls -l build/valhalla
+
+      - name: Search index and Photon image
+        working-directory: routing/search
+        run: |
+          ./build.sh fetch
+          IMAGE="$IMAGE_PREFIX/mu-photon:$TAG" ./build.sh image
+          IMAGE="$IMAGE_PREFIX/mu-photon:$TAG" PORT=2399 ./build.sh check
+
+      - name: Valhalla and gateway images
+        run: |
+          docker build -f deploy/valhalla.Dockerfile --build-arg "VALHALLA_VERSION=${VALHALLA_VERSION}" \
+            -t "$IMAGE_PREFIX/mu-valhalla:$TAG" .
+          docker build -f deploy/gateway.Dockerfile -t "$IMAGE_PREFIX/mu-gateway:$TAG" .
+          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep "$IMAGE_PREFIX"
+
+      - name: Try the three together
+        run: |
+          compose() { docker compose -p routing-ci -f deploy/compose.yml "$@"; }
+          compose up -d --no-build
+          trap 'compose logs --tail 50; compose down -v' EXIT
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8080/health > health.json 2>/dev/null && break
+            sleep 3
+          done
+          cat health.json
+          python -I deploy/ci/smoke.py http://127.0.0.1:8080
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to GitHub Packages
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx create --use --name multi
+          docker run --privileged --rm tonistiigi/binfmt --install arm64
+          docker buildx build --platform "$PLATFORMS" --push -f deploy/valhalla.Dockerfile \
+            --build-arg "VALHALLA_VERSION=${VALHALLA_VERSION}" \
+            -t "$IMAGE_PREFIX/mu-valhalla:$TAG" -t "$IMAGE_PREFIX/mu-valhalla:latest" .
+          docker buildx build --platform "$PLATFORMS" --push -f deploy/gateway.Dockerfile \
+            -t "$IMAGE_PREFIX/mu-gateway:$TAG" -t "$IMAGE_PREFIX/mu-gateway:latest" .
+          docker buildx build --platform "$PLATFORMS" --push -f search/Dockerfile \
+            --build-arg "PHOTON_VERSION=${PHOTON_VERSION}" \
+            -t "$IMAGE_PREFIX/mu-photon:$TAG" -t "$IMAGE_PREFIX/mu-photon:latest" search/build/context
+
+      - name: Summary
+        run: |
+          {
+            echo "### Routing server images ($TAG)"
+            echo
+            for name in mu-valhalla mu-photon mu-gateway; do
+              echo "- \`$IMAGE_PREFIX/$name:$TAG\` (also \`latest\`)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

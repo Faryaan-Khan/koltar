@@ -1,0 +1,9 @@
+alias,alias_fr,osm_name,osm_id,osm_tag,locality,category,island,confidence,note
+SSR International Airport,Aéroport international SSR,Sir Seewoosagur Ramgoolam International Airport,,aeroway:aerodrome,,airport,mu,high,
+Plaisance Airport,Aéroport de Plaisance,Sir Seewoosagur Ramgoolam International Airport,,aeroway:aerodrome,,airport,mu,high,
+Caudan,Le Caudan,Caudan Waterfront,,,Port Louis,shopping,mu,medium,
+Caudan Waterfront,Le Caudan Waterfront,Caudan Waterfront,,,Port Louis,shopping,mu,medium,
+Grand Bay,,Grand Baie,,place,,place,mu,high,
+4 Bornes,,Quatre Bornes,,place,,place,mu,high,
+Rodrigues Airport,Aéroport de Rodrigues,Sir Gaëtan Duval Airport,,aeroway:aerodrome,,airport,rod,medium,
+Jumbo Phoenix,,Jumbo,,,Phoenix,shopping,mu,low,Not in the test index

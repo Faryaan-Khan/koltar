@@ -1,0 +1,7 @@
+build/
+photon_data/
+*.jar
+*.tar.bz2
+*.resolved.json
+.pytest_cache/
+*.egg-info/
