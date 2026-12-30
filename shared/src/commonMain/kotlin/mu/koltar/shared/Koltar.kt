@@ -3,6 +3,7 @@ package mu.koltar.shared
 import mu.koltar.shared.api.ApiClient
 import mu.koltar.shared.api.HttpTransport
 import mu.koltar.shared.api.KtorTransport
+import mu.koltar.shared.tiles.MapPacksService
 
 /**
  * Server addresses, from each app's build config (API_URL, ROUTING_URL, SEARCH_URL).
@@ -47,4 +48,7 @@ class Koltar(config: KoltarConfig, transport: HttpTransport, credentials: Driver
     val closures: ClosuresService = ClosuresService(api)
     val reports: ReportsService = ReportsService(api)
     val warnings: WarningsService = WarningsService(api)
+
+    /** The tiles manifest of the current map release (tiles-current). */
+    val mapPacks: MapPacksService = MapPacksService(transport)
 }

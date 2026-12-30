@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -164,7 +165,9 @@ fun ClosureAreas(closures: List<ClosureZone>) {
 fun rememberMapStyleJson(dark: Boolean, languageTag: String): String {
     val context = LocalContext.current
     val language = AppLanguage.fromLocaleTag(languageTag)
-    return remember(dark, language) { MapStyles.load(context, dark, language.tag) }
+    // The packs change once the tiles manifest has been read and again when a pack arrives.
+    val packs by MapPackRegistry.source.collectAsState()
+    return remember(dark, language, packs) { MapStyles.load(context, dark, language.tag, packs) }
 }
 
 @Composable

@@ -15,10 +15,11 @@ import mu.koltar.config.Endpoints
 import mu.koltar.shared.i18n.AppLanguage
 
 /**
- * A tile pack as the tiles manifest lists it: the id the app keys it by (`mu`, `rod`) and the
- * file that holds it, both on the tile server and once downloaded.
+ * A tile pack as the tiles manifest lists it: the id the app keys it by (`mu`, `rod`), the file
+ * that holds it once downloaded, and [onlineUrl], its address in the tiles release, which the
+ * map reads until the file is on the phone. Without one, it is read from the tile server.
  */
-data class TilePack(val id: String, val fileName: String) {
+data class TilePack(val id: String, val fileName: String, val onlineUrl: String? = null) {
     companion object {
         const val MAURITIUS_ID = "mu"
         const val RODRIGUES_ID = "rod"
@@ -129,13 +130,16 @@ object MapStyle {
         return JsonObject(updated).toString()
     }
 
-    /** `pmtiles://file://` for a downloaded pack, else `pmtiles://` and the tile server address. */
+    /**
+     * `pmtiles://file://` for a downloaded pack, else `pmtiles://` and the pack's release address,
+     * or the tile server address when the manifest has not been read.
+     */
     fun packUrl(pack: TilePack, sources: MapSources): String {
         val local = sources.localPack(pack)
-        return if (local != null) {
-            "pmtiles://file://$local"
-        } else {
-            Endpoints.pmtilesUrl(sources.tilesBaseUrl.trimEnd('/') + "/" + pack.fileName)
+        return when {
+            local != null -> "pmtiles://file://$local"
+            pack.onlineUrl != null -> Endpoints.pmtilesUrl(pack.onlineUrl)
+            else -> Endpoints.pmtilesUrl(sources.tilesBaseUrl.trimEnd('/') + "/" + pack.fileName)
         }
     }
 
@@ -238,16 +242,17 @@ object MapStyle {
 object MapStyles {
     private val raw = ConcurrentHashMap<String, String>()
 
-    fun load(context: Context, dark: Boolean, languageTag: String): String {
+    fun load(context: Context, dark: Boolean, languageTag: String, packs: List<TilePack> = TilePack.Defaults): String {
         val asset = if (dark) MapStyle.NIGHT_ASSET else MapStyle.DAY_ASSET
         val text = raw.getOrPut(asset) {
             context.assets.open(asset).bufferedReader().use { it.readText() }
         }
-        val packs = File(context.filesDir, MapStyle.PACKS_DIR)
+        val packsDir = File(context.filesDir, MapStyle.PACKS_DIR)
         val sources = MapSources(
-            localPack = { pack -> File(packs, pack.fileName).takeIf { it.isFile }?.absolutePath },
+            localPack = { pack -> File(packsDir, pack.fileName).takeIf { it.isFile }?.absolutePath },
             tilesBaseUrl = BuildConfig.TILES_URL,
             routingUrl = BuildConfig.ROUTING_URL,
+            packs = packs,
         )
         return MapStyle.prepare(text, sources, AppLanguage.fromLocaleTag(languageTag))
     }

@@ -39,7 +39,12 @@ struct NavigationScreen: View {
     private var parked: Bool { motion.isParked(at: now) }
 
     private var styleKey: MapStyleProvider.Key {
-        MapStyleProvider.Key(appearance: colorScheme == .dark ? .dark : .light, language: model.language)
+        MapStyleProvider.Key(
+            appearance: colorScheme == .dark ? .dark : .light,
+            language: model.language,
+            packs: model.mapPacks.packs,
+            revision: model.mapPacks.revision
+        )
     }
 
     private var hasArrived: Bool {

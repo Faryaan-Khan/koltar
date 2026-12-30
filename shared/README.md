@@ -229,6 +229,13 @@ because the server would refuse it.
 contracts.md section 3. The entries in it now are samples (ids start with `sample-`, positions
 are rough) until the Routing team supplies the checked list.
 
+## Road numbers
+
+OSRM answers give a road known only by its number, such as the M1, an empty `name` and the
+number in `ref`; Ferrostar's step keeps only the name. `StepRoads.fromOsrm(body)` reads, for
+each route, the road of every step (its name, else its number), and `StepRoads.display(name,
+ref)` does the same for one step. Banners already carry the number in their text.
+
 ## Strings
 
 `shared/strings/en.json` and `shared/strings/fr.json` hold every user-facing text as flat

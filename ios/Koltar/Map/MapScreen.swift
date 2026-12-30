@@ -38,7 +38,12 @@ struct MapScreen: View {
     private var isDark: Bool { colorScheme == .dark }
 
     private var styleKey: MapStyleProvider.Key {
-        MapStyleProvider.Key(appearance: isDark ? .dark : .light, language: model.language)
+        MapStyleProvider.Key(
+            appearance: isDark ? .dark : .light,
+            language: model.language,
+            packs: model.mapPacks.packs,
+            revision: model.mapPacks.revision
+        )
     }
 
     var body: some View {

@@ -21,6 +21,11 @@ enum MapStyleProvider {
     struct Key: Hashable, Sendable {
         var appearance: Appearance
         var language: KoltarLanguage
+        /// The packs from the tiles manifest; a new manifest or a pack that has arrived loads
+        /// the style again.
+        var packs: [MapPack] = MapPack.defaults
+        /// Bumped whenever the packs change, a pack arriving on the phone included.
+        var revision = 0
     }
 
     enum StyleError: Error, Equatable {
@@ -140,11 +145,15 @@ enum MapStyleProvider {
         }
     }
 
-    /// The downloaded pack when there is one, otherwise the online pack under the manifest's
-    /// file name. Nil for a pack the build does not know.
+    /// The downloaded pack when there is one, otherwise the pack's release address from the
+    /// manifest, otherwise the online pack under the tiles base. Nil for a pack the build does
+    /// not know.
     static func packURL(pack id: String, endpoints: Endpoints) -> String? {
         if let file = endpoints.downloadedPacks[id] {
             return "pmtiles://" + file.absoluteString
+        }
+        if let online = endpoints.packs.first(where: { $0.id == id })?.onlineURL {
+            return "pmtiles://" + online
         }
         guard let fileName = endpoints.fileName(forPack: id) else { return nil }
         return "pmtiles://\(endpoints.tilesBase)/\(fileName)"
@@ -200,10 +209,11 @@ enum MapStyleProvider {
         for key: Key,
         config: AppConfig,
         bundle: Bundle = .main,
-        manifest: [MapPack] = MapPack.defaults,
+        manifest: [MapPack]? = nil,
         packs: [String: URL]? = nil,
         directory: URL = FileManager.default.temporaryDirectory
     ) throws -> URL {
+        let manifest = manifest ?? key.packs
         let name = key.appearance.styleName
         guard let styleFile = bundle.url(forResource: name, withExtension: "json") else {
             throw StyleError.missingResource("\(name).json")
@@ -218,7 +228,8 @@ enum MapStyleProvider {
             ),
             language: key.language
         )
-        let output = directory.appending(path: "koltar-\(name)-\(key.language.rawValue).json")
+        // A new name when the packs change, so the map loads the new style rather than its cache.
+        let output = directory.appending(path: "koltar-\(name)-\(key.language.rawValue)-\(key.revision).json")
         try resolved.write(to: output, options: .atomic)
         return output
     }
@@ -248,6 +259,8 @@ enum MapStyleProvider {
 struct MapPack: Hashable, Sendable {
     var id: String
     var fileName: String
+    /// The pack's address in the tiles release, read online until the file is on the phone.
+    var onlineURL: String?
 
     static let mauritius = MapPack(id: "mu", fileName: "mauritius.pmtiles")
     static let rodrigues = MapPack(id: "rod", fileName: "rodrigues.pmtiles")

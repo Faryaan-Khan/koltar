@@ -126,3 +126,39 @@ extension KoltarLanguage {
         }
     }
 }
+
+/// Road numbers for route steps. OSRM answers put a road known only by number, such as the M1,
+/// in the step's `ref` with an empty `name`, and Ferrostar's step keeps only the name.
+enum RouteRoads {
+    /// For each route of an OSRM answer, the road of every step: its name, else its number.
+    static func fromOSRM(_ body: Data) -> [[String]] {
+        StepRoads.shared.fromOsrm(body: String(decoding: body, as: UTF8.self))
+    }
+
+    /// `names` with each empty one filled from `roads` (one route of `fromOSRM`). Left as they
+    /// are when the counts differ.
+    static func filling(_ names: [String?], from roads: [String]?) -> [String?] {
+        guard let roads, roads.count == names.count else { return names }
+        return zip(names, roads).map { name, road in
+            let trimmed = name?.trimmingCharacters(in: .whitespaces) ?? ""
+            return trimmed.isEmpty && !road.isEmpty ? road : name
+        }
+    }
+}
+
+extension SharedServices {
+    /// The packs of the tiles manifest at `url`, the current map release's by default. Only
+    /// packs with a real address in this repository's releases are listed.
+    func tilesManifest(url: URL) async throws -> [ReleasePack] {
+        let manifest: MapPackManifest
+        do {
+            manifest = try await koltar.mapPacks.manifest(url: url.absoluteString)
+        } catch {
+            throw SharedServices.translate(error)
+        }
+        return manifest.packs.compactMap { pack -> ReleasePack? in
+            guard pack.isDownloadable, KoltarShared.MapPacks.shared.isReleaseUrl(url: pack.url) else { return nil }
+            return ReleasePack(id: pack.id, fileName: pack.fileName, url: pack.url, sha256: pack.sha256, bytes: pack.bytes)
+        }
+    }
+}

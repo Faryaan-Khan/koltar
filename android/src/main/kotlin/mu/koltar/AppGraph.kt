@@ -1,6 +1,7 @@
 package mu.koltar
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.speech.tts.TextToSpeech
 import com.stadiamaps.ferrostar.composeui.notification.DefaultForegroundNotificationBuilder
 import com.stadiamaps.ferrostar.core.AndroidTtsObserver
@@ -21,6 +22,8 @@ import mu.koltar.data.PrefsRecentPlacesStore
 import mu.koltar.data.PrefsReportQueueStore
 import mu.koltar.data.RecentPlaces
 import mu.koltar.data.SharedGateway
+import mu.koltar.map.MapPackRegistry
+import mu.koltar.map.MapPackUpdater
 import mu.koltar.report.SharedReportSink
 import mu.koltar.route.KoltarRouteProvider
 import mu.koltar.shared.reports.EpochClock
@@ -57,6 +60,17 @@ class AppGraph(context: Context) {
         SharedReportSink(gateway.reports, queue, clock = System::currentTimeMillis)
     }
     val locationProvider = FusedNavigationLocationProvider(appContext)
+
+    /** Keeps the current tiles release's map packs on the phone; the map styles read [MapPackRegistry]. */
+    val mapPacks: MapPackUpdater = MapPackUpdater(
+        filesDir = appContext.filesDir,
+        fetchManifest = { gateway.tilesManifest(BuildConfig.TILES_MANIFEST_URL) },
+        http = OkHttpClient.Builder().callTimeout(Duration.ofMinutes(10)).build(),
+        mayDownload = {
+            val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
+            connectivity != null && !connectivity.isActiveNetworkMetered
+        },
+    ).also { MapPackRegistry.source = it.packs }
 
     private val http by lazy {
         OkHttpClient.Builder().callTimeout(Duration.ofSeconds(15)).build().toOkHttpClientProvider()

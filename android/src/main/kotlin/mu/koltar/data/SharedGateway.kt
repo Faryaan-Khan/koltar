@@ -13,6 +13,7 @@ import mu.koltar.shared.geo.GeoPoint
 import mu.koltar.shared.geo.Region
 import mu.koltar.shared.i18n.AppLanguage
 import mu.koltar.shared.Costing
+import mu.koltar.shared.tiles.MapPackManifest
 
 /**
  * The one place the app touches the shared Kotlin module. Everything else in the app works with
@@ -23,6 +24,9 @@ class SharedGateway(apiUrl: String, routingUrl: String, searchUrl: String, crede
 
     /** Reports: sent through the offline queue, refined from the Undo bar. */
     val reports: ReportsService get() = koltar.reports
+
+    /** The tiles manifest at [url], the current map release's by default (BuildConfig TILES_MANIFEST_URL). */
+    suspend fun tilesManifest(url: String): MapPackManifest = koltar.mapPacks.manifest(url)
 
     /** Photon search limited to Mauritius and Rodrigues, merged with the bundled place names. */
     suspend fun search(text: String, languageTag: String, near: LatLng?): List<PlaceItem> =

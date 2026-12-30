@@ -6,6 +6,7 @@ import com.stadiamaps.ferrostar.core.NoResponseBodyException
 import com.stadiamaps.ferrostar.core.http.HttpClientProvider
 import java.util.concurrent.atomic.AtomicReference
 import mu.koltar.shared.RouteError
+import mu.koltar.shared.routing.StepRoads
 import uniffi.ferrostar.Route
 import uniffi.ferrostar.RouteAdapter
 import uniffi.ferrostar.UserLocation
@@ -25,7 +26,8 @@ class RouteRefusedException(val statusCode: Int, val error: RouteError) :
  * the latest options, such as the language of the instructions.
  *
  * Ferrostar's own route adapter drops the body of a failed answer, so this provider makes the
- * call itself and keeps the body to tell the driver why there is no route.
+ * call itself and keeps the body to tell the driver why there is no route. It also reads each
+ * step's road number from the answer, so a road known only by number (M1) is named by it.
  */
 class KoltarRouteProvider(
     private val endpointUrl: String,
@@ -47,7 +49,27 @@ class KoltarRouteProvider(
                 throw RouteRefusedException(response.code, RouteError.parse(body) ?: RouteError.Other(null))
             }
             val body = response.bodyBytes() ?: throw NoResponseBodyException()
-            adapter.parseResponse(body)
+            withRoadNumbers(adapter.parseResponse(body), StepRoads.fromOsrm(body.decodeToString()))
         }
+    }
+
+    companion object {
+        /**
+         * Gives each step with no road name the road from [roads] (StepRoads.fromOsrm of the
+         * same answer). A route whose step count differs from the answer's is left as it is.
+         */
+        fun withRoadNumbers(routes: List<Route>, roads: List<List<String>>): List<Route> =
+            routes.mapIndexed { i, route ->
+                val names = roads.getOrNull(i)
+                if (names == null || names.size != route.steps.size) {
+                    route
+                } else {
+                    route.copy(
+                        steps = route.steps.mapIndexed { j, step ->
+                            if (step.roadName.isNullOrBlank() && names[j].isNotEmpty()) step.copy(roadName = names[j]) else step
+                        },
+                    )
+                }
+            }
     }
 }
