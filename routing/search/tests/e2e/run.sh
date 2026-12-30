@@ -82,6 +82,8 @@ index = (context / "photon_data" / "features.json").read_text(encoding="utf-8")
 assert '"countrycode": "RE"' not in index, "the import kept a place outside country code mu"
 assert index.count('"osm_key": "koltar"') == len(entries), "alias places missing from the index"
 assert not (context.parent / "dump").exists(), "the dump was not removed after the last import"
+locks = sorted(str(p.relative_to(context)) for p in (context / "photon_data").rglob("*.lock"))
+assert not locks, f"lock files left in the image context: {locks}"
 print(f"e2e ok: index holds {len(entries)} alias places and no other country")
 PY
 # The smoke step's container is started with --rm and may still be on its way out, so remove
