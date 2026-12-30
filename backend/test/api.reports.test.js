@@ -294,7 +294,7 @@ test('405 lists the allowed methods in Allow', async () => {
   const r = await h.call('GET', '/v1/reports/r_abc');
   assert.equal(r.status, 405);
   assert.equal(r.body.error, 'method_not_allowed');
-  assert.equal(r.headers.get('allow'), 'OPTIONS, PATCH');
+  assert.equal(r.headers.get('allow'), 'DELETE, OPTIONS, PATCH');
   const list = await h.call('DELETE', '/v1/reports');
   assert.match(list.headers.get('allow'), /GET/);
   assert.match(list.headers.get('allow'), /HEAD/);

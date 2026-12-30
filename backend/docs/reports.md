@@ -77,6 +77,7 @@ Counters on the account record:
 - `published`: increment when a report ends its life (expires) without being removed or rejected **and** had at least one confirmation from another account. Counting at creation would let any fresh account earn a record by posting reports nobody checks.
 - `rejected`: rejected by an admin, or removed by gone votes.
 - `gone`: gone votes cast. `goneContradicted`: gone votes on a report that another account then confirmed as still there.
+- A report its reporter withdrew (`DELETE /v1/reports/{id}`, `endedBy: "withdrawn"`) counts in none of these: it is neither published nor rejected, and gone votes it had contradicted no longer count as contradicted. A merged confirmation that is withdrawn takes back the contradictions it made.
 
 The record keeps only counters, report types and timestamps (`recentReports`: type and report time; `recentUploads`: arrival times), never a location.
 

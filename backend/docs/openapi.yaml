@@ -75,7 +75,9 @@ paths:
             schema: { $ref: '#/components/schemas/ReportInput' }
       responses:
         '201':
-          description: New report. A retried upload with the same clientId returns the original answer.
+          description: |
+            New report. A retried upload with the same clientId returns the original answer, with the report as it is
+            now; after a withdraw (DELETE) it carries withdrawn true and status removed, and nothing new is created.
           content:
             application/json:
               schema:
@@ -84,26 +86,32 @@ paths:
                 properties:
                   ok: { type: boolean, const: true }
                   merged: { type: boolean, const: false }
+                  withdrawn: { type: boolean, const: true, description: Only on a retry after the reporter withdrew the report. }
                   report:
                     allOf:
                       - $ref: '#/components/schemas/Report'
                       - type: object
                         required: [status, receivedAt, editableUntil]
                         properties:
-                          status: { type: string, enum: [published, pending] }
+                          status: { type: string, enum: [published, pending, removed, rejected], description: removed or rejected only on a retry after the report ended }
                           receivedAt: { type: string, format: date-time, description: When the server got the report (Mauritius Time). Reporter only. }
-                          editableUntil: { type: string, format: date-time, description: receivedAt + 60 s, end of the PATCH window. Reporter only. }
+                          editableUntil: { type: string, format: date-time, description: receivedAt + 60 s, end of the PATCH and DELETE window. Reporter only. }
         '200':
-          description: Same type within 150 m in the same direction; counted as a confirmation of that report.
+          description: |
+            Same type within 150 m in the same direction; counted as a confirmation of that report, whose id the
+            app keeps for Undo (DELETE). receivedAt and editableUntil are this upload's own, not the report's.
           content:
             application/json:
               schema:
                 type: object
-                required: [ok, report, merged]
+                required: [ok, report, merged, receivedAt, editableUntil]
                 properties:
                   ok: { type: boolean, const: true }
                   merged: { type: boolean, const: true }
                   report: { $ref: '#/components/schemas/Report' }
+                  receivedAt: { type: string, format: date-time, description: When the server got this upload (Mauritius Time). }
+                  editableUntil: { type: string, format: date-time, description: receivedAt + 60 s, end of the DELETE window for this confirmation. }
+                  withdrawn: { type: boolean, const: true, description: Only on a retry after this confirmation was withdrawn. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '413': { $ref: '#/components/responses/TooLarge' }
@@ -194,6 +202,36 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/TooLarge' }
+        '429': { $ref: '#/components/responses/TooMany' }
+    delete:
+      tags: [driver]
+      operationId: withdrawReport
+      summary: Undo. The reporter takes back a report, or a confirmation its upload merged into, within 60 s of arrival.
+      description: |
+        The caller's own report is removed (endedBy withdrawn): out of routing at once, not pushed, never counted for or
+        against the reporter; one that was public gets a CAP Cancel. Refused with 409 edit_window_closed once another
+        account has confirmed it. With the id of a merged answer, only the caller's confirmation of the other report
+        is removed; that report stays. Any other caller or id answers 404 not_report_owner, whether or not it exists.
+        After editableUntil: 409 edit_window_closed. An ended report: 409 report_not_active. A second DELETE answers
+        the same 200 at any time.
+      security: [{ firebaseIdToken: [], appCheck: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' } }
+      responses:
+        '200':
+          description: Withdrawn, now or by an earlier request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, withdrawn]
+                properties:
+                  ok: { type: boolean, const: true }
+                  withdrawn: { type: boolean, const: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooMany' }
   /v1/reports/{id}/votes:
     post:

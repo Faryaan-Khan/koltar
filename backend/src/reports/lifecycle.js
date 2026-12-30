@@ -154,13 +154,64 @@ export function widenSide(report, value) {
  */
 export function refine(report, { subtype, side }, now) {
   const next = { ...report, subtype, side };
-  if (!next.until) {
-    const life = lifeOf(next);
-    const base = next.createdAt + life;
-    const seen = next.lastConfirmedAt == null ? base : Math.min(next.lastConfirmedAt + life, next.createdAt + MAX_LIFE_FACTOR * life);
-    next.expiresAt = Math.max(base, seen);
-  }
+  if (!next.until) next.expiresAt = lifeEnd(next);
   if (next.shownAt == null && isPublic(report, now) && !isPublic(next, now)) next.shownAt = now;
+  return next;
+}
+
+/**
+ * End time worked out from the report time and the last confirmation: one
+ * life from each, capped at MAX_LIFE_FACTOR lives from the report time.
+ */
+function lifeEnd(report) {
+  const life = lifeOf(report);
+  const base = report.createdAt + life;
+  const seen = report.lastConfirmedAt == null ? base : Math.min(report.lastConfirmedAt + life, report.createdAt + MAX_LIFE_FACTOR * life);
+  return Math.max(base, seen);
+}
+
+/** How a report its own reporter took back is marked (DELETE /v1/reports/{id}). */
+export const WITHDRAWN = 'withdrawn';
+
+/** Was this report taken back by its own reporter? */
+export const isWithdrawn = (report) => report?.endedBy === WITHDRAWN;
+
+/**
+ * The report once its reporter has taken it back: removed now, out of
+ * routing and already settled, so it is never credited, and marked
+ * `endedBy: 'withdrawn'` so that it is not counted as taken down by votes or
+ * an admin either. A report that was public ends as any removed one does,
+ * with a CAP Cancel; one never shown gets none (wasShown).
+ */
+export function withdraw(report, now) {
+  return {
+    ...report,
+    status: 'removed',
+    endedBy: WITHDRAWN,
+    routable: false,
+    expiresAt: Math.min(report.expiresAt, now),
+    endedAt: now,
+    updatedAt: now,
+    settledAt: now,
+  };
+}
+
+/**
+ * The report once `uid` has taken back the still_there vote at `at` that its
+ * merged upload counted (DELETE /v1/reports/{id}). `votes` are the votes still
+ * on record, that one removed. The count drops by one. When that confirmation
+ * was the latest, the last confirmation goes back to the latest one left and
+ * the end time is worked out again from it, but only where every confirmation
+ * is still on record (`allOnRecord`: none deleted after 30 days), and never
+ * later than it was. A closure with `until` keeps it.
+ */
+export function withoutConfirmation(report, { uid, at, votes, allOnRecord = true }) {
+  if (uid === report.uid) return report;
+  const next = { ...report, confirmations: Math.max(0, (report.confirmations ?? 0) - 1) };
+  if (report.lastConfirmedAt !== at) return next;
+  const left = (votes ?? []).filter((v) => v.kind === 'still_there' && v.uid !== uid && v.uid !== report.uid).map((v) => v.at);
+  next.lastConfirmedAt = left.length ? Math.max(...left) : null;
+  if (!next.until && allOnRecord) next.expiresAt = Math.min(report.expiresAt, lifeEnd(next));
   return next;
 }
 
