@@ -1,7 +1,7 @@
 // The fixture is a real answer from the routing gateway (POST /route, en-GB, auto costing, with
 // banner and voice instructions), captured by the Routing team in
-// routing/test/fixtures/route-port-louis-mahebourg.osrm.json. The build copies it into the test
-// assets (android/build.gradle.kts, CopyRouteFixtures).
+// routing/test/fixtures/route-port-louis-mahebourg.osrm.json, which the androidTest source set
+// reads as an assets folder (android/build.gradle.kts).
 package mu.koltar.route
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
