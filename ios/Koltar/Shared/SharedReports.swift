@@ -92,7 +92,10 @@ final class SharedReportSender: ReportSubmitting {
         }
         absorb(flushed)
         if let answer = answers[clientID] {
-            return ReportReceipt(id: clientID, state: answer.canRefine ? .sent : .merged)
+            let until = answer.canRefine
+                ? answer.report.refinableUntilMs.map { Date(timeIntervalSince1970: Double($0.int64Value) / 1000) }
+                : nil
+            return ReportReceipt(id: clientID, state: answer.canRefine ? .sent : .merged, editableUntil: until)
         }
         if flushed.rejected.contains(where: { $0.clientId == clientID }) || flushed.expired.contains(where: { $0.clientId == clientID }) {
             throw CodedError(code: "unknown")

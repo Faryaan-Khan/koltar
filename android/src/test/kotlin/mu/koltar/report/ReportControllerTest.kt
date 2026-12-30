@@ -26,12 +26,13 @@ private class FakeSink : ReportSink {
     var sendError: Exception? = null
     var refineError: Exception? = null
     var queued = false
+    var editableUntilMs: Long? = null
 
     override suspend fun send(report: OutgoingReport): ReportReceipt {
         sendError?.let { throw it }
         val id = "r${next++}"
         held[id] = Held(report)
-        return ReportReceipt(id, queued)
+        return ReportReceipt(id, queued, editableUntilMs)
     }
 
     override suspend fun refine(receipt: ReportReceipt, subtype: ReportSubtype?, side: ReportSide?) {
@@ -53,7 +54,7 @@ class ReportControllerTest {
 
     private fun ReportBar.Sent.choice(key: String) = choices.first { it.key == key }
 
-    @Test fun theBarShowsAtOnceAndLeavesAfterFiveSeconds() = runTest {
+    @Test fun theBarShowsAtOnceAndLeavesWhenTheEditWindowEndsWithNoAnswerDeadline() = runTest {
         val sink = FakeSink()
         val controller = ReportController(this, sink, clock = { 42L })
         controller.report(SheetReport.JAM, fix, road = "M1")
@@ -67,6 +68,28 @@ class ReportControllerTest {
         advanceTimeBy(2)
         assertNull(controller.bar.value)
         assertEquals(1, sink.held.size, "the report stays sent when the bar times out")
+    }
+
+    @Test fun theBarLeavesAtTheServersEditDeadline() = runTest {
+        val sink = FakeSink().apply { editableUntilMs = 20_000L }
+        val controller = ReportController(this, sink, clock = { testScheduler.currentTime })
+        controller.report(SheetReport.JAM, fix, road = "M1")
+        runCurrent()
+        assertEquals(20_000L, controller.sent().endsAtMs)
+        advanceTimeBy(20_000L - 1)
+        assertIs<ReportBar.Sent>(controller.bar.value)
+        advanceTimeBy(2)
+        assertNull(controller.bar.value)
+    }
+
+    @Test fun aDeadlineFurtherThanTheWindowIsHeldToTheWindow() = runTest {
+        val sink = FakeSink().apply { editableUntilMs = 10 * ReportController.UNDO_MS }
+        val controller = ReportController(this, sink, clock = { testScheduler.currentTime })
+        controller.report(SheetReport.POLICE, fix, road = null)
+        runCurrent()
+        assertEquals(ReportController.UNDO_MS, controller.sent().endsAtMs)
+        advanceTimeBy(ReportController.UNDO_MS + 1)
+        assertNull(controller.bar.value)
     }
 
     @Test fun oneTapSendsTheTypeAlone() = runTest {

@@ -58,7 +58,6 @@ import kotlinx.coroutines.delay
 import mu.koltar.R
 import mu.koltar.report.ReportBar
 import mu.koltar.report.ReportChoice
-import mu.koltar.report.ReportController
 import mu.koltar.report.ReportError
 import mu.koltar.report.RoadForm
 import mu.koltar.report.RoadNames
@@ -287,8 +286,8 @@ private fun BadgeTile(kind: SheetReport, onClick: () -> Unit, modifier: Modifier
 /**
  * The Undo bar after a report: thick glass, the badge and the sent line, Undo, the question and
  * the capsules for its subtypes and sides, wrapping onto more rows when French needs the room,
- * and a dashed timer that shortens from right to left over 5 s. The report has already gone
- * with no subtype; a capsule refines it. A failure turns it into a retry line.
+ * and a dashed timer that shortens from right to left until the edit window ends. The report
+ * has already gone with no subtype; a capsule refines it. A failure turns it into a retry line.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -363,20 +362,27 @@ fun ReportSentBar(
                     current.error?.let { error ->
                         Text(errorLine(error), style = type.secondary, color = colors.ink)
                     }
-                    UndoTimer(startedAtMs = current.startedAtMs)
+                    UndoTimer(startedAtMs = current.startedAtMs, endsAtMs = current.endsAtMs)
                 }
             }
         }
     }
 }
 
-/** The dashed timer under the Undo bar, shortening from right to left over the undo time. */
+/**
+ * The dashed timer under the Undo bar, shortening from right to left until [endsAtMs], the
+ * server's edit deadline. When the deadline moves, it carries on from the share of time left.
+ */
 @Composable
-private fun UndoTimer(startedAtMs: Long) {
+private fun UndoTimer(startedAtMs: Long, endsAtMs: Long) {
     val colors = Koltar.colors
     val left = remember(startedAtMs) { Animatable(1f) }
-    LaunchedEffect(startedAtMs) {
-        left.animateTo(0f, tween(ReportController.UNDO_MS.toInt(), easing = LinearEasing))
+    LaunchedEffect(startedAtMs, endsAtMs) {
+        val now = System.currentTimeMillis()
+        val total = (endsAtMs - startedAtMs).coerceAtLeast(1)
+        val remaining = (endsAtMs - now).coerceIn(0, total)
+        left.snapTo(remaining.toFloat() / total)
+        left.animateTo(0f, tween(remaining.toInt(), easing = LinearEasing))
     }
     val ink = if (colors.isDark) DesignColors.PaintYellow else DesignColors.Koltar900
     Canvas(Modifier.fillMaxWidth().height(4.dp)) {

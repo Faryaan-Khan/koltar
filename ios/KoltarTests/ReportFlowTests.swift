@@ -7,6 +7,7 @@ import Testing
 final class FakeReportSender: ReportSubmitting {
     var fails = false
     var receiptState: ReportReceipt.State = .sent
+    var editableUntil: Date?
     var refineError: (any Error)?
     private(set) var submitted: [ReportDraft] = []
     private(set) var refined: [(receipt: ReportReceipt, subtype: String?, side: RoadSide?)] = []
@@ -19,7 +20,7 @@ final class FakeReportSender: ReportSubmitting {
     func submit(_ draft: ReportDraft) async throws -> ReportReceipt {
         submitted.append(draft)
         if fails { throw URLError(.notConnectedToInternet) }
-        return ReportReceipt(id: "r\(submitted.count)", state: receiptState)
+        return ReportReceipt(id: "r\(submitted.count)", state: receiptState, editableUntil: editableUntil)
     }
 
     func refine(_ receipt: ReportReceipt, subtype: String?, side: RoadSide?) async throws {
@@ -215,6 +216,30 @@ struct ReportFlowTests {
         model.send(.accident, fix: fix(), road: nil)
         try await Task.sleep(for: .milliseconds(300))
         #expect(model.bar == nil)
+    }
+
+    @Test("The bar closes at the server's edit deadline, not one window after the send")
+    func closesAtTheServersDeadline() async throws {
+        let sender = FakeReportSender()
+        sender.editableUntil = Date.now.addingTimeInterval(0.05)
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.jam, fix: fix(), road: nil)
+        await settle()
+        let endsAt = try #require(model.bar?.endsAt)
+        #expect(endsAt.timeIntervalSinceNow < 1)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.bar == nil)
+    }
+
+    @Test("A deadline further away than the window is held to the window")
+    func deadlineHeldToTheWindow() async throws {
+        let sender = FakeReportSender()
+        sender.editableUntil = Date.now.addingTimeInterval(3_600)
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.police, fix: fix(), road: nil)
+        await settle()
+        let endsAt = try #require(model.bar?.endsAt)
+        #expect(endsAt.timeIntervalSinceNow <= 60)
     }
 
     @Test("The sent line names the road, takes the article for road numbers, or says here")

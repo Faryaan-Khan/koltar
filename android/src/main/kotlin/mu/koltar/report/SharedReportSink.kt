@@ -66,7 +66,9 @@ class SharedReportSink(
         mutex.withLock { fixes[id] = fix }
         flush()
         mutex.withLock {
-            if (id in submitted) return ReportReceipt(id)
+            submitted[id]?.let { done ->
+                return ReportReceipt(id, editableUntilMs = done.report.refinableUntilMs.takeIf { done.canRefine })
+            }
             rejected[id]?.let { throw ReportSendException(it) }
         }
         wake.trySend(Unit)

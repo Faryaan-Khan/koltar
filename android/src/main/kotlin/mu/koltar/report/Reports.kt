@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import mu.koltar.model.LatLng
 import mu.koltar.shared.KoltarException
+import mu.koltar.shared.reports.Report
 import mu.koltar.shared.reports.ReportSheet
 import mu.koltar.shared.reports.ReportSide
 import mu.koltar.shared.reports.ReportSubtype
@@ -57,7 +58,12 @@ data class OutgoingReport(val kind: SheetReport, val fix: ReportFix)
  * What the sender gives back, so the report can be refined or taken back. [queued] is true when
  * the report is waiting on the phone for signal; it is refined once it reaches the server.
  */
-data class ReportReceipt(val id: String, val queued: Boolean = false)
+/**
+ * The sender's answer for a report. [editableUntilMs] is the end of the server's window for
+ * changing it (its `editableUntil`, else `receivedAt` + 60 s); null when the server has not
+ * answered yet or the report was counted as a confirmation of another one.
+ */
+data class ReportReceipt(val id: String, val queued: Boolean = false, val editableUntilMs: Long? = null)
 
 /**
  * A report that cannot go: refused on the phone by the backend's rules or by the server for good.
@@ -92,14 +98,15 @@ sealed interface ReportBar {
     val serial: Long
 
     /**
-     * Sent (or [queued] on the phone); a capsule from [choices] may still be tapped until the
-     * 5 s timer runs out. [error] is the last refine refusal.
+     * Sent (or [queued] on the phone); a capsule from [choices] may still be tapped until
+     * [endsAtMs], the server's edit deadline once it answers. [error] is the last refine refusal.
      */
     data class Sent(
         override val kind: SheetReport,
         val road: String?,
         val startedAtMs: Long,
         override val serial: Long = 0,
+        val endsAtMs: Long = startedAtMs + ReportController.UNDO_MS,
         val choices: List<ReportChoice> = ReportChoice.fixedFor(kind.type),
         val subtype: ReportSubtype? = null,
         val side: ReportSide? = null,
@@ -124,7 +131,8 @@ sealed interface ReportBar {
 
 /**
  * Sends a report the moment its badge is tapped, with no subtype, and shows the Undo bar at
- * once, before the sender answers (Doherty threshold). The bar holds for [undoMs]; a capsule
+ * once, before the sender answers (Doherty threshold). The bar holds until the server's edit
+ * deadline from the answer, or [undoMs] after the send while there is no answer; a capsule
  * tapped on it refines the report, keeping what was chosen before; Undo takes it back.
  *
  * Closures also get "Towards {place}" capsules from [towardsChoices] (the places ahead of and
@@ -151,13 +159,10 @@ class ReportController(
         val outgoing = OutgoingReport(kind, fix)
         val mine = ++serial
         last = outgoing
-        _bar.value = ReportBar.Sent(kind, road, startedAtMs = clock(), serial = mine)
+        val now = clock()
+        _bar.value = ReportBar.Sent(kind, road, startedAtMs = now, serial = mine, endsAtMs = now + undoMs)
         send(outgoing, road, mine)
-        timer?.cancel()
-        timer = scope.launch {
-            delay(undoMs)
-            if (_bar.value is ReportBar.Sent) _bar.value = null
-        }
+        closeAt(mine, now + undoMs)
         if (kind.type == ReportType.CLOSURE) {
             scope.launch {
                 val towards = try {
@@ -224,7 +229,10 @@ class ReportController(
     private fun send(outgoing: OutgoingReport, road: String?, mine: Long) {
         sending = scope.async {
             try {
-                sink.send(outgoing).also { r -> if (r.queued) updateSent(mine) { it.copy(queued = true) } }
+                sink.send(outgoing).also { r ->
+                    if (r.queued) updateSent(mine) { it.copy(queued = true) }
+                    r.editableUntilMs?.let { deadline(mine, it) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ReportSendException) {
@@ -243,6 +251,29 @@ class ReportController(
         _bar.value = ReportBar.Failed(outgoing.kind, road, mine, error)
     }
 
+    /**
+     * Moves the bar's end to the server's edit deadline. A deadline more than [undoMs] away on
+     * the phone clock is held to [undoMs], so a phone clock that runs behind cannot keep the bar
+     * up longer than the window.
+     */
+    private fun deadline(mine: Long, untilMs: Long) {
+        val now = clock()
+        val endsAt = untilMs.coerceIn(now, now + undoMs)
+        val current = _bar.value as? ReportBar.Sent ?: return
+        if (current.serial != mine) return
+        _bar.value = current.copy(endsAtMs = endsAt)
+        closeAt(mine, endsAt)
+    }
+
+    private fun closeAt(mine: Long, endsAtMs: Long) {
+        timer?.cancel()
+        timer = scope.launch {
+            delay((endsAtMs - clock()).coerceAtLeast(0))
+            val current = _bar.value
+            if (current is ReportBar.Sent && current.serial == mine) _bar.value = null
+        }
+    }
+
     private fun updateSent(mine: Long, change: (ReportBar.Sent) -> ReportBar.Sent) {
         val current = _bar.value as? ReportBar.Sent ?: return
         if (current.serial == mine) _bar.value = change(current)
@@ -259,7 +290,8 @@ class ReportController(
     }
 
     companion object {
-        const val UNDO_MS = 5_000L
+        /** How long the bar holds while the server has not answered: its 60 s edit window. */
+        const val UNDO_MS = Report.REFINE_WINDOW_MS
         const val UNKNOWN_CODE = "unknown"
     }
 }

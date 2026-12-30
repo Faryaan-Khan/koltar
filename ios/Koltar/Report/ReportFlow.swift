@@ -67,6 +67,9 @@ struct ReportReceipt: Sendable, Hashable {
 
     var id: String
     var state: State = .sent
+    /// The end of the server's window for changing the report: its `editableUntil`, else
+    /// `receivedAt` + 60 s. Nil while there is no answer, and for a merged report.
+    var editableUntil: Date? = nil
 }
 
 /// Sends reports and builds the Undo bar's chips. Backed by the shared module's ReportQueue and
@@ -180,6 +183,9 @@ final class ReportFlowModel {
         var problem: Problem?
         /// When the Undo window started, for the timer drawn on the bar.
         var shownAt: Date
+        /// When the bar closes: the server's edit deadline once it answers, else the window
+        /// counted from `shownAt`.
+        var endsAt: Date
 
         func isChosen(_ choice: ReportChoice) -> Bool {
             choice == subtypeChoice || choice == sideChoice
@@ -191,7 +197,8 @@ final class ReportFlowModel {
         }
     }
 
-    static let undoWindow: Duration = .seconds(5)
+    /// How long the bar holds while the server has not answered: its 60 s edit window.
+    static let undoWindow: Duration = .seconds(60)
 
     private(set) var bar: Bar?
     /// Bumped when a report lands, so the Report button and the pin pulse once.
@@ -219,7 +226,8 @@ final class ReportFlowModel {
         let draft = ReportDraft(kind: kind, fix: fix, createdAt: now())
         self.draft = draft
         receipt = nil
-        bar = Bar(kind: kind, road: road, phase: .sending, choices: sender.choices(for: draft), shownAt: now())
+        let shown = now()
+        bar = Bar(kind: kind, road: road, phase: .sending, choices: sender.choices(for: draft), shownAt: shown, endsAt: shown + window.timeInterval)
         restartTimer()
         submit(draft, generation: generation)
     }
@@ -251,7 +259,9 @@ final class ReportFlowModel {
         generation += 1
         bar?.phase = .sending
         bar?.problem = nil
-        bar?.shownAt = now()
+        let shown = now()
+        bar?.shownAt = shown
+        bar?.endsAt = shown + window.timeInterval
         restartTimer()
         submit(draft, generation: generation)
     }
@@ -283,6 +293,13 @@ final class ReportFlowModel {
                 case .merged: bar?.phase = .merged
                 }
                 landedCount += 1
+                if let until = receipt.editableUntil {
+                    // Held to one window from now, so a phone clock behind the server's cannot
+                    // keep the bar up longer than that.
+                    let start = now()
+                    bar?.endsAt = min(max(until, start), start + window.timeInterval)
+                    restartTimer()
+                }
                 if receipt.state != .merged, bar?.subtypeChoice != nil || bar?.sideChoice != nil {
                     refine(receipt, generation: generation)
                 }
@@ -312,9 +329,9 @@ final class ReportFlowModel {
 
     private func restartTimer() {
         timer?.cancel()
-        let window = window
+        let wait = Duration.seconds(max(0, (bar?.endsAt ?? now()).timeIntervalSince(now())))
         timer = Task { [weak self] in
-            try? await Task.sleep(for: window)
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             self?.expire()
         }
@@ -372,3 +389,11 @@ extension ReportChoice {
     }
 }
 #endif
+
+extension Duration {
+    /// The duration in seconds, for date arithmetic.
+    var timeInterval: TimeInterval {
+        let (seconds, attoseconds) = components
+        return Double(seconds) + Double(attoseconds) / 1e18
+    }
+}
