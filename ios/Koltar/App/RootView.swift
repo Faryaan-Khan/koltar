@@ -39,6 +39,7 @@ struct RootView: View {
         .task {
             model.glassConditions.start()
             model.connectivity.start()
+            Task { await model.refreshMapPacks() }
             await model.refreshClosures()
         }
     }

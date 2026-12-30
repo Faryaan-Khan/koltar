@@ -9,6 +9,10 @@
 // $(TILES_URL)/rodrigues.pmtiles unless the pack is downloaded on the phone.
 TILES_URL = https:/$()/tiles.example.invalid
 
+// The latest map release's manifest. Its packs are read online from their release addresses
+// until they are on the phone, which takes precedence over TILES_URL.
+TILES_MANIFEST_URL = https:/$()/github.com/Faryaan-Khan/koltar/releases/latest/download/manifest.json
+
 // Koltar backend (/v1).
 API_URL = https:/$()/api.example.invalid
 

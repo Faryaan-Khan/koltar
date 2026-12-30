@@ -71,6 +71,19 @@ class MapPackManifest(val packs: List<MapPack>, val skipped: Int = 0) {
      */
     fun packForSource(sourceId: String): MapPack? = STYLE_SOURCES[sourceId]?.let(::pack)
 
+    /** The manifest as JSON again, in the shape [parse] reads, to keep it on the phone. */
+    fun toJson(): String = json.encodeToString(
+        ManifestDto.serializer(),
+        ManifestDto(
+            packs.map {
+                RegionDto(
+                    id = it.id, name_en = it.nameEn, name_fr = it.nameFr, version = it.version, url = it.url,
+                    sha256 = it.sha256, bytes = it.bytes, bbox = listOf(it.bbox.minLon, it.bbox.minLat, it.bbox.maxLon, it.bbox.maxLat),
+                )
+            },
+        ),
+    )
+
     companion object {
         const val MAURITIUS = "mu"
         const val RODRIGUES = "rod"

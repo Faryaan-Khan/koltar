@@ -136,7 +136,11 @@ the app with the next build. Before MapLibre loads a style, `MapStyleProvider` r
 - Packs are keyed by their tiles manifest id (`mu`, `rod`); their files keep the manifest's
   file names (`mauritius.pmtiles` and `rodrigues.pmtiles` until the manifest is read). A pack
   reads `pmtiles://file://<Application Support>/maps/<file name>` when it is on the phone,
-  otherwise `pmtiles://` + `TILES_URL` + `/<file name>`. The URL never comes from the source id.
+  otherwise `pmtiles://` + its address in the tiles release, or `pmtiles://` + `TILES_URL` +
+  `/<file name>` before the manifest has been read. The URL never comes from the source id.
+- At start the app reads `TILES_MANIFEST_URL`, the latest release's `manifest.json` (when the
+  latest release is not a tiles one, it finds the newest `tiles-` release), and on Wi-Fi fetches
+  each pack that is missing or out of date, checked against the manifest's size and SHA-256.
 - `glyphs` becomes `ROUTING_URL/fonts/{fontstack}/{range}.pbf` and `sprite` the bundled
   `sprite/mu` file.
 - Every layer listed in the style's `mu:label-layers` metadata, and its Rodrigues copy, gets

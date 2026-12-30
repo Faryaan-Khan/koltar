@@ -130,6 +130,16 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
         refreshClosures()
         // Reports made with no signal go out as soon as they can.
         graph.reportSink.start(viewModelScope)
+        // The newest map release; on Wi-Fi its packs are kept on the phone for offline use.
+        viewModelScope.launch {
+            try {
+                graph.mapPacks.update()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // No manifest now: the map keeps the packs it knows and tries again next start.
+            }
+        }
         viewModelScope.launch {
             locationGranted
                 .flatMapLatest { granted ->

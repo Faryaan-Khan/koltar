@@ -145,3 +145,20 @@ enum RouteRoads {
         }
     }
 }
+
+extension SharedServices {
+    /// The packs of the tiles manifest at `url`, the latest map release's by default. Only
+    /// packs with a real address in this repository's releases are listed.
+    func tilesManifest(url: URL) async throws -> [ReleasePack] {
+        let manifest: MapPackManifest
+        do {
+            manifest = try await koltar.mapPacks.manifest(url: url.absoluteString)
+        } catch {
+            throw SharedServices.translate(error)
+        }
+        return manifest.packs.compactMap { pack -> ReleasePack? in
+            guard pack.isDownloadable, KoltarShared.MapPacks.shared.isReleaseUrl(url: pack.url) else { return nil }
+            return ReleasePack(id: pack.id, fileName: pack.fileName, url: pack.url, sha256: pack.sha256, bytes: pack.bytes)
+        }
+    }
+}

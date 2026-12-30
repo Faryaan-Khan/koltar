@@ -101,6 +101,13 @@ class MapPacksServiceTest {
         assertFalse(MapPacks.isReleaseUrl("http://github.com/Faryaan-Khan/koltar/releases/download/t/mauritius.pmtiles"))
     }
 
+    @Test fun aManifestKeptOnThePhoneReadsBackTheSame() {
+        val m = MapPackManifest.parse(manifest)!!
+        val again = MapPackManifest.parse(m.toJson())!!
+        assertEquals(m.packs, again.packs)
+        assertEquals(0, again.skipped)
+    }
+
     @Test fun aPackIsFetchedWhenThePhonesCopyDiffers() {
         val mu = MapPackManifest.parse(manifest)!!.pack("mu")!!
         assertTrue(MapPacks.needsDownload(mu, null))

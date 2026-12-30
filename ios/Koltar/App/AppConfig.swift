@@ -6,6 +6,11 @@ struct AppConfig: Equatable, Sendable {
     var apiURL: URL
     var routingURL: URL
     var searchURL: URL
+    /// The latest map release's manifest, which lists the packs and their release addresses.
+    var tilesManifestURL: URL = Self.defaultTilesManifestURL
+
+    /// When the latest release is not a tiles one, the app finds the newest tiles release itself.
+    static let defaultTilesManifestURL = URL(string: "https://github.com/Faryaan-Khan/koltar/releases/latest/download/manifest.json")!
 
     enum LoadError: Error, Equatable {
         case missing(String)
@@ -16,7 +21,8 @@ struct AppConfig: Equatable, Sendable {
         tiles: "KoltarTilesURL",
         api: "KoltarAPIURL",
         routing: "KoltarRoutingURL",
-        search: "KoltarSearchURL"
+        search: "KoltarSearchURL",
+        tilesManifest: "KoltarTilesManifestURL"
     )
 
     init(tilesURL: URL, apiURL: URL, routingURL: URL, searchURL: URL) {
@@ -40,6 +46,13 @@ struct AppConfig: Equatable, Sendable {
         apiURL = try url(Self.infoKeys.api)
         routingURL = try url(Self.infoKeys.routing)
         searchURL = try url(Self.infoKeys.search)
+        // Optional: an empty or unexpanded value keeps the latest release's manifest.
+        if let raw = info[Self.infoKeys.tilesManifest] as? String, !raw.isEmpty, !raw.hasPrefix("$(") {
+            guard let manifest = URL(string: raw), manifest.scheme == "https" else {
+                throw LoadError.invalid(Self.infoKeys.tilesManifest)
+            }
+            tilesManifestURL = manifest
+        }
     }
 
     static func load(from bundle: Bundle = .main) throws -> AppConfig {
