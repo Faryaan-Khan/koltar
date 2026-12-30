@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koltar menu, settings and onboarding</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+:root{
+  --koltar-900:#1B1E22;--koltar-700:#2C3137;--koltar-600:#3A4149;--koltar-500:#4B535C;--koltar-300:#8C959E;
+  --koltar-200:#C9D0D7;--koltar-100:#E6E9EC;--koltar-050:#F4F6F7;--white:#FFFFFF;
+  --paint-yellow:#F2B728;--lagoon-ink:#0B7476;--lagoon-300:#5BC0C2;--flamboyant-ink:#C4381F;--flamboyant-300:#FF8A70;
+  --ios-font:-apple-system,"SF Pro Text","SF Pro Display",Inter,system-ui,sans-serif;
+  --and-font:Inter,system-ui,sans-serif;
+  /* page tokens, light */
+  --bg:var(--koltar-050);--surf:var(--white);--ink:var(--koltar-900);--ink2:var(--koltar-500);--div:var(--koltar-100);
+  --chev:var(--koltar-300);--accent:var(--lagoon-ink);--danger:var(--flamboyant-ink);
+  --sw-on:var(--lagoon-ink);--sw-on-thumb:#FFFFFF;--sw-off:var(--koltar-100);--sw-off-ring:var(--koltar-300);--sw-off-thumb:var(--koltar-500);
+  --seg-track:var(--koltar-100);--seg-on:var(--koltar-900);--seg-on-ink:#FFFFFF;
+  /* glass, light (from system/glass-reference.html) */
+  --glass-ink:var(--koltar-900);--glass-ink-2:var(--koltar-500);
+  --glass-clear-bg:rgb(255 255 255 / .45);--glass-regular-bg:rgb(255 255 255 / .80);--glass-thick-bg:rgb(255 255 255 / .90);
+  --glass-solid-twin:#FFFFFF;
+  --glass-edge:linear-gradient(to bottom,rgb(255 255 255 / .70),rgb(255 255 255 / .20));
+  --glass-hairline:0 0 0 .5px rgb(27 30 34 / .08);
+  --glass-shadow:0 1px 2px rgb(27 30 34 / .12),0 4px 16px rgb(27 30 34 / .16);
+}
+.dark{
+  --bg:var(--koltar-900);--surf:var(--koltar-700);--ink:#FFFFFF;--ink2:var(--koltar-200);--div:var(--koltar-600);
+  --chev:var(--koltar-300);--accent:var(--lagoon-300);--danger:var(--flamboyant-300);
+  --sw-on:var(--lagoon-300);--sw-on-thumb:var(--koltar-900);--sw-off:var(--koltar-600);--sw-off-ring:var(--koltar-300);--sw-off-thumb:var(--koltar-200);
+  --seg-track:var(--koltar-700);--seg-on:#FFFFFF;--seg-on-ink:var(--koltar-900);
+  --glass-ink:#FFFFFF;--glass-ink-2:var(--koltar-200);
+  --glass-clear-bg:rgb(44 49 55 / .62);--glass-regular-bg:rgb(44 49 55 / .84);--glass-thick-bg:rgb(44 49 55 / .92);
+  --glass-solid-twin:var(--koltar-700);
+  --glass-edge:linear-gradient(to bottom,rgb(255 255 255 / .22),rgb(255 255 255 / .06));
+  --glass-hairline:0 0 0 0 transparent;
+  --glass-shadow:0 1px 2px rgb(0 0 0 / .30),0 4px 16px rgb(0 0 0 / .40);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--white);color:var(--koltar-900);font:16px/22px var(--ios-font)}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+
+/* page around the mockups */
+.page-head{max-width:1180px;margin:0 auto;padding:48px 32px 8px}
+.page-head h1{font-size:32px;line-height:38px;margin:0 0 12px}
+.page-head p{max-width:760px;margin:0 0 8px;color:var(--koltar-500)}
+.block{max-width:1720px;margin:0 auto;padding:32px 32px 8px}
+.bt{font-size:24px;line-height:30px;margin:0 0 6px;max-width:1180px}
+.bi{max-width:760px;margin:0 0 8px;color:var(--koltar-500)}
+.block > .row{display:flex;flex-wrap:wrap;gap:56px 48px;padding-top:20px}
+.screen{width:413px}
+.screen h2{font-size:20px;line-height:26px;margin:0 0 18px}
+.spec{font-size:14px;line-height:21px;color:var(--koltar-500);margin-top:22px}
+.spec p{margin:0 0 8px}
+.spec b{color:var(--koltar-900);font-weight:600}
+
+/* glass classes, copied from system/glass-reference.html */
+.glass{position:relative;color:var(--glass-ink);box-shadow:var(--glass-hairline),var(--glass-shadow);isolation:isolate}
+.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:var(--glass-edge);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.glass-clear{background:var(--glass-clear-bg);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4)}
+.glass-regular{background:var(--glass-regular-bg);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4)}
+.glass-thick{background:var(--glass-thick-bg);-webkit-backdrop-filter:blur(32px) saturate(1.2);backdrop-filter:blur(32px) saturate(1.2)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass-clear,.glass-regular,.glass-thick{background:var(--glass-solid-twin)}}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.glass-clear,.glass-regular,.glass-thick{background:var(--glass-solid-twin);-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* iPhone frame, 393 x 852 */
+.ios,.and{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+.ios{width:393px;height:852px;border-radius:55px;box-shadow:0 0 0 10px #1B1E22;margin:10px;font-family:var(--ios-font)}
+.ios .map,.and .map{position:absolute;left:0;top:0;display:block}
+.sb{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:center;justify-content:space-between;padding:0 34px 0 52px;
+  font-size:17px;font-weight:600;color:var(--ink);z-index:20;pointer-events:none}
+.ios .map ~ .sb{color:var(--koltar-900)}
+.sb-time{width:54px}
+.island{position:absolute;left:133px;top:11px;width:127px;height:37px;border-radius:20px;background:#000}
+.sb-ic{display:flex;gap:7px;align-items:center}
+.hi{position:absolute;left:127px;bottom:8px;width:139px;height:5px;border-radius:3px;background:var(--ink);z-index:20}
+img.ui{display:block}
+.dark img.ui,.ink img.ui{filter:brightness(0) invert(1)}
+.sym{display:block;color:inherit}
+
+/* Android frame, 360 x 800 */
+.and{width:360px;height:800px;border-radius:32px;box-shadow:0 0 0 10px #1B1E22;margin:10px 26px;font-family:var(--and-font)}
+.asb{position:absolute;top:0;left:0;right:0;height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 20px 0 24px;font-size:13px;font-weight:600;z-index:20}
+.asb-ic{display:flex;gap:6px;align-items:center}
+.agb{position:absolute;left:144px;bottom:10px;width:72px;height:4px;border-radius:2px;background:var(--ink);opacity:.6;z-index:20}
+
+/* map overlay parts */
+.puck{position:absolute;z-index:2;line-height:0}
+.osm{position:absolute;z-index:2;font-size:12px;line-height:16px;font-weight:600;color:var(--koltar-500);background:rgb(255 255 255 / .85);padding:2px 6px;border-radius:6px}
+.mapbtn{position:absolute;right:16px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;z-index:4}
+.lp-pin{position:absolute;z-index:3;line-height:0}
+.handle{width:36px;height:5px;border-radius:3px;background:var(--glass-ink-2);opacity:.5;margin:8px auto 10px}
+
+/* menu panel and floating sheets */
+.panel{position:absolute;left:8px;right:8px;bottom:8px;border-radius:28px 28px 47px 47px;padding:0 8px 20px;z-index:6}
+.ph{display:flex;align-items:center;gap:12px;padding:0 4px 8px 12px}
+.ph-t{flex:1;font-size:22px;line-height:28px;font-weight:700}
+.logo-sm{border-radius:9px;display:block}
+.logo-lg{border-radius:22.4%;display:block;box-shadow:0 0 0 .5px rgb(27 30 34 / .10)}
+.gbtn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none}
+.gbtn.sm{width:44px;height:44px;margin:2px}
+.mrows .r{min-height:56px;padding:0 12px;border-radius:18px}
+.mrows .r::after{left:50px;right:12px;background:rgb(140 149 158 / .35)}
+.panel .r{color:var(--glass-ink)}
+.panel .r small{color:var(--glass-ink-2)}
+.panel .chev{color:var(--glass-ink-2)}
+
+/* pages */
+.page{position:absolute;inset:0;padding:54px 16px 34px;overflow:hidden}
+.nav{height:56px;display:flex;align-items:center}
+.lt{font-size:34px;line-height:41px;font-weight:700;margin:6px 4px 14px;letter-spacing:.01em}
+.gh{font-size:13px;line-height:18px;font-weight:600;color:var(--ink2);margin:18px 16px 6px}
+.gf{font-size:13px;line-height:18px;color:var(--ink2);margin:6px 16px 0}
+.grp{background:var(--surf);border-radius:24px;overflow:hidden;margin-top:12px}
+.gh + .grp{margin-top:0}
+.grp.pad{padding:0 16px}
+.r{position:relative;display:flex;align-items:center;gap:14px;min-height:52px;padding:0 16px;font-size:17px;line-height:22px}
+.r.two{min-height:60px;padding-top:8px;padding-bottom:8px}
+.r::after{content:"";position:absolute;left:16px;right:0;bottom:0;height:1px;background:var(--div)}
+.r.has-ic::after{left:54px}
+.grp > .r:last-child::after,.mrows > .r:last-child::after{display:none}
+.r .ic{flex:none;width:24px;display:grid;place-items:center}
+.r .ic img[src*="badge-"]{width:30px;height:30px}
+.r.has-ic:has(img[src*="badge-"])::after{left:60px}
+.r .t{flex:1;min-width:0}
+.r .t b{display:block;font-weight:400}
+.r .t small{display:block;font-size:15px;line-height:20px;color:var(--ink2);margin-top:1px}
+.r .v{color:var(--ink2);text-align:right}
+.r .num{font-weight:600;min-width:28px;text-align:right}
+.chev{flex:none;color:var(--chev)}
+.r.act .t{color:var(--accent)}
+.r.danger .t{color:var(--danger)}
+.ck{flex:none;color:var(--accent);line-height:0}
+.sw{flex:none;width:52px;height:32px;border-radius:16px;background:var(--sw-off);box-shadow:inset 0 0 0 2px var(--sw-off-ring);position:relative}
+.sw i{position:absolute;top:8px;left:8px;width:16px;height:16px;border-radius:50%;background:var(--sw-off-thumb)}
+.sw.on{background:var(--sw-on);box-shadow:none}
+.sw.on i{left:24px;top:4px;width:24px;height:24px;background:var(--sw-on-thumb)}
+.seg{display:flex;height:48px;border-radius:24px;background:var(--seg-track);padding:4px;gap:4px;margin:12px 0 0}
+.gh + .seg{margin-top:0}
+.seg span{flex:1;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;border-radius:20px;color:var(--ink)}
+.seg span.on{background:var(--seg-on);color:var(--seg-on-ink)}
+.slider{display:flex;align-items:center;gap:14px;height:52px}
+.track{position:relative;flex:1;height:4px;border-radius:2px;background:var(--koltar-100)}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--koltar-900)}
+.track b{position:absolute;top:-12px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:#fff;box-shadow:var(--glass-shadow)}
+.hero-badge{margin:-4px 4px 4px}
+.about-head{text-align:center;padding:4px 0 6px}
+.about-head img{margin:0 auto 10px}
+.ah-n{font-size:22px;line-height:28px;font-weight:700}
+.ah-v{font-size:15px;line-height:20px;color:var(--ink2)}
+.page .lt + .about-head{margin-top:-6px}
+
+/* capsule buttons */
+.cap{display:flex;align-items:center;justify-content:center;width:100%;height:56px;border-radius:28px;font-size:17px;font-weight:600;padding:0 20px}
+.cap.ink{background:var(--koltar-900);color:#fff}
+.cap.ink.tall{height:64px;font-size:18px;font-weight:700;border-radius:32px}
+.cap.plain{color:var(--ink)}
+.cap.small{width:auto;height:48px;padding:0 12px}
+.cap.danger-fill{background:var(--flamboyant-ink);color:#fff}
+.cap.sysb{background:rgb(27 30 34 / .07);height:50px;border-radius:25px;margin-top:8px;font-weight:500}
+
+/* scrim and alerts */
+.scrim{position:absolute;inset:0;background:rgb(27 30 34 / .40);z-index:10}
+.alert{position:absolute;left:16px;right:16px;top:300px;border-radius:32px;padding:22px 16px 12px;z-index:11;text-align:center}
+.alert h4{margin:0 8px 6px;font-size:17px;line-height:22px;font-weight:600}
+.alert p{margin:0 8px 16px;font-size:15px;line-height:20px;color:var(--glass-ink-2)}
+.alert .cap + .cap{margin-top:6px}
+.alert.sys{left:44px;right:44px;top:270px;padding:20px 14px 14px}
+.alert.sys p{font-size:13px;line-height:18px;margin-bottom:8px}
+
+/* form sheets */
+.fsheet{position:absolute;left:0;right:0;bottom:0;border-radius:28px 28px 0 0;padding:0 16px 34px;z-index:6}
+.fs-head{display:flex;align-items:center;gap:8px;margin:0 -8px}
+.fs-head h4{flex:1;text-align:center;margin:0;font-size:17px;line-height:22px;font-weight:600}
+.fs-head.top{margin:4px -8px 0}
+.sp44{width:48px;flex:none}
+.fs-sub{text-align:center;margin:0 0 4px;font-size:15px;line-height:20px;color:var(--glass-ink-2)}
+.fsheet .gh{margin-top:12px}
+.fsheet .gh,.fsheet .gf{color:var(--glass-ink-2)}
+.fsheet .r{color:var(--koltar-900)}
+.note{min-height:96px;padding:14px 16px;font-size:17px;line-height:22px}
+.note.ph{color:var(--koltar-500)}
+.page.form .note{min-height:120px}
+.fsheet .note{min-height:80px}
+.fsheet .cap,.page.form .cap{margin-top:16px}
+.page.form{padding-top:54px}
+
+/* reporting blocked */
+.bl{padding:2px 12px 4px}
+.bl h4{margin:12px 0 8px;font-size:22px;line-height:28px;font-weight:700}
+.bl p{margin:0 0 8px;font-size:17px;line-height:22px}
+.disc56{width:56px;height:56px;border-radius:50%;background:var(--koltar-100);display:grid;place-items:center}
+.panel .cap.tall{margin-top:12px}
+
+/* onboarding */
+.ob{position:absolute;inset:0;padding:54px 16px 34px}
+.ob-logo{display:flex;justify-content:center;margin:72px 0 28px}
+.ob-h{font-size:28px;line-height:34px;font-weight:700;margin:0 4px;text-align:center}
+.ob-h2{font-size:22px;line-height:28px;font-weight:600;color:var(--ink2);margin:6px 4px 28px;text-align:center}
+.ob-h.left,.ob-p.left{text-align:left}
+.ob-p{font-size:17px;line-height:22px;color:var(--ink2);margin:12px 4px 0;text-align:center}
+.grp.big .r{min-height:64px}
+.ob-foot{position:absolute;left:16px;right:16px;bottom:42px;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.ob-skip{height:56px;display:flex;justify-content:flex-end;align-items:center;margin:0 -4px}
+.ob-art{display:block;margin:0 0 24px;position:relative}
+.ob-puck,.ob-pin{position:absolute;z-index:2}
+.prog{display:flex;justify-content:center;gap:8px;margin-bottom:16px}
+.pb{position:relative;width:28px;height:6px;border-radius:3px;background:var(--koltar-300)}
+.pb.on{background:var(--koltar-900)}
+.pb.on::after{content:"";position:absolute;left:4px;right:4px;top:2.5px;height:1px;background:repeating-linear-gradient(90deg,var(--paint-yellow) 0 4px,transparent 4px 7px)}
+.disc64{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--koltar-100);margin:88px 4px 24px}
+.ob-h.nodisc{margin-top:112px}
+.ob .grp{margin-top:24px}
+
+/* Android lists */
+.apage{position:absolute;inset:0;padding:32px 0 24px}
+.atop{height:64px;display:flex;align-items:center;padding:0 4px}
+.aback{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:var(--ink)}
+.alt{font-size:28px;line-height:36px;font-weight:700;margin:24px 16px 16px;letter-spacing:-.02em}
+.ah{font-size:13px;line-height:18px;font-weight:600;color:var(--ink2);margin:16px 16px 4px}
+.ar{display:flex;align-items:center;gap:16px;min-height:56px;padding:0 16px}
+.ar.two{min-height:72px}
+.aic{flex:none;width:24px;display:grid;place-items:center}
+.at{flex:1;min-width:0}
+.at b{display:block;font-size:16px;line-height:22px;font-weight:400;letter-spacing:-.011em}
+.at small{display:block;font-size:14px;line-height:20px;color:var(--ink2);letter-spacing:-.006em}
+.rd{flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--koltar-500)}
+.rd.on{box-shadow:inset 0 0 0 2px var(--lagoon-ink),inset 0 0 0 5px var(--white),inset 0 0 0 10px var(--lagoon-ink)}
+.ob-a .ar{min-height:64px;background:var(--surf)}
+.ob-a .ar b{font-weight:600}
+.ob-a .ar + .ar{border-top:1px solid var(--div)}
+.ob-logo.a{margin:64px 0 24px}
+.aobh{font-size:28px;line-height:36px;font-weight:700;text-align:center;margin:0 16px;letter-spacing:-.02em}
+.aobh2{font-size:22px;line-height:28px;font-weight:600;color:var(--ink2);text-align:center;margin:6px 16px 28px}
+.aob-foot{position:absolute;left:16px;right:16px;bottom:40px}
+
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="i-menu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></g></symbol>
+  <symbol id="i-chev" viewBox="0 0 10 16"><path d="M2.5 2.5 8 8l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></g></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8v.4"/></g><circle cx="12" cy="17" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/></g><circle cx="12" cy="7.6" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></g></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></g></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 17.5a8.5 8.5 0 1 1 15.6 0"/><path d="M12 14l4-4.5"/></g><circle cx="12" cy="14" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-mapissue" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.5s-6.5-5.9-6.5-11.2a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11.2-6.5 11.2Z"/><path d="M12 6.8v4.2"/></g><circle cx="12" cy="13.8" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-appissue" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v5"/></g><circle cx="12" cy="15.8" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 3.5h2.8l1.4 4-2 1.4a11 11 0 0 0 6.3 6.3l1.4-2 4 1.4v2.8a2 2 0 0 1-2.1 2A16.5 16.5 0 0 1 4.6 5.6a2 2 0 0 1 2-2.1Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-arrowback" viewBox="0 0 24 24"><path d="M20 12H5M11 5.5 4.5 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ </defs>
+</svg>
+
+<header class="page-head">
+<h1>Koltar menu, settings and onboarding</h1>
+<p>iPhone mockups at 393 by 852 pt and Android mockups at 360 by 800 dp, with the spec under each one. Lists follow iOS 26 grouped lists on iPhone and Material 3 lists on Android, both in Koltar tokens. Glass is used only for controls over the map and for sheets; list rows are content and stay solid. Spring and timing names are from system/motion.md, glass levels from system/materials.md.</p>
+<p>Maps are drawn shapes for layout. Counts, places, times and phone details are example data. The logo is the final Island app icon from ../logo/final/. Strings in English and French are in glass-menu-spec.md.</p>
+</header>
+
+<section class="block"><h2 class="bt">Menu and your reports</h2>
+<div class="row"><section class="screen"><h2>Main menu panel</h2><div class="ios "><svg class="map" viewBox="0 0 393 852" width="393" height="852" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+<rect width="393" height="852" fill="#BFDDE4"/>
+<path d="M250 0H393V852H0V600C24 560 42 505 58 460C70 428 78 398 96 374L132 360C146 352 144 336 130 330L100 320C88 310 92 288 108 276C130 256 140 228 154 202C172 168 186 128 208 92C224 62 240 30 250 0Z" fill="#EEF1F2"/>
+<path d="M66 500C88 448 132 426 164 448C190 470 174 534 130 556C98 572 54 550 66 500Z" fill="#D6E9D2"/>
+<path d="M306 268C338 236 393 246 393 246V450C360 462 318 428 308 384C302 342 288 300 306 268Z" fill="#D6E9D2"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <g stroke="#FFFFFF" stroke-width="4"><path d="M152 172H286M148 214H294M146 248H272M186 140 174 290M234 138 228 300M278 160 270 322M218 354 328 320M250 450 360 504M206 470 162 600M272 556 228 690M130 642H284"/></g>
+ <path d="M164 322C142 406 120 470 104 556C94 640 76 750 64 852" stroke="#D3D8DC" stroke-width="11"/><path d="M164 322C142 406 120 470 104 556C94 640 76 750 64 852" stroke="#FFFFFF" stroke-width="8"/>
+ <path d="M286 0C250 64 218 118 188 182C164 236 152 278 164 322C176 364 208 396 232 424C262 460 294 534 322 642C338 706 352 782 364 852" stroke="#D3D8DC" stroke-width="15"/><path d="M286 0C250 64 218 118 188 182C164 236 152 278 164 322C176 364 208 396 232 424C262 460 294 534 322 642C338 706 352 782 364 852" stroke="#FFFFFF" stroke-width="12"/>
+ <path d="M218 354C272 386 326 404 393 404" stroke="#D3D8DC" stroke-width="9"/><path d="M218 354C272 386 326 404 393 404" stroke="#FFFFFF" stroke-width="6"/>
+</g>
+<rect x="188" y="118" width="28" height="18" rx="4" fill="#1B1E22"/><text x="202" y="131.5" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, Inter, sans-serif">M1</text>
+<rect x="280" y="546" width="28" height="18" rx="4" fill="#1B1E22"/><text x="294" y="559.5" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, Inter, sans-serif">M1</text>
+<g font-family="-apple-system, Inter, sans-serif" font-weight="600" fill="#4B535C" stroke="#EEF1F2" stroke-width="3" paint-order="stroke">
+ <text x="222" y="104" font-size="14" text-anchor="middle">Port Louis</text><text x="104" y="350" font-size="13" text-anchor="middle">Caudan</text><text x="286" y="432" font-size="14">Pailles</text><text x="122" y="500" font-size="12" text-anchor="middle">Signal Mountain</text>
+</g>
+</svg><div class="puck" style="left:198px;top:394px"><img src="../icons/location-puck.svg" width="44" height="44" alt=""></div><div class="osm" style="left:14px;top:640px">© OpenStreetMap contributors</div>
+<button class="mapbtn glass glass-clear" style="top:62px" aria-label="Map layers"><img src="../icons/layers.svg" width="24" height="24" alt="" class="ui"></button>
+<div class="panel glass glass-thick" style="height:468px">
+  <div class="handle"></div>
+  <div class="ph">
+    <img src="../logo/final/ios/icon-1024.svg" width="36" height="36" alt="" class="logo-sm">
+    <span class="ph-t">Koltar</span>
+    <button class="gbtn glass glass-regular sm" aria-label="Close menu"><img src="../icons/close.svg" width="22" height="22" alt="" class="ui"></button>
+  </div>
+  <div class="mrows">
+    <div class="r has-ic "><span class="ic"><img src="../icons/star.svg" width="24" height="24" alt="" class="ui"></span><span class="t">Saved places</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div>
+    <div class="r two has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-calendar"/></svg></span><span class="t"><b>Planned drives</b><small>Ebène tomorrow, arrive by 08:30</small></span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div>
+    <div class="r has-ic "><span class="ic"><img src="../icons/report.svg" width="24" height="24" alt="" class="ui"></span><span class="t">Your reports</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div>
+    <div class="r has-ic "><span class="ic"><img src="../icons/settings.svg" width="24" height="24" alt="" class="ui"></span><span class="t">Settings</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div>
+    <div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-help"/></svg></span><span class="t">Help</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div>
+    <div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-info"/></svg></span><span class="t">About and licences</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div>
+  </div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Opens from the Menu target (48) inside the right end of the “Where are you going?” capsule on the home map, the same capsule as in glass-map.html; there is no resting sheet on the home map. The Menu target grows into the panel with spring <b>morph</b> (the same element expands); the rows are uncovered by <b>sheet-mask</b>, 250 ms ease-out. Close, a drag down or a tap on the map reverses it into the Menu target.</p><p>Panel: <b>thick</b> glass, floating 8 from the sides and bottom, 28 top corners, bottom corners concentric with the screen (47). Drag handle 36 by 5. Header: logo mark (the Island app icon, 36), “Koltar” 22/28 bold, Close as a 44 circle on <b>regular</b> glass inside a 48 target.</p><p>Six rows, 56 tall, 24 glyph, 17 pt text, disclosure chevron in glass-ink-2 (koltar-500 light, 6.37:1 worst case on thick glass; koltar-200 dark, 6.59:1), since koltar-300 drops to 2.48:1 on light thick glass over the route strip. Planned drives carries one line of 15 pt koltar-500 for the next drive (example data). Rows are neutral text on thick glass, no accent colour. Pressed row: koltar-900 at 6% for the press only (<b>press</b>, 80 ms).</p><p>Each row pushes its page full screen; the panel stays underneath so Back returns to it. Map buttons hide while the panel is open, except Layers. Glyphs for Planned drives, Help and About are drawn inline here and proposed for the icon set (see open questions).</p></div></section><section class="screen"><h2>Your reports (example data)</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Menu"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Your reports</h3>
+<div class="seg"><span class="on">Last 30 days</span><span class="">All time</span></div><div class="grp"><div class="r "><span class="t">Reports you sent</span><span class="num">12</span></div><div class="r "><span class="t">Confirmed by other drivers</span><span class="num">9</span></div><div class="r two "><span class="t"><b>Your answers on reports ahead</b><small>Still there or Gone</small></span><span class="num">27</span></div></div><div class="gh">By type</div><div class="grp"><div class="r has-ic "><span class="ic"><img src="../icons/badge-jam.svg" width="30" height="30" alt="" class=""></span><span class="t">Traffic jam</span><span class="num">5</span></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-police.svg" width="30" height="30" alt="" class=""></span><span class="t">Police</span><span class="num">2</span></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-accident.svg" width="30" height="30" alt="" class=""></span><span class="t">Accident</span><span class="num">1</span></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-hazard.svg" width="30" height="30" alt="" class=""></span><span class="t">Hazard on road</span><span class="num">2</span></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-flood.svg" width="30" height="30" alt="" class=""></span><span class="t">Flooded road</span><span class="num">1</span></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-closed.svg" width="30" height="30" alt="" class=""></span><span class="t">Road closed</span><span class="num">1</span></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-signal.svg" width="30" height="30" alt="" class=""></span><span class="t">Broken traffic light</span><span class="num">0</span></div></div><div class="gf">These counts stay on this phone and start again if you delete Koltar’s data. Other drivers never see who sent a report.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Pushed from the menu. The figures are example data for the mockup; the app shows its own counts kept on the phone. No points, levels, ranks or scoreboard.</p><p>Large title 34/41 bold. Segmented control, 48 tall capsule track koltar-100, selected segment koltar-900 with white text (16.73:1), switches with spring <b>snappy</b>; the figures swap with <b>crossfade-blur</b>.</p><p>Grouped inset list on koltar-050: rows on white, 24 corners, 52 tall (60 with a second line), figures 17 pt semibold tabular on the right. By type uses the report badges at 30, and the footer is 13/18 koltar-500.</p><p>Back is a 48 circle on <b>regular</b> glass, top left, as iOS 26 draws toolbar buttons; rows are content and are never glass. Lists rubber-band at both ends.</p></div></section></div></section>
+<section class="block"><h2 class="bt">Settings on iPhone</h2>
+<div class="row"><section class="screen"><h2>Settings</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Menu"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Settings</h3>
+<div class="grp"><div class="r has-ic "><span class="ic"><img src="../icons/language.svg" width="24" height="24" alt="" class="ui"></span><span class="t">Language</span><span class="v">English</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gh">Driving</div><div class="grp"><div class="r has-ic "><span class="ic"><img src="../icons/layers.svg" width="24" height="24" alt="" class="ui"></span><span class="t">Map display</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/volume-on.svg" width="24" height="24" alt="" class="ui"></span><span class="t">Voice and sound</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/alternative-routes.svg" width="24" height="24" alt="" class="ui"></span><span class="t">Navigation</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/report.svg" width="24" height="24" alt="" class="ui"></span><span class="t">Alerts and reports</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-gauge"/></svg></span><span class="t">Speedometer</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gh">On this phone</div><div class="grp"><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="t">Notifications</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="t">Privacy</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gh">Help and information</div><div class="grp"><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-help"/></svg></span><span class="t">Help</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-appissue"/></svg></span><span class="t">Report an app problem</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-info"/></svg></span><span class="t">About and licences</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gf">© OpenStreetMap contributors</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Top of Settings, pushed from the menu. Large title 34/41 bold under a 48 Back circle on <b>regular</b> glass. When the list scrolls, the large title folds into a 17 pt inline title and content passes under the iOS 26 scroll edge effect at full strength; nothing fades as it scrolls.</p><p>Four groups, none over seven rows (Hick’s law): Language on its own; Driving (Map display, Voice and sound, Navigation, Alerts and reports, Speedometer); On this phone (Notifications, Privacy); Help and information (Help, Report an app problem, About and licences). Group headings 13/18 semibold koltar-500 in sentence case, not capitals.</p><p>Rows 52 tall on white with 24 corners per group, glyph 24 koltar-900 (our icons; Speedometer, Notifications, Privacy, Help, app problem and About glyphs drawn inline for now), 17 pt label, value 17 pt koltar-500, chevron 9 by 15 koltar-300 (3.04:1 on white). Dividers 1 px koltar-100 inset to the text. The list scrolls past the last group; the OSM line ends it.</p><p>Push to a sub-page uses the system push transition; with Reduce Motion it becomes <b>reduce-motion fade</b>. No accounts here: nothing to sign in to.</p></div></section><section class="screen"><h2>Map display, dark theme</h2><div class="ios dark scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Map display</h3>
+<div class="gh">Theme</div><div class="seg"><span class="">Auto</span><span class="">Light</span><span class="on">Dark</span></div><div class="gf">Auto switches to dark at sunset and back at sunrise where you are.</div><div class="gh">Map view</div><div class="seg"><span class="on">3D</span><span class="">Flat</span></div><div class="gf">3D tilts the map ahead of you while you drive. Flat keeps it seen from above.</div><div class="grp"><div class="r "><span class="t">Show reports on map</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div><div class="gf">Turn off to hide report pins while you browse. Alerts ahead still come if they are on in Alerts and reports.</div><div class="grp"><div class="r "><span class="t">Solid controls</span><span class="sw" role="switch" aria-checked="false"><i></i></span></div></div><div class="gf">Draws the map buttons, search bar and sheets as solid surfaces instead of see-through glass. Easier to read in bright sun.</div>
+</div><div class="sb on-dark"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Shown in the dark theme with Dark chosen, to set the dark list tokens: page koltar-900, rows koltar-700, text white (13.11:1), secondary and footers koltar-200 (8.42:1 on rows, 10.74:1 on page), dividers koltar-600, chevrons koltar-300 (4.31:1).</p><p>Theme: segmented Auto, Light, Dark. Map view: segmented 3D, Flat. Both 48 tall; in dark the track is koltar-700 and the selected segment white with koltar-900 text. The theme change applies at once across the screen with <b>focus-shift</b>, 200 ms.</p><p>Switches 52 by 32: on in dark is a lagoon-300 track with a koltar-900 thumb (7.78:1); on in light is a lagoon-ink track with a white thumb (5.56:1); off is a koltar-100 track with a koltar-300 outline and a koltar-500 thumb (koltar-600 track and koltar-200 thumb in dark). Thumb moves with spring <b>snappy</b>.</p><p>Solid controls (FR “Commandes opaques”) swaps every glass level for its solid twin, as materials.md says; the change crossfades over 200 ms and no control moves.</p></div></section><section class="screen"><h2>Voice and sound</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Voice and sound</h3>
+<div class="gh">Voice</div><div class="grp"><div class="r "><span class="t">Voice on</span><span class="ck"><svg class="sym " width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg></span></div><div class="r two "><span class="t"><b>Alerts only</b><small>Reports, cameras and warnings, without the turns</small></span></div><div class="r "><span class="t">Mute</span></div></div><div class="grp"><div class="r "><span class="t">Voice language</span><span class="v">English</span></div></div><div class="gf">The voice speaks the app language. Change it in Language.</div><div class="gh">Volume</div><div class="grp pad"><div class="slider"><img src="../icons/volume-off.svg" width="22" height="22" alt="" class="ui"><span class="track"><i style="width:68%"></i><b style="left:68%"></b></span><img src="../icons/volume-on.svg" width="22" height="22" alt="" class="ui"></div></div><div class="grp"><div class="r "><span class="t">Play over other audio</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div><div class="gf">Music and podcasts get softer while Koltar speaks, then come back. When off, they pause instead.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Voice: a three-row choice list, Voice on (default), Alerts only, Mute, with the same names and second line as the quick sound sheet in glass-driving.html. The selected row shows a lagoon-ink checkmark 22 on the right (5.56:1 on white); the mark moves with <b>crossfade-blur</b>. The same three choices sit in the quick sound sheet while driving.</p><p>Voice language is a read-only row that shows the app language, with a footer pointing to Language; there is no separate voice language in Koltar.</p><p>Volume: slider in its own group, 48 tall target, 4 track koltar-100, filled part koltar-900, thumb 28 white with the glass shadow; volume-off and volume-on glyphs at the ends. Dragging plays a short sample prompt at the new level.</p><p>Play over other audio: switch, on by default. Rows 52 tall, footers 13/18 koltar-500. Page chrome as Settings: Back on <b>regular</b> glass, list solid.</p></div></section><section class="screen"><h2>Navigation</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Navigation</h3>
+<div class="gh">Routes</div><div class="grp"><div class="r "><span class="t">Avoid motorways</span><span class="sw" role="switch" aria-checked="false"><i></i></span></div><div class="r "><span class="t">Avoid unpaved roads</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div><div class="gf">There are no toll roads in Mauritius or Rodrigues, so there is no toll setting.</div><div class="gh">Vehicle</div><div class="grp"><div class="r "><span class="t">Car</span><span class="ck"><svg class="sym " width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg></span></div><div class="r "><span class="t">Motorbike</span></div><div class="r "><span class="t">Van or lorry</span></div></div><div class="gf">Routes and arrival times are worked out for the vehicle you pick.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Routes group: two switches, Avoid motorways (off) and Avoid unpaved roads (on, for cane-field tracks). Footer explains the missing toll option in one sentence.</p><p>Vehicle group: a choice list, Car (default), Motorbike, Van or lorry, lagoon-ink checkmark on the chosen row. Changing it re-runs any open route preview.</p><p>Rows 52, switches 52 by 32 with spring <b>snappy</b>, no glass on the list. Back on <b>regular</b> glass.</p></div></section><section class="screen"><h2>Alerts and reports</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Alerts and reports</h3>
+<div class="gh">Report types</div><div class="grp"><div class="r has-ic "><span class="ic"><img src="../icons/badge-jam.svg" width="30" height="30" alt="" class=""></span><span class="t">Traffic jam</span><span class="v">On</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-police.svg" width="30" height="30" alt="" class=""></span><span class="t">Police</span><span class="v">On</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-accident.svg" width="30" height="30" alt="" class=""></span><span class="t">Accident</span><span class="v">On</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-hazard.svg" width="30" height="30" alt="" class=""></span><span class="t">Hazard on road</span><span class="v">On</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-flood.svg" width="30" height="30" alt="" class=""></span><span class="t">Flooded road</span><span class="v">On</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-closed.svg" width="30" height="30" alt="" class=""></span><span class="t">Road closed</span><span class="v">On</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><img src="../icons/badge-signal.svg" width="30" height="30" alt="" class=""></span><span class="t">Broken traffic light</span><span class="v">Off</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gf">Each type has its own page for showing it on the map and alerting you while you drive.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>One row per report type, in the report sheet’s order, with its badge at 30, the name and its state as a value (On or Off) before the chevron. On means the type both shows on the map and alerts you ahead; Off means neither. A row whose two settings differ reads “Map only” or “Alerts only”.</p><p>A row opens that type’s page (Police shown next). Switches live on the type page, not in this list, so each row has one action.</p><p>Seven rows in one group, which is the Hick’s law limit. MMS cyclone and rain warnings are official warnings, not reports, so they are under Notifications.</p></div></section><section class="screen"><h2>Alerts and reports, Police</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Alerts and reports"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Police</h3>
+<div class="hero-badge"><img src="../icons/badge-police.svg" width="56" height="56" alt="" class=""></div><div class="grp"><div class="r "><span class="t">Show on map</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div><div class="r two "><span class="t"><b>Alert me while driving</b><small>A card and a spoken alert</small></span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div><div class="gh">Alert distance</div><div class="grp"><div class="r "><span class="t">300 m ahead</span></div><div class="r "><span class="t">500 m ahead</span><span class="ck"><svg class="sym " width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg></span></div><div class="r "><span class="t">1 km ahead</span></div></div><div class="gf">On motorways the alert comes earlier, at least 20 seconds before you reach the report.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Example of a per-type page. Badge 56 under the large title. Two switches: Show on map and Alert me while driving (second line 15 pt koltar-500). Turning both off sets the row on the previous page to Off.</p><p>Alert distance: choice list 300 m, 500 m (default), 1 km, with the lagoon-ink checkmark. The group dims to koltar-300 graphics and koltar-500 text and stops taking taps when Alert me while driving is off; it does not hide, so nothing jumps.</p><p>The motorway rule in the footer is a proposal for the App team (time-based floor at speed); confirm before release.</p></div></section><section class="screen"><h2>Speedometer</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Speedometer</h3>
+<div class="grp"><div class="r "><span class="t">Show my speed</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div><div class="r "><span class="t">Warn when over the limit</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div><div class="gf">Speed limits come from the map and can be wrong. The sign on the road always wins.</div><div class="gh">Warn me from</div><div class="grp"><div class="r "><span class="t">At the limit</span></div><div class="r "><span class="t">5 km/h over</span><span class="ck"><svg class="sym " width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg></span></div><div class="r "><span class="t">10 km/h over</span></div></div><div class="grp"><div class="r "><span class="t">Play a sound</span><span class="sw" role="switch" aria-checked="false"><i></i></span></div></div><div class="gf">The speed figure turns red at the level you pick. The sound plays once each time.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Show my speed and Warn when over the limit: switches. Warn me from: choice list At the limit, 5 km/h over (default), 10 km/h over. Play a sound: switch, off by default.</p><p>When Warn is off, the Warn me from group and Play a sound dim and stop taking taps, as on the Police page. Figures in km/h only; there is no units setting.</p><p>Over the limit the driving speed figure uses flamboyant-ink on white (5.34:1) and flamboyant-300 on dark (5.70:1), per tokens.md. Back on <b>regular</b> glass, list solid.</p></div></section><section class="screen"><h2>Notifications</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Notifications</h3>
+<div class="grp"><div class="r two "><span class="t"><b>MMS weather warnings</b><small>Cyclone and heavy rain warnings</small></span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div><div class="r two "><span class="t"><b>Leave-by reminders</b><small>For your planned drives</small></span><span class="sw" role="switch" aria-checked="false"><i></i></span></div></div><div class="gf">Leave-by reminders need your location while Koltar is closed, to check traffic before you leave. Koltar asks for that when you turn them on.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Two switches with a second line each: MMS weather warnings (on) and Leave-by reminders (off). Turning on Leave-by reminders shows the system prompt for location always, after one line of reason; if refused, the switch slides back off with spring <b>snappy</b> and the footer stays.</p><p>If notifications are off for Koltar in the phone’s own settings, a row “Notifications are off for Koltar” with an Open phone settings button replaces both switches (spec only, not drawn).</p></div></section><section class="screen"><h2>Privacy</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Privacy</h3>
+<div class="grp"><div class="r "><span class="t">Share anonymous speeds</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div><div class="gf">Your speed on each road, with no name or trip history, helps everyone see traffic.</div><div class="gh">History</div><div class="grp"><div class="r "><span class="t">Keep drive history</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div><div class="r act"><span class="t">Clear history</span></div></div><div class="gf">History is kept on this phone only, so recent places show up first in search.</div><div class="grp"><div class="r danger"><span class="t">Delete all data on this phone</span></div></div><div class="gf">Koltar has no accounts. Saved places, history, settings and your report counts live on this phone, and deleting them also unlinks your past reports from it.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Share anonymous speeds: switch, on by default, footer copied from the existing Settings spec. History: Keep drive history switch and a Clear history action row (lagoon-ink text, 5.56:1, no chevron).</p><p>Delete all data on this phone: action row in flamboyant-ink text (5.34:1 on white), alone in its group so it is never tapped by mistake. It opens the confirmation drawn next.</p><p>The footers say plainly what lives on the phone; nothing here mentions an account, because there is none.</p></div></section><section class="screen"><h2>Privacy, delete confirmation</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Privacy</h3>
+<div class="grp"><div class="r "><span class="t">Share anonymous speeds</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div><div class="gf">Your speed on each road, with no name or trip history, helps everyone see traffic.</div><div class="gh">History</div><div class="grp"><div class="r "><span class="t">Keep drive history</span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div><div class="r act"><span class="t">Clear history</span></div></div><div class="gf">History is kept on this phone only, so recent places show up first in search.</div><div class="grp"><div class="r danger"><span class="t">Delete all data on this phone</span></div></div><div class="gf">Koltar has no accounts. Saved places, history, settings and your report counts live on this phone, and deleting them also unlinks your past reports from it.</div>
+</div><div class="scrim"></div>
+<div class="alert glass glass-thick">
+  <h4>Delete all Koltar data on this phone?</h4>
+  <p>Saved places, history, settings and report counts are removed, and your past reports are no longer linked to this phone. This can’t be undone.</p>
+  <button class="cap danger-fill">Delete all data</button>
+  <button class="cap plain">Cancel</button>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Grows out of the tapped row with spring <b>morph</b> (Reduce Motion: <b>reduce-motion fade</b>). Scrim koltar-900 at 40%. Alert on <b>thick</b> glass, 32 corners, 16 inset from the screen sides, text neutral only: title 17/22 semibold, body 15/20 koltar-500.</p><p>Delete all data is a solid flamboyant-ink capsule with white text (5.34:1), because accent text never sits on glass. Cancel is a plain capsule, koltar-900 text on the glass. Both 56 tall, stacked, full width.</p><p>After delete, the app returns to the onboarding language picker. A success haptic plays; there is no pulse, since the screen changes anyway.</p></div></section><section class="screen"><h2>Language</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Language</h3>
+<div class="grp"><div class="r "><span class="t">English</span><span class="ck"><svg class="sym " width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg></span></div><div class="r "><span class="t">Français</span></div></div><div class="gf">Menus, the voice and the turn instructions follow this language. Street names stay as signed.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Two rows, each written in its own language, lagoon-ink checkmark on the chosen one. On tap the app switches language in place: labels swap with <b>crossfade-blur</b> and the page stays where it was, with no restart message.</p><p>On iOS the app also offers the system per-app language page; this row and that page set the same value.</p></div></section><section class="screen"><h2>Help</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">Help</h3>
+<div class="gh">Using Koltar</div><div class="grp"><div class="r "><span class="t">Getting started</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r "><span class="t">Routes and traffic</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r "><span class="t">Making and answering reports</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r "><span class="t">Cyclone and rain warnings</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r "><span class="t">Using Koltar without signal</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gh">Tell us</div><div class="grp"><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-mapissue"/></svg></span><span class="t">Report a map issue</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-appissue"/></svg></span><span class="t">Report an app problem</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gh">Emergency calls</div><div class="grp"><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-phone"/></svg></span><span class="t">Police</span><span class="v">999</span></div><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-phone"/></svg></span><span class="t">Ambulance (SAMU)</span><span class="v">114</span></div><div class="r has-ic "><span class="ic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-phone"/></svg></span><span class="t">Fire and rescue</span><span class="v">115</span></div></div><div class="gf">Tapping a number starts a call from your phone.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Five help topics, each a page of short text in English or French from the project’s docs, opened in the app, no web view chrome. Tell us: Report a map issue (from here it asks you to pick the spot on the map first) and Report an app problem.</p><p>Emergency calls: three rows with the number as the value, a phone glyph, no chevron; a tap goes straight to the phone’s call screen. Numbers to be checked against official sources before release.</p><p>Rows 52, groups of five, two and three. Back on <b>regular</b> glass, list solid.</p></div></section><section class="screen"><h2>About and licences</h2><div class="ios scroll"><div class="page">
+<div class="nav"><button class="gbtn glass glass-regular" aria-label="Back to Settings"><img src="../icons/back.svg" width="24" height="24" alt="" class="ui"></button></div>
+<h3 class="lt">About and licences</h3>
+<div class="about-head"><img src="../logo/final/ios/icon-1024.svg" width="88" height="88" alt="Koltar app icon" class="logo-lg"><div class="ah-n">Koltar</div><div class="ah-v">Version 0.1.0</div></div><div class="gh">Map data</div><div class="grp"><div class="r two "><span class="t"><b>© OpenStreetMap contributors</b><small>Map data, Open Database License 1.0</small></span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gh">Open-source licences</div><div class="grp"><div class="r "><span class="t">Ferrostar</span><span class="v">BSD-3-Clause</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r "><span class="t">MapLibre Native</span><span class="v">BSD-2-Clause</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r "><span class="t">Protomaps basemaps</span><span class="v">BSD-3-Clause</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gh">On our servers</div><div class="grp"><div class="r "><span class="t">Valhalla</span><span class="v">MIT</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r "><span class="t">Photon</span><span class="v">Apache-2.0</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="grp"><div class="r "><span class="t">Terms of use</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div><div class="r "><span class="t">Privacy notice</span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div></div><div class="gf">Koltar is the Creole word for tarmac.</div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Header: app icon 88 (the Island icon), “Koltar” 22/28 bold, version 15 pt koltar-500, centred on the page background with no card behind.</p><p>Map data row first: “© OpenStreetMap contributors” with the licence as a second line; it opens OpenStreetMap’s copyright page. Open-source licences lists what ships in the app (Ferrostar, MapLibre Native, Protomaps basemaps; on Android also Haze and Inter), each opening its full licence text. On our servers lists Valhalla and Photon.</p><p>The list scrolls; Terms of use and Privacy notice end it, in both languages. The version line is the build’s own value.</p></div></section></div></section>
+<section class="block"><h2 class="bt">Forms and messages</h2>
+<div class="row"><section class="screen"><h2>Map issue form</h2><div class="ios "><svg class="map" viewBox="0 0 393 852" width="393" height="852" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+<rect width="393" height="852" fill="#BFDDE4"/>
+<path d="M250 0H393V852H0V600C24 560 42 505 58 460C70 428 78 398 96 374L132 360C146 352 144 336 130 330L100 320C88 310 92 288 108 276C130 256 140 228 154 202C172 168 186 128 208 92C224 62 240 30 250 0Z" fill="#EEF1F2"/>
+<path d="M66 500C88 448 132 426 164 448C190 470 174 534 130 556C98 572 54 550 66 500Z" fill="#D6E9D2"/>
+<path d="M306 268C338 236 393 246 393 246V450C360 462 318 428 308 384C302 342 288 300 306 268Z" fill="#D6E9D2"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <g stroke="#FFFFFF" stroke-width="4"><path d="M152 172H286M148 214H294M146 248H272M186 140 174 290M234 138 228 300M278 160 270 322M218 354 328 320M250 450 360 504M206 470 162 600M272 556 228 690M130 642H284"/></g>
+ <path d="M164 322C142 406 120 470 104 556C94 640 76 750 64 852" stroke="#D3D8DC" stroke-width="11"/><path d="M164 322C142 406 120 470 104 556C94 640 76 750 64 852" stroke="#FFFFFF" stroke-width="8"/>
+ <path d="M286 0C250 64 218 118 188 182C164 236 152 278 164 322C176 364 208 396 232 424C262 460 294 534 322 642C338 706 352 782 364 852" stroke="#D3D8DC" stroke-width="15"/><path d="M286 0C250 64 218 118 188 182C164 236 152 278 164 322C176 364 208 396 232 424C262 460 294 534 322 642C338 706 352 782 364 852" stroke="#FFFFFF" stroke-width="12"/>
+ <path d="M218 354C272 386 326 404 393 404" stroke="#D3D8DC" stroke-width="9"/><path d="M218 354C272 386 326 404 393 404" stroke="#FFFFFF" stroke-width="6"/>
+</g>
+<rect x="188" y="118" width="28" height="18" rx="4" fill="#1B1E22"/><text x="202" y="131.5" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, Inter, sans-serif">M1</text>
+<rect x="280" y="546" width="28" height="18" rx="4" fill="#1B1E22"/><text x="294" y="559.5" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, Inter, sans-serif">M1</text>
+<g font-family="-apple-system, Inter, sans-serif" font-weight="600" fill="#4B535C" stroke="#EEF1F2" stroke-width="3" paint-order="stroke">
+ <text x="222" y="104" font-size="14" text-anchor="middle">Port Louis</text><text x="104" y="350" font-size="13" text-anchor="middle">Caudan</text><text x="286" y="432" font-size="14">Pailles</text><text x="122" y="500" font-size="12" text-anchor="middle">Signal Mountain</text>
+</g>
+</svg><div class="puck" style="left:198px;top:394px"><img src="../icons/location-puck.svg" width="44" height="44" alt=""></div><div class="osm" style="left:14px;top:640px">© OpenStreetMap contributors</div>
+<div class="lp-pin" style="left:206px;top:146px"><svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 42S3 28 3 16a14 14 0 0 1 28 0c0 12-14 26-14 26Z" fill="#1B1E22" stroke="#fff" stroke-width="2"/><circle cx="17" cy="16" r="5.5" fill="#F2B728"/></svg></div>
+<div class="fsheet glass glass-thick" style="top:200px">
+  <div class="handle"></div>
+  <div class="fs-head"><button class="gbtn glass glass-regular sm" aria-label="Close"><img src="../icons/close.svg" width="22" height="22" alt="" class="ui"></button><h4>Map issue</h4><span class="sp44"></span></div>
+  <p class="fs-sub">Near Royal Road, Pailles</p>
+  <div class="gh">What’s wrong here?</div>
+  <div class="grp">
+    <div class="r two "><span class="t"><b>Wrong turn restriction</b><small>A turn is allowed or banned on the map but not on the road</small></span><span class="ck"><svg class="sym " width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+    <div class="r "><span class="t">Missing road</span></div>
+    <div class="r "><span class="t">Wrong name</span></div>
+    <div class="r "><span class="t">Other</span></div>
+  </div>
+  <div class="gh">Note, optional</div>
+  <div class="grp"><div class="note ph">Tell us what you see on the road</div></div>
+  <div class="gf">Sent with this spot and no name. The people who look after Koltar’s map check it and fix the map.</div>
+  <button class="cap ink">Send</button>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Opens from Report a map issue here in the long-press menu, parked only. The long-press pin (koltar-900 with a paint-yellow centre) stays visible above the sheet so the driver sees which spot is reported. The sheet rises with spring <b>standard</b> to a 652 detent and its content is uncovered by <b>sheet-mask</b>.</p><p>Sheet on <b>thick</b> glass, 28 top corners; the list groups on it are solid white. Header: Close as a 44 circle on <b>regular</b> glass, title “Map issue” 17/22 semibold centred. Under it the nearest street and area, 15 pt koltar-500 (example).</p><p>What’s wrong here: four choices, one second line on Wrong turn restriction to explain it. Note: multi-line field, 80 tall, placeholder koltar-500. Send: 56 capsule, solid koltar-900, white 17 pt semibold; disabled (koltar-100 fill, koltar-500 text) until a choice is made. Paint-yellow stays for Start, Go and Report.</p><p>Send closes the sheet back to the pin, the pin plays one <b>confirm</b> pulse with a success haptic, and the snackbar “Thanks, your map issue was sent.” shows for 4 s. It goes to the map team as an issue with the spot, the choice and the note; no account, no reply inbox. Offline, it waits and sends later, and the snackbar says so.</p></div></section><section class="screen"><h2>Report an app problem</h2><div class="ios scroll"><div class="page form">
+<div class="fs-head top"><button class="gbtn glass glass-regular sm" aria-label="Close"><img src="../icons/close.svg" width="22" height="22" alt="" class="ui"></button><h4>Report an app problem</h4><span class="sp44"></span></div>
+<div class="gh">What went wrong?</div>
+<div class="grp">
+  <div class="r "><span class="t">Directions or route</span><span class="ck"><svg class="sym " width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+  <div class="r "><span class="t">Reports and alerts</span></div>
+  <div class="r "><span class="t">Voice</span></div>
+  <div class="r "><span class="t">Map display</span></div>
+  <div class="r "><span class="t">Something else</span></div>
+</div>
+<div class="gh">What happened</div>
+<div class="grp"><div class="note">The voice said the 3rd exit at Phoenix roundabout, but the road I needed was the 2nd.</div></div>
+<div class="grp"><div class="r two "><span class="t"><b>Add phone and app details</b><small>iPhone 16, iOS 26.2, Koltar 0.1.0</small></span><span class="sw on" role="switch" aria-checked="true"><i></i></span></div></div>
+<div class="gf">There are no accounts, so we can’t write back to you. Fixes arrive in app updates.</div>
+<button class="cap ink">Send</button>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Full-height sheet from Help or Settings. At this height an iOS 26 sheet is opaque, so the sheet is the solid twin, koltar-050; only the Close circle is <b>regular</b> glass.</p><p>What went wrong: five choices. What happened: required multi-line field, 120 tall, grows with the text; shown filled with example text. Add phone and app details: switch, on by default, with the exact details that will be sent as the second line (example values).</p><p>Send: solid koltar-900 capsule, 56, enabled once the text field has something in it. On send the sheet closes with spring <b>morph</b> and the snackbar “Thanks, we got your message.” shows. It goes to the project’s issue intake with the choice, the text and the details if allowed.</p></div></section><section class="screen"><h2>Reporting blocked</h2><div class="ios "><svg class="map" viewBox="0 0 393 852" width="393" height="852" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+<rect width="393" height="852" fill="#BFDDE4"/>
+<path d="M250 0H393V852H0V600C24 560 42 505 58 460C70 428 78 398 96 374L132 360C146 352 144 336 130 330L100 320C88 310 92 288 108 276C130 256 140 228 154 202C172 168 186 128 208 92C224 62 240 30 250 0Z" fill="#EEF1F2"/>
+<path d="M66 500C88 448 132 426 164 448C190 470 174 534 130 556C98 572 54 550 66 500Z" fill="#D6E9D2"/>
+<path d="M306 268C338 236 393 246 393 246V450C360 462 318 428 308 384C302 342 288 300 306 268Z" fill="#D6E9D2"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <g stroke="#FFFFFF" stroke-width="4"><path d="M152 172H286M148 214H294M146 248H272M186 140 174 290M234 138 228 300M278 160 270 322M218 354 328 320M250 450 360 504M206 470 162 600M272 556 228 690M130 642H284"/></g>
+ <path d="M164 322C142 406 120 470 104 556C94 640 76 750 64 852" stroke="#D3D8DC" stroke-width="11"/><path d="M164 322C142 406 120 470 104 556C94 640 76 750 64 852" stroke="#FFFFFF" stroke-width="8"/>
+ <path d="M286 0C250 64 218 118 188 182C164 236 152 278 164 322C176 364 208 396 232 424C262 460 294 534 322 642C338 706 352 782 364 852" stroke="#D3D8DC" stroke-width="15"/><path d="M286 0C250 64 218 118 188 182C164 236 152 278 164 322C176 364 208 396 232 424C262 460 294 534 322 642C338 706 352 782 364 852" stroke="#FFFFFF" stroke-width="12"/>
+ <path d="M218 354C272 386 326 404 393 404" stroke="#D3D8DC" stroke-width="9"/><path d="M218 354C272 386 326 404 393 404" stroke="#FFFFFF" stroke-width="6"/>
+</g>
+<rect x="188" y="118" width="28" height="18" rx="4" fill="#1B1E22"/><text x="202" y="131.5" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, Inter, sans-serif">M1</text>
+<rect x="280" y="546" width="28" height="18" rx="4" fill="#1B1E22"/><text x="294" y="559.5" font-size="12" font-weight="700" text-anchor="middle" fill="#FFFFFF" font-family="-apple-system, Inter, sans-serif">M1</text>
+<g font-family="-apple-system, Inter, sans-serif" font-weight="600" fill="#4B535C" stroke="#EEF1F2" stroke-width="3" paint-order="stroke">
+ <text x="222" y="104" font-size="14" text-anchor="middle">Port Louis</text><text x="104" y="350" font-size="13" text-anchor="middle">Caudan</text><text x="286" y="432" font-size="14">Pailles</text><text x="122" y="500" font-size="12" text-anchor="middle">Signal Mountain</text>
+</g>
+</svg><div class="puck" style="left:198px;top:394px"><img src="../icons/location-puck.svg" width="44" height="44" alt=""></div><div class="osm" style="left:14px;top:640px">© OpenStreetMap contributors</div>
+<button class="mapbtn glass glass-clear" style="top:62px" aria-label="Map layers"><img src="../icons/layers.svg" width="24" height="24" alt="" class="ui"></button>
+<div class="panel glass glass-thick" style="height:384px">
+  <div class="handle"></div>
+  <div class="bl">
+    <span class="disc56"><img src="../icons/report.svg" width="28" height="28" alt="" class="ui"></span>
+    <h4>You can report again at 08:40</h4>
+    <p>Lots of reports came from this phone in a short time, so new ones are paused for a while. Alerts ahead and directions keep working as usual.</p>
+    <p>Thanks for helping other drivers.</p>
+  </div>
+  <button class="cap ink tall">OK</button>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Shown when Report is tapped while this phone is over the server’s rate limit. The yellow Report button grows into the sheet with spring <b>morph</b> (spring <b>driving</b> above 10 km/h, no overshoot), exactly as the report sheet would, so the driver sees the answer where they tapped.</p><p>Sheet on <b>thick</b> glass, floating 8 from the edges, 28 top corners. Report glyph 28 in a 56 koltar-100 disc. Title 22/28 bold with the time the block lifts, from the server, formatted by the phone’s locale. Body 17/22 in neutral ink. OK: solid koltar-900 capsule 64 tall (driving size), white text; it collapses the sheet back into the button.</p><p>Written as a pause, not a punishment, with no count of reports and no rule quoted. Not spoken aloud while driving; the sheet closes by itself after 8 s if the car is moving. No pulse, since nothing was sent.</p></div></section></div></section>
+<section class="block"><h2 class="bt">Onboarding</h2>
+<div class="row"><section class="screen"><h2>Onboarding, language</h2><div class="ios "><div class="ob">
+<div class="ob-logo"><img src="../logo/final/ios/icon-1024.svg" width="72" height="72" alt="" class="logo-lg"></div>
+<h3 class="ob-h">Choose your language</h3>
+<p class="ob-h2">Choisissez votre langue</p>
+<div class="grp big">
+  <div class="r "><span class="t">English</span><span class="ck"><svg class="sym " width="22" height="22" aria-hidden="true"><use href="#i-check"/></svg></span></div>
+  <div class="r "><span class="t">Français</span></div>
+</div>
+<div class="ob-foot"><button class="cap ink">Continue</button></div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>First screen on first open. App icon 72 (the Island icon) with the icon’s own corner mask. The heading is shown in both languages, English first in 28/34 bold, French under it in 22/28 semibold koltar-500, because the app does not yet know which the driver reads.</p><p>Two 64 rows, each language in its own words, preselected from the phone’s language (French if the phone is in French, otherwise English). Continue: solid koltar-900 capsule 56; its label follows the selection (Continue / Continuer) with <b>crossfade-blur</b>.</p><p>Page background koltar-050, no glass, no card around the logo. Nothing is asked before this step.</p></div></section><section class="screen"><h2>Onboarding, what Koltar does</h2><div class="ios "><div class="ob">
+<div class="ob-skip"><button class="cap plain small">Skip</button></div>
+<svg class="ob-art" width="361" height="300" viewBox="0 0 361 300" aria-hidden="true">
+<path d="M-10 250C70 250 118 228 146 194" fill="none" stroke="#1B1E22" stroke-width="22" stroke-linecap="round"/>
+<circle cx="180" cy="160" r="48" fill="none" stroke="#1B1E22" stroke-width="22"/>
+<path d="M228 160C270 150 300 110 370 100" fill="none" stroke="#1B1E22" stroke-width="22" stroke-linecap="round"/>
+<path d="M180 112V36" fill="none" stroke="#C9D0D7" stroke-width="14" stroke-linecap="round"/>
+<path d="M-10 250C70 250 118 228 146 194" fill="none" stroke="#F2B728" stroke-width="3" stroke-dasharray="9 8"/>
+<path d="M146 194A48 48 0 0 1 180 112A48 48 0 0 1 228 160" fill="none" stroke="#F2B728" stroke-width="3" stroke-dasharray="9 8"/>
+<path d="M228 160C270 150 300 110 370 100" fill="none" stroke="#F2B728" stroke-width="3" stroke-dasharray="9 8"/>
+<rect x="250" y="176" width="34" height="22" rx="5" fill="#1B1E22"/><text x="267" y="192" font-size="14" font-weight="700" text-anchor="middle" fill="#fff" font-family="-apple-system, Inter, sans-serif">M1</text>
+</svg>
+<img src="../icons/location-puck.svg" width="40" height="40" alt="" class="ob-puck" style="left:56px;top:336px;transform:rotate(80deg)">
+<h3 class="ob-h">Directions made for Mauritius and Rodrigues</h3>
+<p class="ob-p">Turn-by-turn guidance on the left side of the road, with roundabouts taken clockwise and roads named as signed. Traffic, closures and MMS warnings change your route as they happen.</p>
+<div class="ob-foot"><div class="prog" aria-label="Slide 1 of 2"><span class="pb on"></span><span class="pb"></span></div><button class="cap ink">Next</button></div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Drawing: the brand’s tarmac strip (koltar-900, dashed paint-yellow centre line) entering a roundabout and leaving it clockwise, an M1 shield, and the location puck. Drawn flat on the page background: with no card and no glow behind it. On first show the centre line draws along the strip with <b>route-reveal</b>, 500 ms; it does not loop.</p><p>Heading 28/34 bold, body 17/22 koltar-500. Slide marker: two short tarmac bars (28 by 6), the current one koltar-900 with a yellow centre dash, the other koltar-300; no dots. Next: koltar-900 capsule 56. Skip: plain text button, top right, 48 target, goes to the location step.</p><p>Slides page sideways with the finger and rubber-band at both ends (formula in motion.md).</p></div></section><section class="screen"><h2>Onboarding, how reports work</h2><div class="ios "><div class="ob">
+<div class="ob-skip"><button class="cap plain small">Skip</button></div>
+<svg class="ob-art" width="361" height="300" viewBox="0 0 361 300" aria-hidden="true">
+<path d="M-10 230C90 230 150 196 210 150S320 70 371 60" fill="none" stroke="#1B1E22" stroke-width="22" stroke-linecap="round"/>
+<path d="M-10 230C90 230 150 196 210 150S320 70 371 60" fill="none" stroke="#F2B728" stroke-width="3" stroke-dasharray="9 8"/>
+</svg>
+<img src="../icons/pin-jam.svg" width="40" height="52" alt="" class="ob-pin" style="left:92px;top:280px">
+<img src="../icons/pin-flood.svg" width="40" height="52" alt="" class="ob-pin" style="left:206px;top:208px">
+<img src="../icons/pin-police.svg" width="40" height="52" alt="" class="ob-pin" style="left:296px;top:153px">
+<h3 class="ob-h">Drivers warn each other</h3>
+<p class="ob-p">Tap Report to mark a jam, police, a flooded road and more. Drivers who pass later answer Still there or Gone, so old reports clear. Nobody sees who sent a report.</p>
+<div class="ob-foot"><div class="prog" aria-label="Slide 2 of 2"><span class="pb"></span><span class="pb on"></span></div><button class="cap ink">Next</button></div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Drawing: one tarmac strip with three of our report pins on it (jam, flood, police), tips on the road. Same drawing rules as the first slide; pins appear with the slide and do not pulse, since nobody tapped them.</p><p>Heading 28/34 bold, body 17/22 koltar-500, names the two answers exactly as the alert card labels them. Second bar of the slide marker is current. Next goes to the location step.</p></div></section><section class="screen"><h2>Onboarding, location explainer</h2><div class="ios "><div class="ob">
+<span class="disc64"><img src="../icons/locate.svg" width="32" height="32" alt="" class="ui"></span>
+<h3 class="ob-h left">Koltar needs your location to guide you</h3>
+<p class="ob-p left">Your position shows you on the map and gives turn-by-turn directions. While you drive, your speed on each road can be shared with no name, to show traffic. You can turn that off in Settings, Privacy.</p>
+<p class="ob-p left">On the next screen, choose Allow While Using App.</p>
+<div class="ob-foot"><button class="cap ink">Continue</button><button class="cap plain">Not now</button></div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Locate glyph 32 in a 64 koltar-100 disc, top left, then a left-aligned heading 28/34 bold and two paragraphs 17/22 koltar-500. The second paragraph names the system button to pick, so the prompt that follows is expected.</p><p>Continue (koltar-900 capsule 56) shows the system prompt. Not now (plain capsule) skips it; the map then opens centred on Port Louis with Locate showing a slash state, and the prompt is offered again the first time Locate or Start is tapped.</p><p>Only the while-using permission is asked here. Always-on location is asked only when Leave-by reminders are turned on.</p></div></section><section class="screen"><h2>Onboarding, system location prompt</h2><div class="ios "><div class="ob">
+<span class="disc64"><img src="../icons/locate.svg" width="32" height="32" alt="" class="ui"></span>
+<h3 class="ob-h left">Koltar needs your location to guide you</h3>
+<p class="ob-p left">Your position shows you on the map and gives turn-by-turn directions. While you drive, your speed on each road can be shared with no name, to show traffic. You can turn that off in Settings, Privacy.</p>
+<p class="ob-p left">On the next screen, choose Allow While Using App.</p>
+<div class="ob-foot"><button class="cap ink">Continue</button><button class="cap plain">Not now</button></div>
+</div><div class="scrim"></div>
+<div class="alert sys glass glass-thick">
+  <h4>Allow “Koltar” to use your location?</h4>
+  <p>Koltar uses your location to show where you are and to give turn-by-turn directions.</p>
+  <button class="cap sysb">Allow Once</button>
+  <button class="cap sysb">Allow While Using App</button>
+  <button class="cap sysb">Don’t Allow</button>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Drawn by iOS, not by Koltar; the mockup only places it. Our part is the purpose string (NSLocationWhenInUseUsageDescription) in English and French. Precise location must stay on: if the driver turns it off, the map shows a one-line note that directions need precise location, with a button to the phone’s settings.</p><p>On Android the system dialog has its own wording; Koltar asks for ACCESS_FINE_LOCATION with the same explainer before it.</p></div></section><section class="screen"><h2>Onboarding, notifications explainer</h2><div class="ios "><div class="ob">
+<span class="disc64"><img src="../icons/cyclone.svg" width="32" height="32" alt="" class="ui"></span>
+<h3 class="ob-h left">Get MMS cyclone and rain warnings</h3>
+<p class="ob-p left">Warnings from Mauritius Meteorological Services reach you even when Koltar is closed. Leave-by reminders for planned drives come the same way, if you turn them on.</p>
+<div class="ob-foot"><button class="cap ink">Turn on notifications</button><button class="cap plain">Not now</button></div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Same layout as the location explainer, with the cyclone glyph (arms turning clockwise, as cyclones do south of the equator). The reason given is the cyclone warning, per the feature inventory.</p><p>Turn on notifications shows the system prompt (not drawn). Not now moves on; Settings, Notifications offers it again later. Both lead to Home and Work.</p></div></section><section class="screen"><h2>Onboarding, Home and Work</h2><div class="ios "><div class="ob">
+<h3 class="ob-h left nodisc">Set Home and Work</h3>
+<p class="ob-p left">Then one tap on the map starts the drive to either.</p>
+<div class="grp">
+  <div class="r two has-ic "><span class="ic"><img src="../icons/home.svg" width="24" height="24" alt="" class="ui"></span><span class="t"><b>Home</b><small>Add an address</small></span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div>
+  <div class="r two has-ic "><span class="ic"><img src="../icons/work.svg" width="24" height="24" alt="" class="ui"></span><span class="t"><b>Work</b><small>Add an address</small></span><svg class="chev" width="9" height="15" aria-hidden="true"><use href="#i-chev"/></svg></div>
+</div>
+<div class="ob-foot"><button class="cap ink">Go to the map</button><button class="cap plain">Skip for now</button></div>
+</div><div class="sb"><span class="sb-time">08:15</span><span class="island"></span><span class="sb-ic"><svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="9" rx="2" fill="currentColor"/><rect x="24.5" y="4.5" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div><div class="hi"></div></div><div class="spec"><p>Last step, skippable. Two 60 rows (home and work glyphs, “Add an address” 15 pt koltar-500); each opens Search with the field focused, and on return the row shows the chosen place (for example Rose-Hill) with a lagoon-ink checkmark.</p><p>Go to the map (koltar-900 capsule) and Skip for now (plain) both open the home map; the map then draws itself with the camera settling on the driver, no splash. Unset Home and Work show as Set home and Set work on the home sheet, as screens.html already specifies.</p></div></section></div></section>
+<section class="block"><h2 class="bt">Android</h2>
+<p class="bi">Settings and the language picker at 360 by 800 dp. The other pages follow the same rules as Settings: flat Material rows in Koltar tokens, the iOS content and order.</p>
+<div class="row"><section class="screen"><h2>Settings, Android</h2><div class="and "><div class="apage">
+<div class="atop"><button class="aback" aria-label="Back"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-arrowback"/></svg></button></div>
+<h3 class="alt">Settings</h3>
+<div class="ar two"><span class="aic"><img src="../icons/language.svg" width="24" height="24" alt="" class="ui"></span><span class="at"><b>Language</b><small>English</small></span></div>
+<div class="ah">Driving</div>
+<div class="ar two"><span class="aic"><img src="../icons/layers.svg" width="24" height="24" alt="" class="ui"></span><span class="at"><b>Map display</b><small>Auto theme, 3D</small></span></div>
+<div class="ar two"><span class="aic"><img src="../icons/volume-on.svg" width="24" height="24" alt="" class="ui"></span><span class="at"><b>Voice and sound</b><small>Voice on</small></span></div>
+<div class="ar two"><span class="aic"><img src="../icons/alternative-routes.svg" width="24" height="24" alt="" class="ui"></span><span class="at"><b>Navigation</b><small>Car, unpaved roads avoided</small></span></div>
+<div class="ar two"><span class="aic"><img src="../icons/report.svg" width="24" height="24" alt="" class="ui"></span><span class="at"><b>Alerts and reports</b><small>Broken traffic light off</small></span></div>
+<div class="ar two"><span class="aic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-gauge"/></svg></span><span class="at"><b>Speedometer</b><small>Warn from 5 km/h over</small></span></div>
+<div class="ah">On this phone</div>
+<div class="ar two"><span class="aic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="at"><b>Notifications</b><small>MMS weather warnings on</small></span></div>
+<div class="ar two"><span class="aic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-lock"/></svg></span><span class="at"><b>Privacy</b><small>Anonymous speeds shared</small></span></div>
+<div class="ah">Help and information</div>
+<div class="ar"><span class="aic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-help"/></svg></span><span class="at"><b>Help</b></span></div>
+<div class="ar"><span class="aic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-appissue"/></svg></span><span class="at"><b>Report an app problem</b></span></div>
+<div class="ar two"><span class="aic"><svg class="sym " width="24" height="24" aria-hidden="true"><use href="#i-info"/></svg></span><span class="at"><b>About and licences</b><small>Version 0.1.0</small></span></div>
+</div><div class="asb"><span>08:15</span><span class="asb-ic"><svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 11 15 1v10Z" fill="currentColor"/></svg><svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><rect x="1" y="2" width="8" height="11" rx="1.5" fill="currentColor"/><rect x="3" y="0" width="4" height="2" rx=".5" fill="currentColor"/></svg></span></div><div class="agb"></div></div><div class="spec"><p>Material 3 list in Koltar tokens, 360 by 800, Inter. Large top app bar: Back arrow in a 48 target, title 28/36 Inter bold; on scroll it collapses to a 64 bar with the title at 22/28. The bar is solid koltar-050, not glass; when content scrolls under it the bar takes white and a 1 dp koltar-100 bottom line.</p><p>Same groups and order as iOS. Rows are flat on the page with no card: 24 glyph koltar-900 at 16 from the edge, headline 16/22 regular, supporting text 14/20 koltar-500 showing the current value (all example values). One-line rows 56, two-line rows 72. No chevrons, as Material lists have none. Section headers 13/18 semibold koltar-500, sentence case, 16 from the edge.</p><p>Haze glass is not used on list pages. Lists use our rubber band, not Android’s stretch overscroll. Ripple on press is koltar-900 at 10%, bounded to the row. Push to a sub-page: Material shared-axis X, 300 ms; Reduce Motion (animator scale 0): <b>reduce-motion fade</b>.</p></div></section><section class="screen"><h2>Onboarding, language, Android</h2><div class="and "><div class="apage ob-a">
+<div class="ob-logo a"><img src="../logo/final/ios/icon-1024.svg" width="64" height="64" alt="" class="logo-lg"></div>
+<h3 class="aobh">Choose your language</h3>
+<p class="aobh2">Choisissez votre langue</p>
+<div class="ar"><span class="rd on"></span><span class="at"><b>English</b></span></div>
+<div class="ar"><span class="rd"></span><span class="at"><b>Français</b></span></div>
+<div class="aob-foot"><button class="cap ink a">Continue</button></div>
+</div><div class="asb"><span>08:15</span><span class="asb-ic"><svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 11 15 1v10Z" fill="currentColor"/></svg><svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true"><rect x="1" y="2" width="8" height="11" rx="1.5" fill="currentColor"/><rect x="3" y="0" width="4" height="2" rx=".5" fill="currentColor"/></svg></span></div><div class="agb"></div></div><div class="spec"><p>Same content as the iOS step. Material radio rows, 64 tall, radio 20 at 16 from the edge (selected: lagoon-ink ring and dot, 5.56:1 on white; koltar-500 ring when not selected), label 16/22 Inter semibold in its own language. The whole row is the target.</p><p>Heading 28/36 Inter bold with the French line 22/28 semibold koltar-500 under it. Continue: koltar-900 capsule 56, full width minus 16 each side, above the gesture bar; its label follows the selection with <b>crossfade-blur</b>.</p><p>The same two rows, without logo and headings, are the Language page in Settings on Android. Changing language uses the per-app locale API, so there is no restart.</p></div></section></div></section>
+</body>
+</html>

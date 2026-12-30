@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koltar glass reference</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Koltar glass levels. Copy the custom properties and .glass-* classes into screens.html. */
+:root {
+  --koltar-900: #1B1E22; --koltar-700: #2C3137; --koltar-600: #3A4149; --koltar-500: #4B535C;
+  --koltar-300: #8C959E; --koltar-200: #C9D0D7; --koltar-100: #E6E9EC; --koltar-050: #F4F6F7;
+  --paint-yellow: #F2B728; --flamboyant-ink: #C4381F;
+
+  /* light theme glass */
+  --glass-ink: var(--koltar-900);
+  --glass-ink-2: var(--koltar-500);
+  --glass-clear-bg: rgb(255 255 255 / .45);
+  --glass-regular-bg: rgb(255 255 255 / .80);
+  --glass-thick-bg: rgb(255 255 255 / .90);
+  --glass-solid-twin: #FFFFFF;
+  --glass-edge: linear-gradient(to bottom, rgb(255 255 255 / .70), rgb(255 255 255 / .20));
+  --glass-hairline: 0 0 0 .5px rgb(27 30 34 / .08);
+  --glass-shadow: 0 1px 2px rgb(27 30 34 / .12), 0 4px 16px rgb(27 30 34 / .16);
+}
+.dark {
+  --glass-ink: #FFFFFF;
+  --glass-ink-2: var(--koltar-200);
+  --glass-clear-bg: rgb(44 49 55 / .62);
+  --glass-regular-bg: rgb(44 49 55 / .84);
+  --glass-thick-bg: rgb(44 49 55 / .92);
+  --glass-solid-twin: var(--koltar-700);
+  --glass-edge: linear-gradient(to bottom, rgb(255 255 255 / .22), rgb(255 255 255 / .06));
+  --glass-hairline: 0 0 0 0 transparent;
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / .30), 0 4px 16px rgb(0 0 0 / .40);
+}
+
+.glass { position: relative; color: var(--glass-ink); box-shadow: var(--glass-hairline), var(--glass-shadow); isolation: isolate; }
+/* inner edge highlight: a 1px gradient ring drawn with a mask */
+.glass::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: var(--glass-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.glass-clear   { background: var(--glass-clear-bg);   -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4); }
+.glass-regular { background: var(--glass-regular-bg); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
+.glass-thick   { background: var(--glass-thick-bg);   -webkit-backdrop-filter: blur(32px) saturate(1.2); backdrop-filter: blur(32px) saturate(1.2); }
+.solid-panel   { background: var(--koltar-900); color: #FFFFFF; box-shadow: var(--glass-shadow); position: relative; }
+.solid-panel::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 rgb(255 255 255 / .10); pointer-events: none; }
+.glass:active { transform: scale(.96); }
+
+/* busy map behind a control: step up one level (the app does this from queryRenderedFeatures) */
+.glass-clear.is-busy   { background: var(--glass-regular-bg); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
+.glass-regular.is-busy { background: var(--glass-thick-bg);   -webkit-backdrop-filter: blur(32px) saturate(1.2); backdrop-filter: blur(32px) saturate(1.2); }
+.glass { transition: background-color 200ms cubic-bezier(.4,0,.2,1); }
+
+/* solid fallback: no backdrop blur, Reduce Transparency, more contrast, or the in-app setting */
+.solid-controls .glass-clear, .solid-controls .glass-regular, .solid-controls .glass-thick { background: var(--glass-solid-twin); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-clear, .glass-regular, .glass-thick { background: var(--glass-solid-twin); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass-clear, .glass-regular, .glass-thick { background: var(--glass-solid-twin); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .glass, .glass:active { transition: none; transform: none; } }
+
+/* page */
+body { margin: 0; background: var(--koltar-050); color: var(--koltar-900); font: 16px/22px -apple-system, "SF Pro Text", Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+header { padding: 32px 40px 0; max-width: 72ch; }
+h1 { font-size: 22px; line-height: 28px; margin: 0 0 8px; }
+header p { margin: 0 0 8px; color: var(--koltar-500); }
+.row { display: flex; flex-wrap: wrap; gap: 32px; padding: 24px 40px 48px; align-items: flex-start; }
+.phone-wrap { display: flex; flex-direction: column; gap: 10px; }
+.phone-wrap > span { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--koltar-500); }
+.phone { position: relative; width: 360px; height: 760px; border-radius: 48px; overflow: hidden; background: #EEF1F2; box-shadow: 0 0 0 10px #1B1E22; }
+.phone svg.map { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* controls */
+.search { position: absolute; left: 8px; right: 8px; bottom: 214px; height: 56px; border-radius: 28px; display: flex; align-items: center; gap: 12px; padding: 0 20px; font-weight: 600; font-size: 17px; }
+.search small { margin-left: auto; font-weight: 400; color: var(--glass-ink-2); font-size: 15px; }
+.mapbtn { position: absolute; right: 16px; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; }
+.report { position: absolute; right: 12px; bottom: 282px; width: 64px; height: 64px; border-radius: 50%; background: var(--paint-yellow); display: grid; place-items: center; box-shadow: var(--glass-shadow); }
+.sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 192px; border-radius: 28px 28px 44px 44px; padding: 14px 20px; box-sizing: border-box; }
+.sheet .handle { width: 36px; height: 5px; border-radius: 3px; background: var(--glass-ink-2); opacity: .5; margin: 0 auto 12px; }
+.sheet .item { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid rgb(140 149 158 / .35); }
+.sheet .item:last-child { border-bottom: 0; }
+.sheet b { font-weight: 600; }
+.sheet .sub { color: var(--glass-ink-2); font-size: 15px; }
+.panel { position: absolute; left: 8px; right: 8px; top: 54px; border-radius: 28px; padding: 16px 20px; display: grid; grid-template-columns: 56px 1fr; gap: 4px 14px; align-items: center; }
+.panel .dist { font-size: 44px; line-height: 48px; font-weight: 700; letter-spacing: -.022em; }
+.panel .street { grid-column: 2; font-size: 24px; line-height: 30px; font-weight: 600; }
+.panel svg { grid-row: span 2; }
+.then { position: absolute; left: 8px; top: 196px; border-radius: 22px; padding: 12px 18px; background: var(--koltar-700); color: #fff; font-weight: 600; box-shadow: var(--glass-shadow); }
+.attr { position: absolute; left: 12px; bottom: 210px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--koltar-500); background: rgb(255 255 255 / .85); padding: 2px 6px; border-radius: 6px; }
+.dark .attr { color: var(--koltar-200); background: rgb(20 23 26 / .85); }
+.dark .phone { background: #14171A; }
+.key { font-size: 13px; line-height: 18px; color: var(--koltar-500); max-width: 360px; margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Koltar glass reference</h1>
+  <p>Each phone shows the glass levels from materials.md over a deliberately busy map around Port Louis: the route strip, water, parks, labels and pins all pass under the controls.</p>
+  <p>Left to right: browsing on the light map, driving on the dark map, and the solid fallback that replaces glass when blur is off, Reduce Transparency is on, or Solid controls is chosen in Settings.</p>
+</header>
+
+<template id="map-light">
+<svg class="map" viewBox="0 0 360 760" aria-hidden="true">
+  <rect width="360" height="760" fill="#EEF1F2"/>
+  <path d="M0 0H140C120 90 70 150 0 170Z" fill="#BFDDE4"/>
+  <path d="M220 300h120v110H230Z" fill="#D6E9D2"/>
+  <path d="M30 520h90v70H40Z" fill="#D6E9D2"/>
+  <g stroke="#FFFFFF" stroke-linecap="round" fill="none">
+    <path d="M0 260L360 230" stroke-width="10"/><path d="M60 0L120 760" stroke-width="8"/>
+    <path d="M0 460L360 500" stroke-width="12"/><path d="M250 0L300 760" stroke-width="6"/>
+    <path d="M0 640L360 610" stroke-width="6"/><path d="M180 0L170 760" stroke-width="5"/>
+  </g>
+  <path d="M110 760C120 640 150 560 175 480S260 330 300 200 330 90 340 40" fill="none" stroke="#1B1E22" stroke-width="16" stroke-linecap="round"/>
+  <path d="M110 760C120 640 150 560 175 480S260 330 300 200 330 90 340 40" fill="none" stroke="#F2B728" stroke-width="2.5" stroke-dasharray="9 9"/>
+  <g font-family="Inter, system-ui" font-size="12" font-weight="600" fill="#4B535C">
+    <text x="18" y="70">Port Louis harbour</text><text x="230" y="290">Champ de Mars</text>
+    <text x="196" y="452">Pailles</text><text x="40" y="510">Plaine Lauzun</text><text x="200" y="600">M1</text>
+  </g>
+  <circle cx="300" cy="540" r="14" fill="#F07A1A" stroke="#fff" stroke-width="2"/>
+  <circle cx="290" cy="215" r="14" fill="#D8432A" stroke="#fff" stroke-width="2"/>
+</svg>
+</template>
+<template id="map-dark">
+<svg class="map" viewBox="0 0 360 760" aria-hidden="true">
+  <rect width="360" height="760" fill="#14171A"/>
+  <path d="M0 0H140C120 90 70 150 0 170Z" fill="#0F2A33"/>
+  <path d="M220 300h120v110H230Z" fill="#17261A"/>
+  <g stroke-linecap="round" fill="none">
+    <path d="M0 260L360 230" stroke="#30363C" stroke-width="10"/><path d="M60 0L120 760" stroke="#30363C" stroke-width="8"/>
+    <path d="M0 460L360 500" stroke="#30363C" stroke-width="12"/><path d="M250 0L300 760" stroke="#23282D" stroke-width="6"/>
+    <path d="M180 0L170 760" stroke="#23282D" stroke-width="5"/>
+  </g>
+  <path d="M110 760C120 640 150 560 175 480S260 330 300 200 330 90 340 40" fill="none" stroke="#C9D0D7" stroke-width="20" stroke-linecap="round"/>
+  <path d="M110 760C120 640 150 560 175 480S260 330 300 200 330 90 340 40" fill="none" stroke="#3A4149" stroke-width="16" stroke-linecap="round"/>
+  <path d="M110 760C120 640 150 560 175 480S260 330 300 200 330 90 340 40" fill="none" stroke="#F2B728" stroke-width="2.5" stroke-dasharray="9 9"/>
+  <g font-family="Inter, system-ui" font-size="12" font-weight="600" fill="#C9D0D7">
+    <text x="196" y="452">Pailles</text><text x="230" y="290">Champ de Mars</text><text x="40" y="510">Plaine Lauzun</text>
+  </g>
+  <circle cx="300" cy="540" r="14" fill="#F07A1A" stroke="#fff" stroke-width="2"/>
+</svg>
+</template>
+
+<div class="row">
+  <div class="phone-wrap">
+    <span>Light, browsing</span>
+    <div class="phone" data-map="map-light">
+      <div class="mapbtn glass glass-clear" style="top:56px" aria-label="Map layers"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2.5 8 12 13l9.5-5Z"/><path d="m2.5 12.5 9.5 5 9.5-5"/></svg></div>
+      <div class="mapbtn glass glass-clear is-busy" style="bottom:358px" aria-label="Show my location"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+      <div class="report" aria-label="Report"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1B1E22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 4.2a1.5 1.5 0 0 1 2.6 0l7.9 13.9a1.5 1.5 0 0 1-1.3 2.2H4.1a1.5 1.5 0 0 1-1.3-2.2Z"/><path d="M12 10v6.5M8.75 13.25h6.5"/></svg></div>
+      <div class="attr">© OpenStreetMap contributors</div>
+      <div class="search glass glass-regular is-busy"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>Where are you going?</div>
+      <div class="sheet glass glass-regular">
+        <div class="handle"></div>
+        <div class="item"><span><b>Home</b><br><span class="sub">Quatre Bornes</span></span><span class="sub">18 min</span></div>
+        <div class="item"><span><b>Caudan Waterfront</b><br><span class="sub">Port Louis</span></span><span class="sub">3.2 km</span></div>
+      </div>
+    </div>
+    <p class="key">Layers: clear (calm map behind). Locate and the search capsule sit over the route strip, so they carry is-busy and step up one level. The sheet is regular.</p>
+  </div>
+
+  <div class="phone-wrap dark">
+    <span>Dark, driving</span>
+    <div class="phone" data-map="map-dark">
+      <div class="panel solid-panel">
+        <svg width="56" height="56" viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 42V24a8 8 0 0 1 8-8h8"/><path d="m29 10 6 6-6 6"/></svg>
+        <span class="dist">300 m</span>
+        <span class="street">Turn right toward Pailles</span>
+      </div>
+      <div class="then">Then keep left toward M1</div>
+      <div class="mapbtn glass glass-regular" style="bottom:300px" aria-label="Voice on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></div>
+      <div class="report" style="bottom:216px" aria-label="Report"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1B1E22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 4.2a1.5 1.5 0 0 1 2.6 0l7.9 13.9a1.5 1.5 0 0 1-1.3 2.2H4.1a1.5 1.5 0 0 1-1.3-2.2Z"/><path d="M12 10v6.5M8.75 13.25h6.5"/></svg></div>
+      <div class="attr" style="bottom:126px">© OpenStreetMap contributors</div>
+      <div class="sheet glass glass-thick" style="height:104px; display:flex; align-items:center; justify-content:space-between">
+        <span><span style="font-size:28px;line-height:32px;font-weight:700">08:42</span><br><span class="sub">arrival, 12 min, 8.1 km</span></span>
+        <span style="background:var(--flamboyant-ink);color:#fff;font-weight:700;font-size:18px;padding:0 28px;height:64px;border-radius:32px;display:grid;place-items:center">End</span>
+      </div>
+    </div>
+    <p class="key">Driving: the instruction panel and Then row are solid. Map buttons are regular because the phone is moving. The trip bar is thick; the End button is a solid flamboyant-ink capsule because it carries coloured fill with text.</p>
+  </div>
+
+  <div class="phone-wrap solid-controls">
+    <span>Solid fallback</span>
+    <div class="phone" data-map="map-light">
+      <div class="mapbtn glass glass-clear" style="top:56px" aria-label="Map layers"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2.5 8 12 13l9.5-5Z"/><path d="m2.5 12.5 9.5 5 9.5-5"/></svg></div>
+      <div class="mapbtn glass glass-clear" style="bottom:358px" aria-label="Show my location"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+      <div class="report" aria-label="Report"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1B1E22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 4.2a1.5 1.5 0 0 1 2.6 0l7.9 13.9a1.5 1.5 0 0 1-1.3 2.2H4.1a1.5 1.5 0 0 1-1.3-2.2Z"/><path d="M12 10v6.5M8.75 13.25h6.5"/></svg></div>
+      <div class="attr">© OpenStreetMap contributors</div>
+      <div class="search glass glass-regular"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>Where are you going?</div>
+      <div class="sheet glass glass-regular">
+        <div class="handle"></div>
+        <div class="item"><span><b>Home</b><br><span class="sub">Quatre Bornes</span></span><span class="sub">18 min</span></div>
+        <div class="item"><span><b>Caudan Waterfront</b><br><span class="sub">Port Louis</span></span><span class="sub">3.2 km</span></div>
+      </div>
+    </div>
+    <p class="key">Same layout, every glass surface swapped for its solid twin (white here, koltar-700 in dark) with the same edge and shadow, so nothing moves when the fallback switches on.</p>
+  </div>
+</div>
+
+<script>
+  // paste the map backdrop into each phone (keeps the markup above short)
+  document.querySelectorAll('.phone').forEach(p => {
+    const t = document.getElementById(p.dataset.map);
+    p.prepend(t.content.cloneNode(true));
+  });
+</script>
+</body>
+</html>
