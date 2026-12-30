@@ -237,7 +237,7 @@ struct ReportFlowTests {
     @Test("Errors become their error line; a wait names its time, and unknown ones the general line")
     func problems() {
         let at = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(ReportText.problem(for: CodedError(code: "report_cooldown", retryAt: at)) == .init(key: "error.report_cooldown", retryAt: at))
+        #expect(ReportText.problem(for: CodedError(code: "report_cooldown", retryAt: at)) == ReportFlowModel.Problem(key: "error.report_cooldown", retryAt: at))
         #expect(ReportText.problem(for: CodedError(code: "report_cooldown")).key == "error.rate_limited")
         #expect(ReportText.problem(for: CodedError(code: "not_report_owner")).key == "error.not_report_owner")
         #expect(ReportText.problem(for: CodedError(code: "no_such_code")).key == "report.failed")

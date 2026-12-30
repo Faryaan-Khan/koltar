@@ -48,7 +48,7 @@ enum TowardsPlaces {
 
     /// The nearest town ahead and the nearest town behind, in that order, leaving out either
     /// when none fits. Empty when the heading is unknown or the driver is off both islands.
-    static func pick(from position: Coordinate, heading: Double?, towns: [Town] = towns) -> [Pick] {
+    static func pick(from position: Coordinate, heading: Double?, towns: [Town] = TowardsPlaces.towns) -> [Pick] {
         guard let heading, let island = Island.of(position) else { return [] }
         var ahead: (pick: Pick, metres: Double)?
         var behind: (pick: Pick, metres: Double)?
