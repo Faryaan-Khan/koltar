@@ -5,6 +5,7 @@ import CoreLocation
 @preconcurrency import FerrostarCoreFFI
 import Foundation
 import Observation
+import os
 
 /// Fetches routes between two points.
 @MainActor
@@ -37,7 +38,6 @@ final class RouteEngine: RouteFetching {
     @ObservationIgnored private var subscriptions = Set<AnyCancellable>()
     @ObservationIgnored private let speech: SpokenInstructionObserver
     @ObservationIgnored private let synthesizer: VoiceSynthesizer
-    @ObservationIgnored private let session = RouteRequestSession()
     /// Reads a failed route answer and returns the string key that explains it.
     @ObservationIgnored private let explainRejection: @MainActor (Data) -> String
 
@@ -61,7 +61,9 @@ final class RouteEngine: RouteFetching {
         if Island.separates(origin, destination) { throw RouteFailure.noRoadLink }
 
         // Ferrostar takes the extra Valhalla options when the core is built, so each request
-        // gets a fresh core with the options of the moment.
+        // gets a fresh core with the options of the moment, and its own session, which keeps
+        // the answer to read the road numbers from.
+        let session = RouteRequestSession()
         let core = try FerrostarCore(
             wellKnownRouteProvider: .valhalla(
                 endpointUrl: config.valhallaRouteEndpoint,
@@ -84,6 +86,7 @@ final class RouteEngine: RouteFetching {
             throw failure(for: error)
         }
         guard !routes.isEmpty else { throw RouteFailure.noRoute }
+        let roads = session.takeLastBody().map(RouteRoads.fromOSRM) ?? []
 
         if !isNavigating { self.core = core }
         return routes.enumerated().map { index, route in
@@ -91,7 +94,10 @@ final class RouteEngine: RouteFetching {
                 id: index,
                 durationSeconds: route.steps.reduce(0) { $0 + $1.duration },
                 distanceMetres: route.distance,
-                mainRoad: RouteGeometry.mainRoad(of: route.steps.map { ($0.roadName, $0.distance) }),
+                mainRoad: RouteGeometry.mainRoad(of: zip(
+                    RouteRoads.filling(route.steps.map(\.roadName), from: index < roads.count ? roads[index] : nil),
+                    route.steps
+                ).map { (road: $0, metres: $1.distance) }),
                 coordinates: route.geometry.map { Coordinate(latitude: $0.lat, longitude: $0.lng) },
                 payload: RouteBox(route)
             )
@@ -180,6 +186,7 @@ final class RouteRequestSession: URLRequestLoading, Sendable {
     }
 
     private let session: URLSession
+    private let lastBody = OSAllocatedUnfairLock<Data?>(initialState: nil)
 
     init(session: URLSession = .shared) {
         self.session = session
@@ -190,7 +197,16 @@ final class RouteRequestSession: URLRequestLoading, Sendable {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw Rejected(statusCode: http.statusCode, body: data)
         }
+        lastBody.withLock { $0 = data }
         return (data, response)
+    }
+
+    /// The last route answer this session took, once.
+    func takeLastBody() -> Data? {
+        lastBody.withLock { body in
+            defer { body = nil }
+            return body
+        }
     }
 }
 

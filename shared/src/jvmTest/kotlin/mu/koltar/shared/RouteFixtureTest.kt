@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import mu.koltar.shared.geo.Geo
 import mu.koltar.shared.geo.Polyline6
 import mu.koltar.shared.geo.Region
+import mu.koltar.shared.routing.StepRoads
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,6 +78,13 @@ class RouteFixtureTest {
                 assertTrue("step $i banner text", b.jsonObject["primary"]!!.jsonObject["text"]!!.jsonPrimitive.content.isNotBlank())
             }
         }
+    }
+
+    @Test fun stepRoadsShowTheNumberOfARoadWithNoName() {
+        assertEquals(
+            listOf(listOf("Church Street", "M1", "La Chaussée Street", "La Chaussée Street", "La Chaussée Street")),
+            StepRoads.fromOsrm(file.readText()),
+        )
     }
 
     @Test fun stepDistancesAddUpToTheRoute() {

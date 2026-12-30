@@ -70,6 +70,19 @@ struct RouteResponseTests {
         #expect(first.spokenInstructions.allSatisfy { $0.ssml?.hasPrefix("<speak>") == true })
     }
 
+    @Test("A road known only by its number is named by it, and names the route")
+    func roadNumbers() throws {
+        let route = try #require(try parse().first)
+        let roads = RouteRoads.fromOSRM(try answer())
+        #expect(roads == [["Church Street", "M1", "La Chaussée Street", "La Chaussée Street", "La Chaussée Street"]])
+        let names = RouteRoads.filling(route.steps.map(\.roadName), from: roads.first)
+        #expect(names[1] == "M1")
+        #expect(names[0] == "Church Street")
+        let main = RouteGeometry.mainRoad(of: zip(names, route.steps).map { (road: $0, metres: $1.distance) })
+        #expect(main == "M1")
+        #expect(RouteRoads.filling(["A"], from: ["B", "C"]) == ["A"])
+    }
+
     @Test("The roundabout comes with its angle, its exit number and a clockwise glyph")
     func roundabout() throws {
         let route = try #require(try parse().first)

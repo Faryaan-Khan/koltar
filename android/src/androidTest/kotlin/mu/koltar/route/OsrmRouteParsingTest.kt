@@ -6,6 +6,7 @@ package mu.koltar.route
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import mu.koltar.shared.routing.StepRoads
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,9 +62,14 @@ class OsrmRouteParsingTest {
             route.steps[1].spokenInstructions.last().text,
         )
 
-        assertTrue(
-            "the arrival is announced",
-            route.steps.flatMap { it.visualInstructions }.any { it.primaryContent.maneuverType == ManeuverType.ARRIVE },
-        )
+        // The arrival step itself has no banner or voice; the step before it announces it.
+        assertTrue("the arrival step has no banner", route.steps.last().visualInstructions.isEmpty())
+        assertEquals(ManeuverType.ARRIVE, route.steps[3].visualInstructions.first().primaryContent.maneuverType)
+
+        // The M1 is known only by its number, which Ferrostar's road name leaves out.
+        assertTrue("the step onto the M1 has no name", route.steps[1].roadName.isNullOrEmpty())
+        val named = KoltarRouteProvider.withRoadNumbers(routes, StepRoads.fromOsrm(fixture().decodeToString()))
+        assertEquals("M1", named.first().steps[1].roadName)
+        assertEquals("Church Street", named.first().steps[0].roadName)
     }
 }
