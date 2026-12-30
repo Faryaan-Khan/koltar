@@ -101,7 +101,7 @@ export async function assessContext(store, report, now, { account = accountCache
  * Re-scores a report and stores the result. Handles what a change of status
  * means: a newly published report is pushed; a report removed by votes ends
  * now and counts against its reporter.
- * @returns { report, result, published: bool, removed: bool }
+ * @returns { report, result, published: bool, removed: bool, routableChanged: bool }
  */
 export async function reassess(ctx, report, now, opts = {}) {
   const { store } = ctx;
@@ -118,7 +118,8 @@ export async function reassess(ctx, report, now, opts = {}) {
   }
   await store.putReport(next);
   if (published) pushReport(ctx, next, now);
-  return { report: next, result, published, removed };
+  const routableChanged = Boolean(report.routable) !== Boolean(next.routable);
+  return { report: next, result, published, removed, routableChanged };
 }
 
 /** Re-scores the other active reports of the same type around `report` (a new nearby report). */
@@ -143,6 +144,31 @@ export async function contradictGoneVotes(ctx, report, uid, now) {
     if (v.kind !== 'gone' || v.contradicted || v.uid === uid || v.at > now) continue;
     await ctx.store.putVote({ ...v, contradicted: true });
     await bumpAccount(ctx.store, v.uid, now, 'goneContradicted');
+    n++;
+  }
+  return n;
+}
+
+/**
+ * Takes back "gone" contradictions that a withdrawn report or confirmation
+ * made (DELETE /v1/reports/{id}), and lowers each voter's goneContradicted.
+ * - `by` null: the reporter withdrew the report, so it was not there and
+ *   every contradicted "gone" vote on it was right.
+ * - `by` an account, `at` its withdrawn still_there vote (already deleted):
+ *   a "gone" vote cast up to `at` stays contradicted only while another
+ *   account, not the reporter, still says still_there at or after it.
+ */
+export async function uncontradictGoneVotes(ctx, report, { by = null, at = Infinity } = {}, now) {
+  const votes = await ctx.store.votesFor(report.id);
+  let n = 0;
+  for (const g of votes) {
+    if (g.kind !== 'gone' || !g.contradicted || g.uid === by || g.at > at) continue;
+    const stillBacked =
+      by != null &&
+      votes.some((s) => s.kind === 'still_there' && s.at >= g.at && s.uid !== g.uid && s.uid !== by && s.uid !== report.uid);
+    if (stillBacked) continue;
+    await ctx.store.putVote({ ...g, contradicted: false });
+    await bumpAccount(ctx.store, g.uid, now, 'goneContradicted', -1);
     n++;
   }
   return n;

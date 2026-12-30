@@ -1,4 +1,4 @@
-// Report routes: map list, along-route list, create, refine, vote.
+// Report routes: map list, along-route list, create, refine, withdraw, vote.
 import { AREAS } from '../lib/geo.js';
 import { encode, withNeighbours, AREA_PRECISION } from '../lib/geohash.js';
 import { REPORT_TYPES, MAX_LIFE_FACTOR, effectiveHeading, hasSide, sameKind, validateRefinement, validateReportInput } from '../reports/types.js';
@@ -11,11 +11,14 @@ import {
   widenSide,
   isPublic,
   isUnconfirmed,
+  isWithdrawn,
   newReport,
   publicView,
   refine,
   unconfirmedView,
   voteAllowed,
+  withdraw,
+  withoutConfirmation,
 } from '../reports/lifecycle.js';
 import { ESTABLISHED_TRUST } from '../reports/score.js';
 import { decodePolyline6, reportsAlongRoute, MAX_BUFFER_M } from '../alerts/route.js';
@@ -23,7 +26,7 @@ import { reportSeverity } from '../alerts/cap.js';
 import { muTime } from '../lib/time.js';
 import { fail, json, readJson } from './http.js';
 import { closuresGeoJson } from './feeds.js';
-import { accountCache, contradictGoneVotes, loadAccount, reassess, reassessNeighbours, pushReport } from './service.js';
+import { accountCache, contradictGoneVotes, loadAccount, reassess, reassessNeighbours, pushReport, uncontradictGoneVotes } from './service.js';
 
 export const MAX_BBOX_DEG = 0.5;
 export const MAX_ROUTE_POINTS = 20_000;
@@ -105,11 +108,30 @@ export async function alongRoute(req, c) {
   return json(listBody(reports, c.now));
 }
 
+/**
+ * The answer to an upload that merged into another report: that report as
+ * anyone sees it, plus this upload's own arrival and the end of its Undo
+ * window (DELETE), and `withdrawn: true` once it has been taken back.
+ */
+function mergedBody(report, receivedAt, withdrawnAt = null) {
+  return {
+    ok: true,
+    report: publicView(report),
+    merged: true,
+    receivedAt: muTime(receivedAt),
+    editableUntil: muTime(receivedAt + EDIT_WINDOW_MS),
+    ...(withdrawnAt != null ? { withdrawn: true } : {}),
+  };
+}
+
+// A retry answers as the first upload did, with the report as it is now. An
+// upload that was withdrawn since says so, and is not counted again.
 async function replay(c, record) {
   const report = await c.store.getReport(record.reportId);
   if (!report) return null;
-  if (record.merged) return json({ ok: true, report: publicView(report), merged: true }, 200);
-  return json({ ok: true, report: publicView(report, { withStatus: true }), merged: false }, 201);
+  if (record.merged) return json(mergedBody(report, record.at, record.withdrawnAt), 200);
+  const withdrawn = isWithdrawn(report) ? { withdrawn: true } : {};
+  return json({ ok: true, report: publicView(report, { withStatus: true }), merged: false, ...withdrawn }, 201);
 }
 
 export async function createReport(req, c) {
@@ -150,18 +172,20 @@ export async function createReport(req, c) {
     const prev = (await store.votesFor(dup.id)).find((x) => x.uid === user.uid);
     const older = prev != null && prev.at > at;
     let voted = dup;
+    let voteAt = null;
     if (user.uid !== dup.uid && !older) {
       voted = widenSide(applyVote(dup, { uid: user.uid, kind: 'still_there', previousKind: prev?.kind ?? null }, at), value);
       await store.putVote({ reportId: dup.id, uid: user.uid, kind: 'still_there', at, contradicted: false });
       await contradictGoneVotes(c, dup, user.uid, at);
       if (prev?.kind === 'gone') await bumpGone(store, user.uid, now, -1);
+      voteAt = at;
     }
     await store.putAccount(noteReport(account, value.type, at, now));
     const { report } = await reassess(c, voted, now, { account: accountCache(store, now) });
     // A closure widened to both directions now backs closures the other way.
     if (report.side !== dup.side) await reassessNeighbours(c, report, now, { account: accountCache(store, now) });
-    await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: true, at: now });
-    return json({ ok: true, report: publicView(report), merged: true }, 200);
+    await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: true, at: now, voteAt, withdrawnAt: null });
+    return json(mergedBody(report, now), 200);
   }
 
   const trust = accountTrust(account, now);
@@ -169,7 +193,7 @@ export async function createReport(req, c) {
   report = { ...report, routable: false, receivedAt: now, publishedAt: report.status === 'published' ? now : null, endedAt: null, settledAt: null };
   await store.putReport(report);
   await store.putAccount(noteReport(account, value.type, at, now));
-  await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: false, at: now });
+  await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: false, at: now, voteAt: null, withdrawnAt: null });
 
   const wasPublished = report.status === 'published';
   ({ report } = await reassess(c, report, now));
@@ -230,6 +254,76 @@ export async function refineReport(req, c) {
   if (!result.published && (newlyRoutable || severityOf(next) > severityOf(report))) pushReport(c, next, now);
   await reassessNeighbours(c, next, now, { account: accountCache(store, now) });
   return json({ ok: true, report: ownView(next), changed: true });
+}
+
+const WITHDRAWN_BODY = Object.freeze({ ok: true, withdrawn: true });
+
+/**
+ * DELETE /v1/reports/{id}: the Undo button. Rules (docs/api.md):
+ * - the caller's own report: removed now (withdraw), within EDIT_WINDOW_MS of
+ *   its arrival, while active and while no other account has confirmed it.
+ *   Closures are rebuilt if it was routable; nothing is pushed; same-type
+ *   neighbours it backed are re-scored; it never counts for or against the
+ *   reporter, and "gone" votes it had contradicted are no longer contradicted;
+ * - a report the caller's upload merged into (the id of the merged answer):
+ *   only that upload's confirmation goes, within EDIT_WINDOW_MS of the
+ *   upload's arrival. The other driver's report stays and is re-scored;
+ * - anyone else, or no such report: 404 not_report_owner, as for PATCH;
+ * - a second DELETE answers the same 200, even after the window.
+ */
+export async function withdrawReport(req, c) {
+  const user = await c.auth.driver(req);
+  c.limits.check('account', `u:${user.uid}`, c.now);
+  const id = c.params.id;
+  if (!ID_RE.test(id)) throw fail(400, 'invalid_id');
+
+  const report = await c.store.getReport(id);
+  if (!report || report.status === 'rejected') throw fail(404, 'not_report_owner');
+  if (report.uid != null && report.uid === user.uid) return withdrawOwn(c, report);
+  return withdrawMerge(c, report, user.uid);
+}
+
+async function withdrawOwn(c, report) {
+  const { store, now } = c;
+  if (isWithdrawn(report)) return json(WITHDRAWN_BODY);
+  if (report.receivedAt == null || now - report.receivedAt > EDIT_WINDOW_MS) throw fail(409, 'edit_window_closed');
+  if (!isActive(report, now)) throw fail(409, 'report_not_active');
+  // Other drivers saw it too: their confirmations are not the reporter's to take back.
+  if ((report.confirmations ?? 0) > 0) throw fail(409, 'edit_window_closed');
+
+  const next = withdraw(report, now);
+  await store.putReport(next);
+  await uncontradictGoneVotes(c, report, {}, now);
+  const around = await reassessNeighbours(c, next, now, { account: accountCache(store, now) });
+  if (report.routable || around.some((r) => r.routableChanged)) await closuresGeoJson(c, { force: true });
+  return json(WITHDRAWN_BODY);
+}
+
+async function withdrawMerge(c, report, uid) {
+  const { store, now } = c;
+  const merges = (await store.idempotencyForReport(uid, report.id)).filter((r) => r.merged);
+  if (!merges.length) throw fail(404, 'not_report_owner');
+  const last = merges.at(-1);
+  if (last.withdrawnAt != null) return json(WITHDRAWN_BODY);
+  if (now - last.at > EDIT_WINDOW_MS) throw fail(409, 'edit_window_closed');
+  if (!isActive(report, now)) throw fail(409, 'report_not_active');
+
+  let next = report;
+  const mine = (await store.votesFor(report.id)).find((v) => v.uid === uid);
+  // Only the vote this upload wrote; a later vote of the caller's own stays.
+  if (mine && mine.kind === 'still_there' && last.voteAt != null && mine.at === last.voteAt) {
+    await store.deleteVote(report.id, uid);
+    const votes = await store.votesFor(report.id);
+    // Votes and account ids both go after 30 days: with the account id gone,
+    // older confirmations may be missing too, so the end time is kept.
+    const allOnRecord = report.uid != null && !((report.retiredConfirmations ?? 0) > 0);
+    next = withoutConfirmation(report, { uid, at: mine.at, votes, allOnRecord });
+    await uncontradictGoneVotes(c, report, { by: uid, at: mine.at }, now);
+  }
+  for (const r of merges) if (r.withdrawnAt == null) await store.putIdempotency({ ...r, withdrawnAt: now });
+  const result = await reassess(c, next, now);
+  if (result.routableChanged) await closuresGeoJson(c, { force: true });
+  return json(WITHDRAWN_BODY);
 }
 
 async function bumpGone(store, uid, now, by) {
