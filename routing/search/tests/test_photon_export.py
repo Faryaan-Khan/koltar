@@ -71,6 +71,23 @@ class ChooseTest(unittest.TestCase):
         chosen = photon_export.choose(self.country, self.continent, BASE, (0, 7))
         self.assertEqual(chosen.url, f"{BASE}/africa/mauritius/photon-dump-mauritius-0.7-latest.jsonl.zst")
 
+    def test_newest_dated_release_dump_wins_for_photon_1(self):
+        listing = page("africa-release.html", CONTINENT_URL)
+        chosen = photon_export.choose([], listing, BASE, (1, 3))
+        self.assertEqual(chosen.url, f"{BASE}/africa/photon-dump-africa-release-261227.jsonl.zst")
+        self.assertEqual(chosen.stamp, 261227)
+
+    def test_versioned_dump_when_asked_or_for_photon_0(self):
+        listing = page("africa-release.html", CONTINENT_URL)
+        chosen = photon_export.choose([], listing, BASE, (1, 3), prefer="versioned")
+        self.assertEqual(chosen.url, f"{BASE}/africa/photon-dump-africa-1.0-latest.jsonl.zst")
+        self.assertIsNone(photon_export.choose([], listing, BASE, (0, 7)))  # 0.7 has only an .md5 here
+
+    def test_master_dumps_are_never_picked(self):
+        listing = page("africa-release.html", CONTINENT_URL)
+        urls = [d.url for d in photon_export.dumps(listing, BASE, ("africa",))]
+        self.assertFalse([u for u in urls if "master" in u])
+
     def test_version_must_be_major_minor(self):
         self.assertEqual(photon_export.parse_version("1.3.0"), (1, 3))
         self.assertEqual(photon_export.parse_version("1.3"), (1, 3))
