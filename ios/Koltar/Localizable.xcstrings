@@ -775,6 +775,24 @@
         }
       }
     },
+    "cl_towards" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Towards %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vers %@"
+          }
+        }
+      }
+    },
     "common.back" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -2175,6 +2193,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aide et informations"
+          }
+        }
+      }
+    },
+    "help_routes_body" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you start, you can choose from up to three routes. Every route goes around roads reported as closed or impassable."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avant de partir, vous pouvez choisir parmi trois itinéraires au plus. Chaque itinéraire contourne les routes signalées comme fermées ou impraticables."
           }
         }
       }
@@ -6722,13 +6758,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto switches to dark at sunset and back at sunrise where you are."
+            "value" : "Auto follows your phone’s light or dark setting."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto passe en sombre au coucher du soleil et revient en clair au lever, là où vous êtes."
+            "value" : "Auto suit le réglage clair ou sombre de votre téléphone."
           }
         }
       }
