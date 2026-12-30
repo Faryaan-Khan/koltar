@@ -1,0 +1,22 @@
+// Koltar build settings shared by Debug and Release.
+//
+// The endpoint values below are placeholders. CI writes the actual values into
+// Config/Local.xcconfig from repository variables; on a Mac, copy
+// Config/Local.xcconfig.example to Config/Local.xcconfig and fill it in.
+// "//" starts a comment in xcconfig files, hence the "/$()/" in each URL.
+
+// Base URL of the online map packs. The app reads $(TILES_URL)/mauritius.pmtiles and
+// $(TILES_URL)/rodrigues.pmtiles unless the pack is downloaded on the phone.
+TILES_URL = https:/$()/tiles.example.invalid
+
+// Koltar backend (/v1).
+API_URL = https:/$()/api.example.invalid
+
+// Routing gateway: the app posts routes to $(ROUTING_URL)/route and loads map label
+// glyphs from $(ROUTING_URL)/fonts/{fontstack}/{range}.pbf.
+ROUTING_URL = https:/$()/routing.example.invalid
+
+// Photon base URL.
+SEARCH_URL = https:/$()/search.example.invalid
+
+#include? "Local.xcconfig"

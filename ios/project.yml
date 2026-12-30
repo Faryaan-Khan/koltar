@@ -1,0 +1,118 @@
+name: Koltar
+
+options:
+  bundleIdPrefix: mu.koltar
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+  xcodeVersion: "26.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    # Keys come from the shared catalogue; Xcode must not add extracted keys to it.
+    SWIFT_EMIT_LOC_STRINGS: NO
+    DEAD_CODE_STRIPPING: YES
+
+packages:
+  Ferrostar:
+    url: https://github.com/stadiamaps/ferrostar
+    exactVersion: 0.61.0
+  MapLibreSwiftUI:
+    url: https://github.com/maplibre/swiftui-dsl
+    from: 0.26.1
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution
+    from: 6.22.1
+
+targets:
+  Koltar:
+    type: application
+    platform: iOS
+    configFiles:
+      Debug: Config/Koltar.xcconfig
+      Release: Config/Koltar.xcconfig
+    sources:
+      - path: Koltar
+      # Day and night map styles and their sprite come from the routing workspace and are
+      # bundled as they are; MapStyleProvider points them at this build's tiles and glyphs.
+      - path: ../routing/tiles/style-draft/day.json
+        buildPhase: resources
+      - path: ../routing/tiles/style-draft/night.json
+        buildPhase: resources
+      # Folder reference: the bundle keeps sprite/mu.json, mu.png, mu@2x.json and mu@2x.png.
+      - path: ../routing/tiles/style-draft/sprite
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: Koltar
+        # The shared Kotlin module exports a class named Koltar, so the app module gets its own name.
+        PRODUCT_MODULE_NAME: KoltarApp
+        PRODUCT_BUNDLE_IDENTIFIER: mu.koltar
+        INFOPLIST_FILE: Koltar/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - package: Ferrostar
+        product: FerrostarCore
+      - package: Ferrostar
+        product: FerrostarMapLibreUI
+      - package: Ferrostar
+        product: FerrostarSwiftUI
+      - package: MapLibreSwiftUI
+        product: MapLibreSwiftUI
+      - package: MapLibreSwiftUI
+        product: MapLibreSwiftDSL
+      - package: MapLibre
+        product: MapLibre
+      # Built from ../shared before generating the project (see README.md).
+      # The Kotlin framework is static, so it is linked into the app and not embedded.
+      - framework: ../shared/build/XCFrameworks/release/KoltarShared.xcframework
+        embed: false
+
+  KoltarTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: KoltarTests
+      # A route answer captured from the routing gateway, read from the test bundle. Optional,
+      # so the project still generates in a checkout without the routing workspace.
+      - path: ../routing/test/fixtures/route-port-louis-mahebourg.osrm.json
+        buildPhase: resources
+        optional: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mu.koltar.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Koltar.app/Koltar
+        BUNDLE_LOADER: $(TEST_HOST)
+    # Tests run inside the app and use its copy of KoltarShared; linking it twice would
+    # load the Kotlin runtime twice.
+    dependencies:
+      - target: Koltar
+
+schemes:
+  Koltar:
+    build:
+      targets:
+        Koltar: all
+        KoltarTests: [test]
+    test:
+      gatherCoverageData: true
+      targets:
+        - KoltarTests
+      language: en
+      region: MU
+    run:
+      config: Debug
