@@ -122,17 +122,17 @@ class FontNameTest(unittest.TestCase):
         return path
 
     def test_windows_names(self):
-        info = glyphs.read_font(self.write("a.ttf", font("Atkinson Hyperlegible Next", "Regular")))
-        self.assertEqual(glyphs.stack_name(info), "Atkinson Hyperlegible Next Regular")
+        info = glyphs.read_font(self.write("a.ttf", font("Inter", "Regular")))
+        self.assertEqual(glyphs.stack_name(info), "Inter Regular")
         self.assertFalse(info["variable"])
 
     def test_typographic_names_win(self):
         # A Medium weight reports family "X Medium" / style "Regular" in IDs 1-2 and the real
         # family and style in IDs 16-17.
-        data = font("Atkinson Hyperlegible Next Medium", "Regular",
-                    typographic=("Atkinson Hyperlegible Next", "Medium"), tag=b"OTTO")
+        data = font("Inter Medium", "Regular",
+                    typographic=("Inter", "Medium"), tag=b"OTTO")
         info = glyphs.read_font(self.write("m.otf", data))
-        self.assertEqual(glyphs.stack_name(info), "Atkinson Hyperlegible Next Medium")
+        self.assertEqual(glyphs.stack_name(info), "Inter Medium")
 
     def test_variable_font_flagged(self):
         info = glyphs.read_font(self.write("v.ttf", font("Fam", "Regular", extra_tables=(b"fvar",))))
@@ -148,18 +148,18 @@ class FontNameTest(unittest.TestCase):
         src = os.path.join(self.dir, "src")
         os.makedirs(src)
         for file, style in (("A-Regular.ttf", "Regular"), ("A-Bold.ttf", "Bold"),
-                            ("A-Italic.ttf", "Italic"), ("A-Light.ttf", "Light")):
+                            ("A-Medium.ttf", "Medium"), ("A-Light.ttf", "Light")):
             with open(os.path.join(src, file), "wb") as f:
-                f.write(font("Atkinson Hyperlegible Next", style))
+                f.write(font("Inter", style))
         with open(os.path.join(src, "A-VF.ttf"), "wb") as f:
-            f.write(font("Atkinson Hyperlegible Next", "Thin", extra_tables=(b"fvar",)))
+            f.write(font("Inter", "Thin", extra_tables=(b"fvar",)))
         with open(os.path.join(src, "OFL.txt"), "w") as f:
             f.write("licence")
         stage = os.path.join(self.dir, "stage")
         with quiet():
-            stacks = glyphs.stage(src, stage, "Regular,Bold,Italic")
-        self.assertEqual(stacks, ["Atkinson Hyperlegible Next Bold", "Atkinson Hyperlegible Next Italic",
-                                  "Atkinson Hyperlegible Next Regular"])
+            stacks = glyphs.stage(src, stage, "Regular,Bold,Medium")
+        self.assertEqual(stacks, ["Inter Bold", "Inter Medium",
+                                  "Inter Regular"])
         self.assertEqual(sorted(os.listdir(stage)), [s + ".ttf" for s in stacks])
 
     def test_stage_rejects_odd_names_and_duplicates(self):
@@ -225,8 +225,8 @@ class DecodeAndCheckTest(unittest.TestCase):
 
 
 class PackTest(unittest.TestCase):
-    STACKS = ["Atkinson Hyperlegible Next Bold", "Atkinson Hyperlegible Next Italic",
-              "Atkinson Hyperlegible Next Regular"]
+    STACKS = ["Inter Bold", "Inter Medium",
+              "Inter Regular", "Inter SemiBold"]
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -258,8 +258,8 @@ class PackTest(unittest.TestCase):
             names = zf.namelist()
             manifest = json.loads(zf.read("glyphs.json"))
         self.assertIn("LICENSES/OFL.txt", names)
-        self.assertIn("fonts/Atkinson Hyperlegible Next Regular/8192-8447.pbf", names)
-        self.assertEqual(len([n for n in names if n.endswith(".pbf")]), 3 * len(glyphs.DEFAULT_RANGES))
+        self.assertIn("fonts/Inter Regular/8192-8447.pbf", names)
+        self.assertEqual(len([n for n in names if n.endswith(".pbf")]), len(self.STACKS) * len(glyphs.DEFAULT_RANGES))
         self.assertEqual(manifest["ranges"], list(glyphs.DEFAULT_RANGES))
         # only the chosen ranges are kept for the gateway
         self.assertEqual(sorted(os.listdir(os.path.join(self.out, "fonts", self.STACKS[0]))),
@@ -270,8 +270,8 @@ class PackTest(unittest.TestCase):
         self.assertEqual(self.pack()["sha256"], first)
 
     def test_styles_stacks_required(self):
-        shutil.rmtree(os.path.join(self.raw, "Atkinson Hyperlegible Next Italic"))
-        with self.assertRaisesRegex(glyphs.Problem, "Atkinson Hyperlegible Next Italic"):
+        shutil.rmtree(os.path.join(self.raw, "Inter Medium"))
+        with self.assertRaisesRegex(glyphs.Problem, "Inter Medium"):
             self.pack()
 
     def test_licence_and_version_checked(self):

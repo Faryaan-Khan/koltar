@@ -1,8 +1,9 @@
 {
-  "family": "Atkinson Hyperlegible Next",
+  "family": "Inter",
   "stacks": {
-    "regular": "Atkinson Hyperlegible Next Regular",
-    "bold": "Atkinson Hyperlegible Next Bold",
-    "italic": "Atkinson Hyperlegible Next Italic"
+    "regular": "Inter Regular",
+    "medium": "Inter Medium",
+    "semibold": "Inter SemiBold",
+    "bold": "Inter Bold"
   }
 }

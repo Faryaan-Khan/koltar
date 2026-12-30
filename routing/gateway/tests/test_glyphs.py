@@ -9,14 +9,14 @@ from mu_gateway import glyphs
 
 from tests.test_app import GatewayCase
 
-REGULAR = "Atkinson Hyperlegible Next Regular"
-BOLD = "Atkinson Hyperlegible Next Bold"
+REGULAR = "Inter Regular"
+BOLD = "Inter Bold"
 
 
 class ParseTest(unittest.TestCase):
     def test_maplibre_paths(self):
-        self.assertEqual(glyphs.parse("/fonts/Atkinson%20Hyperlegible%20Next%20Regular/0-255.pbf"), ([REGULAR], "0-255.pbf"))
-        names, rng = glyphs.parse("/fonts/Atkinson%20Hyperlegible%20Next%20Bold%2CAtkinson%20Hyperlegible%20Next%20Regular/8192-8447.pbf")
+        self.assertEqual(glyphs.parse("/fonts/Inter%20Regular/0-255.pbf"), ([REGULAR], "0-255.pbf"))
+        names, rng = glyphs.parse("/fonts/Inter%20Bold%2CInter%20Regular/8192-8447.pbf")
         self.assertEqual((names, rng), ([BOLD, REGULAR], "8192-8447.pbf"))
         # Some clients send the stack without percent-encoding
         self.assertEqual(glyphs.parse("/fonts/A Regular,B Regular/256-511.pbf")[0], ["A Regular", "B Regular"])
@@ -76,7 +76,7 @@ class GlyphHttpTest(GatewayCase):
             conn.close()
 
     def test_served_with_long_cache(self):
-        status, headers, body = self.get("/fonts/Atkinson%20Hyperlegible%20Next%20Regular/0-255.pbf")
+        status, headers, body = self.get("/fonts/Inter%20Regular/0-255.pbf")
         self.assertEqual(status, 200)
         self.assertEqual(body, f"{REGULAR}|0-255".encode())
         self.assertEqual(headers["content-type"], "application/x-protobuf")
@@ -85,22 +85,22 @@ class GlyphHttpTest(GatewayCase):
         self.assertTrue(headers["etag"].startswith('"'))
 
     def test_stack_fallback_in_order(self):
-        stack = "Atkinson%20Hyperlegible%20Next%20Bold%2CAtkinson%20Hyperlegible%20Next%20Regular"
+        stack = "Inter%20Bold%2CInter%20Regular"
         self.assertEqual(self.get(f"/fonts/{stack}/0-255.pbf")[2], f"{BOLD}|0-255".encode())
         # Bold has no 8192-8447, so Regular answers
         self.assertEqual(self.get(f"/fonts/{stack}/8192-8447.pbf")[2], f"{REGULAR}|8192-8447".encode())
         self.assertEqual(self.get(f"/fonts/Missing%20Font,{REGULAR.replace(' ', '%20')}/256-511.pbf")[0], 200)
 
     def test_missing_range_and_stack_404(self):
-        self.assertEqual(self.get("/fonts/Atkinson%20Hyperlegible%20Next%20Regular/512-767.pbf")[0], 404)
+        self.assertEqual(self.get("/fonts/Inter%20Regular/512-767.pbf")[0], 404)
         self.assertEqual(self.get("/fonts/Nope%20Regular/0-255.pbf")[0], 404)
         _, headers, _ = self.get("/fonts/Nope%20Regular/0-255.pbf")
         self.assertEqual(headers["cache-control"], "no-store")
 
     def test_paths_outside_the_folder_rejected(self):
         for path in ("/fonts/..%2Fsecret/0-255.pbf", "/fonts/%2E%2E/secret.pbf", "/fonts/../secret.pbf",
-                     "/fonts/Atkinson%20Hyperlegible%20Next%20Regular/..%2F..%2Fsecret.pbf",
-                     "/fonts/Atkinson%20Hyperlegible%20Next%20Regular/0-255.pbf%00"):
+                     "/fonts/Inter%20Regular/..%2F..%2Fsecret.pbf",
+                     "/fonts/Inter%20Regular/0-255.pbf%00"):
             with self.subTest(path=path):
                 status, _, body = self.get(path)
                 self.assertIn(status, (400, 404))
@@ -110,7 +110,7 @@ class GlyphHttpTest(GatewayCase):
         self.assertNotEqual(body, b"secret")
 
     def test_etag_revalidation(self):
-        path = "/fonts/Atkinson%20Hyperlegible%20Next%20Regular/256-511.pbf"
+        path = "/fonts/Inter%20Regular/256-511.pbf"
         etag = self.get(path)[1]["etag"]
         status, headers, body = self.get(path, {"If-None-Match": etag})
         self.assertEqual((status, body), (304, b""))
@@ -118,14 +118,14 @@ class GlyphHttpTest(GatewayCase):
         self.assertEqual(self.get(path, {"If-None-Match": '"other"'})[0], 200)
 
     def test_head(self):
-        status, headers, body = self.get("/fonts/Atkinson%20Hyperlegible%20Next%20Regular/0-255.pbf", method="HEAD")
+        status, headers, body = self.get("/fonts/Inter%20Regular/0-255.pbf", method="HEAD")
         self.assertEqual((status, body), (200, b""))
         self.assertEqual(headers["content-length"], str(len(f"{REGULAR}|0-255")))
 
 
 class NoGlyphDirTest(GatewayCase):
     def test_404_when_not_configured(self):
-        status, _, payload = self.request("GET", "/fonts/Atkinson%20Hyperlegible%20Next%20Regular/0-255.pbf")
+        status, _, payload = self.request("GET", "/fonts/Inter%20Regular/0-255.pbf")
         self.assertEqual(status, 404)
         self.assertIn("error", payload)
 

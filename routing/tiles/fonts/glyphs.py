@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Helpers for tiles/fonts/build_glyphs.sh: name the fonts, pick ranges, check and pack the glyphs.
 
-    glyphs.py stage FONT_DIR STAGE_DIR [--styles Regular,Bold,Italic]
+    glyphs.py stage FONT_DIR STAGE_DIR [--styles Regular,Medium,SemiBold,Bold]
         Copy each static font in FONT_DIR to STAGE_DIR/<stack name>.<ext>, the stack name being
-        the font's family and style from its name table ("Atkinson Hyperlegible Next Regular").
+        the font's family and style from its name table ("Inter Regular").
         The glyph builder names its output folders after the file name.
     glyphs.py pack RAW_DIR OUT_DIR --version V --license FILE [--ranges ...] [--require FILE]
         Copy the chosen ranges of every stack in RAW_DIR to OUT_DIR/fonts/, check them, and
@@ -369,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("stage", help="name and copy the fonts for the builder")
     p.add_argument("font_dir")
     p.add_argument("stage_dir")
-    p.add_argument("--styles", default="Regular,Bold,Italic",
+    p.add_argument("--styles", default="Regular,Medium,SemiBold,Bold",
                    help="comma-separated styles to build, or 'all' (default %(default)s)")
 
     p = sub.add_parser("pack", help="pick ranges, check, zip")
