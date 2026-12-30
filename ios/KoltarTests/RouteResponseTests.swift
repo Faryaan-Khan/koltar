@@ -41,12 +41,14 @@ struct RouteResponseTests {
         #expect(route.steps.count == 5)
         #expect(abs(route.distance - 12_074) < 1)
         #expect((route.distance / 100).rounded() / 10 == 12.1)
-        #expect(route.steps.allSatisfy { !$0.visualInstructions.isEmpty })
+        // The gateway sends no banner for the arrival step, so every step but the last has one.
+        #expect(route.steps.dropLast().allSatisfy { !$0.visualInstructions.isEmpty })
+        #expect(route.steps.last?.visualInstructions.isEmpty == true)
         // Every step but the arrival announces something.
         #expect(route.steps.dropLast().allSatisfy { !$0.spokenInstructions.isEmpty })
         #expect(route.steps.last?.spokenInstructions.isEmpty == true)
         #expect(route.steps.allSatisfy { $0.drivingSide == .left })
-        #expect(route.steps.last?.visualInstructions.first?.primaryContent.maneuverType == .arrive)
+        #expect(route.steps.last?.roadName == "La Chaussée Street")
     }
 
     @Test("The first banner and announcements describe the right turn onto the M1")
@@ -73,7 +75,8 @@ struct RouteResponseTests {
         let route = try #require(try parse().first)
         try #require(route.steps.count == 5)
         let onM1 = route.steps[1]
-        #expect(onM1.roadName == "M1")
+        // "M1" is the road's ref, not its name, so the step itself has no road name.
+        #expect((onM1.roadName ?? "").isEmpty)
         let banner = try #require(onM1.visualInstructions.first?.primaryContent)
         #expect(banner.maneuverType == .rotary)
         #expect(banner.roundaboutExitDegrees == 180)
