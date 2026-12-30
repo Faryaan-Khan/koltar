@@ -299,6 +299,67 @@ class OneTapReportsTest {
         assertFalse(merged.isRefinable(now))
     }
 
+    @Test fun withdrawSendsADeleteForTheReportId() = runTest {
+        http.answer(200, """{"ok":true,"withdrawn":true}""")
+        koltar.reports.withdraw("r_1")
+        val req = http.requests.single()
+        assertEquals(HttpMethod.DELETE, req.method)
+        assertEquals("https://api.test.mu/v1/reports/r_1", req.url)
+        assertNull(req.body)
+        assertEquals("Bearer id-token", req.headers["Authorization"])
+        assertEquals("check-token", req.headers["X-Firebase-AppCheck"])
+    }
+
+    @Test fun withdrawPassesOnTheServersRefusal() = runTest {
+        http.answer(409, """{"ok":false,"error":"edit_window_closed","message":"Too late"}""")
+        assertEquals("edit_window_closed", expectError { koltar.reports.withdraw("r_1") }.code)
+    }
+
+    @Test fun anOwnReportCanBeWithdrawnUntilItsEditDeadline() = runTest {
+        http.answer(201, """{"ok":true,"report":${reportJson("jam", null, ""","receivedAt":"2026-12-30T08:01:13+04:00","editableUntil":"2026-12-30T08:02:13+04:00"""")},"merged":false}""")
+        val result = koltar.reports.submit(newReport())
+        val until = IsoTime.parse("2026-12-30T08:02:13+04:00")
+        assertEquals(until, result.withdrawUntilMs)
+        assertTrue(result.isWithdrawable(until))
+        assertFalse(result.isWithdrawable(until + 1))
+        now = until + 1
+        http.requests.clear()
+        assertEquals("edit_window_closed", expectError { koltar.reports.withdraw(result) }.code)
+        assertTrue("refused on the phone, nothing sent", http.requests.isEmpty())
+    }
+
+    @Test fun aMergedUploadTakesItsWindowFromTheTopLevelTimes() = runTest {
+        http.answer(
+            200,
+            """{"ok":true,"report":${reportJson("jam", "heavy", ""","receivedAt":"2026-12-30T07:40:00+04:00","editableUntil":"2026-12-30T07:41:00+04:00"""")},"merged":true,""" +
+                """"receivedAt":"2026-12-30T08:01:13+04:00","editableUntil":"2026-12-30T08:02:13+04:00"}""",
+        )
+        val merged = koltar.reports.submit(newReport())
+        assertFalse(merged.canRefine)
+        assertNull("the other report's times are not ours", merged.report.editableUntilMs)
+        assertEquals(IsoTime.parse("2026-12-30T08:02:13+04:00"), merged.withdrawUntilMs)
+        http.answer(200, """{"ok":true,"withdrawn":true}""")
+        http.requests.clear()
+        koltar.reports.withdraw(merged)
+        assertEquals("https://api.test.mu/v1/reports/r_1", http.requests.single().url)
+    }
+
+    @Test fun aMergedAnswerWithoutTimesGetsSixtySecondsFromTheSend() = runTest {
+        http.answer(200, """{"ok":true,"report":${reportJson("jam", "heavy")},"merged":true}""")
+        assertEquals(now + 60_000, koltar.reports.submit(newReport()).withdrawUntilMs)
+    }
+
+    @Test fun aRetryOfAWithdrawnUploadIsNeitherRefinedNorWithdrawnAgain() = runTest {
+        http.answer(201, """{"ok":true,"report":${reportJson("jam", null, ""","status":"removed"""")},"merged":false,"withdrawn":true}""")
+        val result = koltar.reports.submit(newReport())
+        assertTrue(result.withdrawn)
+        assertFalse(result.canRefine)
+        assertFalse(result.isWithdrawable(now))
+        http.requests.clear()
+        koltar.reports.withdraw(result)
+        assertTrue(http.requests.isEmpty())
+    }
+
     @Test fun refineSendsAPatchWithOnlyTheChosenFields() = runTest {
         http.answer(200, """{"ok":true,"report":${reportJson("jam", "standstill")},"changed":true}""")
         val result = koltar.reports.refine("r_1", ReportSubtype.JAM_STANDSTILL, null)

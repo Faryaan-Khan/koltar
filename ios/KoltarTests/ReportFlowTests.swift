@@ -190,6 +190,17 @@ struct ReportFlowTests {
         #expect(sender.withdrawn == [ReportReceipt(id: "r1")])
     }
 
+    @Test("Undo tapped before the server answers withdraws the report once its receipt comes")
+    func undoWhileSending() async {
+        let sender = FakeReportSender()
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.jam, fix: fix(), road: nil)
+        model.undo()
+        #expect(model.bar == nil)
+        await settle()
+        #expect(sender.withdrawn == [ReportReceipt(id: "r1")])
+    }
+
     @Test("When reports can't be taken back, the bar offers Close, which leaves the report sent")
     func closeInsteadOfUndo() async {
         let sender = FakeReportSender()

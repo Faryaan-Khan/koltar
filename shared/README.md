@@ -250,6 +250,12 @@ any change to the JSON files (a test fails when they are out of date).
 `ReportSheet` follows the backend's "Report sheet mapping" table. The first tap sends the type
 alone; each Undo-bar choice is refined with `ReportsService.refine`.
 
+Undo takes the report back. A report still waiting in the offline queue is dropped with
+`ReportQueue.cancel(clientId)` and never goes. One that has gone is withdrawn with
+`ReportsService.withdraw(result)` (`DELETE /v1/reports/{id}`) until
+`SubmitResult.withdrawUntilMs`: the driver's own report, or, after a merged answer, only this
+driver's confirmation of the other report. The bar counts down to the same time.
+
 ```kotlin
 data class SheetChoice(val type: ReportType, val subtype: ReportSubtype?, val side: ReportSide?)
 object ReportSheet {

@@ -85,6 +85,25 @@ class ReportQueueTest {
         assertEquals(listOf(RecentReport("hazard", now)), store.state.recent)
     }
 
+    @Test fun cancelDropsAWaitingReportSoItIsNeverSent() = runTest {
+        val q = queue()
+        val item = queued(q.add(ReportSubtype.JAM_HEAVY))
+        assertTrue(q.cancel(item.clientId))
+        assertTrue(q.pending().isEmpty())
+        val sender = ScriptedSender()
+        q.flush(sender)
+        assertTrue(sender.sent.isEmpty())
+        assertEquals("a cancelled report still counts for the local wait", 1, store.state.recent.size)
+        assertEquals("a second cancel finds nothing", false, q.cancel(item.clientId))
+    }
+
+    @Test fun cancelLeavesAReportThatHasGone() = runTest {
+        val q = queue()
+        val item = queued(q.add(ReportSubtype.JAM_HEAVY))
+        q.flush(ScriptedSender())
+        assertEquals(false, q.cancel(item.clientId))
+    }
+
     @Test fun closureCarriesItsEndTimeOtherTypesDoNot() = runTest {
         val q = queue()
         val until = now + 3 * 60 * minute

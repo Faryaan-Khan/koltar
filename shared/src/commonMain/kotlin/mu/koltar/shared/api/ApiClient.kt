@@ -36,6 +36,8 @@ internal class ApiClient(
     suspend fun patch(path: String, body: String, auth: Auth = Auth.NONE): JsonElement =
         call(HttpMethod.PATCH, path, body, auth)
 
+    suspend fun delete(path: String, auth: Auth = Auth.NONE): JsonElement = call(HttpMethod.DELETE, path, null, auth)
+
     /**
      * Reads a 2xx answer with [read]. Anything [read] throws becomes `bad_response`, so callers
      * (Swift included) only ever see [KoltarException].

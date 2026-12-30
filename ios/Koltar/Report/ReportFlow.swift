@@ -216,6 +216,8 @@ final class ReportFlowModel {
     @ObservationIgnored private var receipt: ReportReceipt?
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    /// Sends taken back with Undo before their receipt came; withdrawn when it does.
+    @ObservationIgnored private var undoneGenerations: Set<Int> = []
 
     init(sender: ReportSubmitting, window: Duration = ReportFlowModel.undoWindow, now: @escaping () -> Date = Date.init) {
         self.sender = sender
@@ -260,6 +262,7 @@ final class ReportFlowModel {
     func undo() {
         guard offersUndo else { return dismiss() }
         let taken = receipt
+        if taken == nil, bar?.phase == .sending { undoneGenerations.insert(generation) }
         close()
         if let taken {
             Task { try? await sender.withdraw(taken) }
@@ -298,7 +301,12 @@ final class ReportFlowModel {
         Task {
             do {
                 let receipt = try await sender.submit(draft)
-                guard generation == self.generation else { return }
+                guard generation == self.generation else {
+                    if self.undoneGenerations.remove(generation) != nil {
+                        try? await self.sender.withdraw(receipt)
+                    }
+                    return
+                }
                 self.receipt = receipt
                 switch receipt.state {
                 case .sent: bar?.phase = .sent
@@ -317,6 +325,7 @@ final class ReportFlowModel {
                     refine(receipt, generation: generation)
                 }
             } catch {
+                self.undoneGenerations.remove(generation)
                 guard generation == self.generation else { return }
                 bar?.phase = .failed
                 bar?.problem = ReportText.problem(for: error)

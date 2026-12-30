@@ -6,7 +6,10 @@ import mu.koltar.shared.i18n.LocalizedText
 /** Whether the server shows a report to other drivers yet. Only sent back to the reporter. */
 enum class ReportStatus(val wireId: String) {
     PUBLISHED("published"),
-    PENDING("pending");
+    PENDING("pending"),
+
+    /** Taken back by its reporter: the answer to a retried upload after `DELETE`. */
+    REMOVED("removed");
 
     companion object {
         fun fromWireId(id: String?): ReportStatus? = entries.firstOrNull { it.wireId == id }

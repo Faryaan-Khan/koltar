@@ -54,6 +54,7 @@ private class FakeBackend : HttpTransport {
                 HttpResponse(200, """{"ok":true,"changed":true,"report":${report(path.substringAfterLast('/'), "closure")}}""")
             }
             request.method == HttpMethod.POST && path.endsWith("/votes") -> HttpResponse(200, """{"ok":true,"removed":true}""")
+            request.method == HttpMethod.DELETE -> HttpResponse(200, """{"ok":true,"withdrawn":true}""")
             else -> HttpResponse(404, """{"ok":false,"error":"not_found","message":"no"}""")
         }
     }
@@ -132,20 +133,27 @@ class SharedReportSinkTest {
         assertEquals("edit_window_closed", e.code)
     }
 
-    @Test fun undoVotesGoneOnTheDriversOwnReportOnly() = runTest {
+    @Test fun undoWithdrawsTheDriversOwnReport() = runTest {
         val own = sink.send(OutgoingReport(SheetReport.JAM, fix))
+        assertTrue(own.editableUntilMs != null, "the bar gets the edit deadline")
         sink.undo(own)
-        assertEquals("POST /v1/reports/rep-1/votes", backend.paths().last())
-        assertTrue(""""vote":"gone"""" in backend.requests.last().body!!)
+        assertEquals(listOf("POST /v1/reports", "DELETE /v1/reports/rep-1"), backend.paths())
+        assertEquals(null, backend.requests.last().body)
+    }
 
+    @Test fun undoOfAMergedUploadWithdrawsOnlyItsConfirmation() = runTest {
         backend.merged = true
         val merged = sink.send(OutgoingReport(SheetReport.FLOOD, fix))
         sink.refine(merged, ReportSubtype.FLOOD_IMPASSABLE, null)
         sink.undo(merged)
-        assertEquals("POST /v1/reports", backend.paths().last(), "another driver's report is left alone")
+        assertEquals(
+            listOf("POST /v1/reports", "DELETE /v1/reports/rep-1"),
+            backend.paths(),
+            "no refine of another driver's report, and the DELETE names the report it merged into",
+        )
     }
 
-    @Test fun anUndoneQueuedReportIsTakenBackWhenItGoesUp() = runTest {
+    @Test fun anUndoneQueuedReportIsNeverSent() = runTest {
         backend.offline = true
         val receipt = sink.send(OutgoingReport(SheetReport.JAM, fix))
         sink.refine(receipt, ReportSubtype.JAM_HEAVY, null)
@@ -153,7 +161,7 @@ class SharedReportSinkTest {
         backend.offline = false
         queue.retryNow()
         sink.flush()
-        assertEquals(listOf("POST /v1/reports", "POST /v1/reports/rep-1/votes"), backend.paths())
+        assertTrue(backend.paths().isEmpty(), "dropped from the queue before it went")
     }
 
     @Test fun theFixIsDatedFromItsAge() {

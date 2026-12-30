@@ -351,6 +351,20 @@ class ReportQueue(
         return FlushResult(accepted, rejected, expired, retrying, submitted)
     }
 
+    /**
+     * Takes a report back before it goes: true when it was still waiting and is now dropped, so
+     * the server never sees it. False when it is being sent right now or has already gone; then
+     * withdraw it with `ReportsService.withdraw` once its answer is known. It still counts for
+     * the local per-type wait and hourly cap, as a withdrawn report does on the server.
+     */
+    suspend fun cancel(clientId: String): Boolean = mutex.withLock {
+        if (clientId in inFlight) return@withLock false
+        val s = current()
+        if (s.pending.none { it.clientId == clientId }) return@withLock false
+        update(s.copy(pending = s.pending.filterNot { it.clientId == clientId }))
+        true
+    }
+
     /** Reports still waiting, oldest first. */
     suspend fun pending(): List<QueuedReport> = mutex.withLock { current().pending.sortedBy { it.createdAtMs } }
 

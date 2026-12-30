@@ -45,12 +45,25 @@ data class ReportsSnapshot(val generatedAtMs: Long?, val reports: List<Report>, 
  * Otherwise [Report.receivedAtMs] is the server's arrival time when the answer gives it, or else
  * the phone's time just before the request went out, which ends the refine window a little early
  * rather than late.
+ *
+ * [withdrawUntilMs] ends the window for [ReportsService.withdraw]: the upload's own
+ * `editableUntil`, else its `receivedAt` + 60 s, else the phone's send time + 60 s. For a merged
+ * answer it is the upload's window, not the other report's. [withdrawn] is true when a retried
+ * upload had already been taken back; there is nothing left to refine or withdraw.
  */
-data class SubmitResult(val report: Report, val merged: Boolean) {
-    val canRefine: Boolean get() = !merged
+data class SubmitResult(
+    val report: Report,
+    val merged: Boolean,
+    val withdrawUntilMs: Long? = if (merged) null else report.refinableUntilMs,
+    val withdrawn: Boolean = false,
+) {
+    val canRefine: Boolean get() = !merged && !withdrawn
 
     /** True while the subtype and side may still be picked with [ReportsService.refine]. */
     fun isRefinable(nowMs: Long): Boolean = canRefine && report.isRefinable(nowMs)
+
+    /** True while the upload may still be taken back with [ReportsService.withdraw]. */
+    fun isWithdrawable(nowMs: Long): Boolean = !withdrawn && withdrawUntilMs?.let { nowMs <= it } ?: false
 }
 
 /** Answer to a refinement. [changed] is false when the report already had those values. */
@@ -101,10 +114,13 @@ class ReportsService internal constructor(
         return api.decode(answer) { el ->
             val dto = ApiClient.json.decodeFromJsonElement(SubmitResponseDto.serializer(), el)
             val r = dto.report.toReport() ?: throw IllegalArgumentException("unknown report type ${dto.report.type}")
-            SubmitResult(
-                if (dto.merged) r.copy(receivedAtMs = null, editableUntilMs = null) else r.copy(receivedAtMs = r.receivedAtMs ?: sentAtMs),
-                dto.merged,
-            )
+            if (dto.merged) {
+                val received = IsoTime.parseOrNull(dto.receivedAt) ?: sentAtMs
+                val until = IsoTime.parseOrNull(dto.editableUntil) ?: (received + Report.REFINE_WINDOW_MS)
+                SubmitResult(r.copy(receivedAtMs = null, editableUntilMs = null), merged = true, withdrawUntilMs = until, withdrawn = dto.withdrawn)
+            } else {
+                SubmitResult(r.copy(receivedAtMs = r.receivedAtMs ?: sentAtMs), merged = false, withdrawn = dto.withdrawn)
+            }
         }
     }
 
@@ -158,6 +174,32 @@ class ReportsService internal constructor(
         if (side != null && type != null && !type.accepts(side)) {
             throw KoltarException(INVALID_SIDE, "${type.wireId} takes no ${side.wireId}")
         }
+    }
+
+    /**
+     * `DELETE /v1/reports/{id}`: Undo on the report bar. Takes back the driver's own report, or,
+     * for an id from a merged answer, only this driver's confirmation of it. Allowed within 60 s
+     * of the upload's arrival; a repeat is safe. Server refusals come as [KoltarException] with
+     * code `edit_window_closed` (too late, or another driver has confirmed it), `not_report_owner`
+     * or `report_not_active`.
+     */
+    @Throws(KoltarException::class, CancellationException::class)
+    suspend fun withdraw(reportId: String) {
+        require(reportId.isNotBlank()) { "report id is blank" }
+        api.delete("/v1/reports/${encodePathSegment(reportId)}", ApiClient.Auth.DRIVER)
+    }
+
+    /**
+     * [withdraw] for an answer from [submit]: refuses at once with `edit_window_closed` once
+     * [SubmitResult.withdrawUntilMs] has passed on the phone clock, and does nothing for an
+     * upload the server already reports as withdrawn.
+     */
+    @Throws(KoltarException::class, CancellationException::class)
+    suspend fun withdraw(result: SubmitResult) {
+        if (result.withdrawn) return
+        val until = result.withdrawUntilMs
+        if (until != null && clock.nowMs() > until) throw KoltarException(EDIT_WINDOW_CLOSED, "edit window closed")
+        withdraw(result.report.id)
     }
 
     /** `POST /v1/reports/{id}/votes`. The voter must be within 1 km of the report. */

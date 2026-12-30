@@ -13,6 +13,8 @@ final class SharedReportSender: ReportSubmitting {
     private var answers: [String: SubmitResult] = [:]
     /// Reports still waiting on the phone, by client id, with what was chosen for them since.
     private var waiting: [String: Refinement] = [:]
+    /// Reports taken back while they were being sent, withdrawn once their answer comes.
+    private var undone: Set<String> = []
     private var flushing: Task<Void, Never>?
 
     private struct Refinement {
@@ -92,9 +94,9 @@ final class SharedReportSender: ReportSubmitting {
         }
         absorb(flushed)
         if let answer = answers[clientID] {
-            let until = answer.canRefine
-                ? answer.report.refinableUntilMs.map { Date(timeIntervalSince1970: Double($0.int64Value) / 1000) }
-                : nil
+            let until = answer.withdrawn
+                ? nil
+                : answer.withdrawUntilMs.map { Date(timeIntervalSince1970: Double($0.int64Value) / 1000) }
             return ReportReceipt(id: clientID, state: answer.canRefine ? .sent : .merged, editableUntil: until)
         }
         if flushed.rejected.contains(where: { $0.clientId == clientID }) || flushed.expired.contains(where: { $0.clientId == clientID }) {
@@ -117,13 +119,24 @@ final class SharedReportSender: ReportSubmitting {
         }
     }
 
-    /// The backend has no call that takes a report back yet, so the bar offers Close, not Undo.
-    let canWithdraw = false
+    let canWithdraw = true
 
-    /// With no call to take a report back, a withdrawn report is only left unrefined: it fades
-    /// after its lifetime, sooner when drivers answer that it is gone.
+    /// Undo: a report still waiting on the phone is dropped from the queue and never goes. One
+    /// that has gone is withdrawn with DELETE /v1/reports/{id}: the driver's own report, or only
+    /// their confirmation when it merged into another driver's. One being sent right now is
+    /// withdrawn as soon as its answer comes.
     func withdraw(_ receipt: ReportReceipt) async throws {
         waiting[receipt.id] = nil
+        if let answer = answers[receipt.id] {
+            try await takeBack(answer)
+            return
+        }
+        if (try? await queue.cancel(clientId: receipt.id))?.boolValue == true { return }
+        if let answer = answers[receipt.id] {
+            try await takeBack(answer)
+        } else {
+            undone.insert(receipt.id)
+        }
     }
 
     // MARK: Queue
@@ -133,6 +146,11 @@ final class SharedReportSender: ReportSubmitting {
     private func absorb(_ flushed: FlushResult) {
         for (clientID, answer) in flushed.submitted {
             answers[clientID] = answer
+            if undone.remove(clientID) != nil {
+                waiting[clientID] = nil
+                Task { try? await self.takeBack(answer) }
+                continue
+            }
             guard let chosen = waiting.removeValue(forKey: clientID) else { continue }
             if answer.canRefine, chosen.subtype != nil || chosen.side != nil {
                 Task { try? await self.send(chosen, to: answer) }
@@ -140,6 +158,7 @@ final class SharedReportSender: ReportSubmitting {
         }
         for item in flushed.accepted + flushed.rejected + flushed.expired {
             waiting[item.clientId] = nil
+            undone.remove(item.clientId)
         }
     }
 
@@ -155,6 +174,15 @@ final class SharedReportSender: ReportSubmitting {
                 guard !Task.isCancelled, let flushed = try? await self.queue.flush(sender: self.service.sender()) else { return }
                 self.absorb(flushed)
             }
+        }
+    }
+
+    /// Withdraws an upload the server has. Too late, or confirmed by another driver, leaves it.
+    private func takeBack(_ answer: SubmitResult) async throws {
+        do {
+            try await service.withdraw(result: answer)
+        } catch {
+            throw SharedServices.translate(error)
         }
     }
 

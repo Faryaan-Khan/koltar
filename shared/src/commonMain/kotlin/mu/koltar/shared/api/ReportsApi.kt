@@ -21,6 +21,7 @@ import mu.koltar.shared.time.IsoTime
  *   POST /v1/reports/along-route  AlongRouteRequest    -> ReportsPageDto (with distanceAlongM)
  *   POST /v1/reports              NewReport            -> SubmitResponseDto
  *   PATCH /v1/reports/{id}        RefineRequest        -> RefineResponseDto (60 s after arrival)
+ *   DELETE /v1/reports/{id}                            -> {"ok":true,"withdrawn":true} (60 s after arrival)
  *   POST /v1/reports/{id}/votes   VoteRequest          -> ReportDto | {"ok":true,"removed":true}
  *   GET  /v1/warnings                                  -> WarningsPageDto
  *   GET  /v1/closures.geojson                          -> GeoJSON FeatureCollection of Polygons
@@ -123,8 +124,20 @@ data class NewReport(
     val side: String? = null,
 )
 
+/**
+ * Answer to `POST /v1/reports`. On a merged answer [receivedAt] and [editableUntil] are this
+ * upload's own, outside [report], whose times are the other reporter's. [withdrawn] is true when
+ * a retried upload had already been taken back with `DELETE`.
+ */
 @Serializable
-internal data class SubmitResponseDto(val ok: Boolean = true, val report: ReportDto, val merged: Boolean = false)
+internal data class SubmitResponseDto(
+    val ok: Boolean = true,
+    val report: ReportDto,
+    val merged: Boolean = false,
+    val receivedAt: String? = null,
+    val editableUntil: String? = null,
+    val withdrawn: Boolean = false,
+)
 
 /** Body of `PATCH /v1/reports/{id}`; a field left out (null) keeps its value. */
 @Serializable

@@ -11,7 +11,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import mu.koltar.shared.ReportsService
 import mu.koltar.shared.SubmitResult
-import mu.koltar.shared.api.VoteKind
 import mu.koltar.shared.geo.GeoPoint
 import mu.koltar.shared.reports.EnqueueResult
 import mu.koltar.shared.reports.FlushResult
@@ -31,8 +30,9 @@ import mu.koltar.shared.reports.SendOutcome
  * - [refine] sends `PATCH /v1/reports/{id}` for a report the server has taken. A report still
  *   queued keeps the latest choice and is refined as soon as a flush gives its server id
  *   ([FlushResult.submitted]).
- * - [undo] votes "gone" on the driver's own report; the API has no other way to take one back.
- *   A report merged into another driver's is left alone.
+ * - [undo] drops a report still waiting in the queue, so it never goes. One that has gone is
+ *   taken back with `DELETE /v1/reports/{id}`: the driver's own report, or only their
+ *   confirmation when it merged into another driver's.
  */
 class SharedReportSink(
     private val reports: ReportsService,
@@ -44,7 +44,6 @@ class SharedReportSink(
     private val rejected = mutableMapOf<String, String>()
     private val waitingChoice = mutableMapOf<String, Pair<ReportSubtype?, ReportSide?>>()
     private val undone = mutableSetOf<String>()
-    private val fixes = mutableMapOf<String, GpsFix>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
     /** The service's sender, keeping the backend code of each report it refuses for good. */
@@ -63,11 +62,10 @@ class SharedReportSink(
             is EnqueueResult.Queued -> result.item
         }
         val id = queued.clientId
-        mutex.withLock { fixes[id] = fix }
         flush()
         mutex.withLock {
             submitted[id]?.let { done ->
-                return ReportReceipt(id, editableUntilMs = done.report.refinableUntilMs.takeIf { done.canRefine })
+                return ReportReceipt(id, editableUntilMs = done.withdrawUntilMs.takeIf { !done.withdrawn })
             }
             rejected[id]?.let { throw ReportSendException(it) }
         }
@@ -92,15 +90,15 @@ class SharedReportSink(
 
     override suspend fun undo(receipt: ReportReceipt) {
         val id = receipt.id
-        val (known, fix) = mutex.withLock {
-            val r = submitted[id]
-            if (r == null) {
-                undone += id
-                waitingChoice.remove(id)
-            }
-            r to fixes[id]
+        val known = mutex.withLock {
+            waitingChoice.remove(id)
+            submitted[id]
         }
-        if (known != null) takeBack(known, fix)
+        if (known != null) return takeBack(known)
+        if (queue.cancel(id)) return
+        // Being sent right now: taken back once the flush gives its server id.
+        val late = mutex.withLock { submitted[id] ?: run { undone += id; null } }
+        if (late != null) takeBack(late)
     }
 
     /**
@@ -110,13 +108,13 @@ class SharedReportSink(
     suspend fun flush(): FlushResult {
         val result = queue.flush(sender)
         val toRefine = mutableListOf<Triple<SubmitResult, ReportSubtype?, ReportSide?>>()
-        val toTakeBack = mutableListOf<Pair<SubmitResult, GpsFix?>>()
+        val toTakeBack = mutableListOf<SubmitResult>()
         mutex.withLock {
             submitted.putAll(result.submitted)
             for ((id, r) in result.submitted) {
                 val choice = waitingChoice.remove(id)
                 if (undone.remove(id)) {
-                    toTakeBack += r to fixes[id]
+                    toTakeBack += r
                 } else if (choice != null) {
                     toRefine += Triple(r, choice.first, choice.second)
                 }
@@ -128,7 +126,7 @@ class SharedReportSink(
             }
         }
         for ((r, subtype, side) in toRefine) quietly { refineNow(r, subtype, side) }
-        for ((r, fix) in toTakeBack) takeBack(r, fix)
+        for (r in toTakeBack) takeBack(r)
         return result
     }
 
@@ -148,9 +146,9 @@ class SharedReportSink(
         reports.refine(r.report, subtype, side)
     }
 
-    private suspend fun takeBack(r: SubmitResult, fix: GpsFix?) {
-        if (r.merged || fix == null) return
-        quietly { reports.vote(r.report.id, VoteKind.GONE, fix) }
+    /** Refusals (too late, or another driver confirmed it) leave the report as it is. */
+    private suspend fun takeBack(r: SubmitResult) {
+        quietly { reports.withdraw(r) }
     }
 
     private suspend fun quietly(block: suspend () -> Unit) {
