@@ -110,9 +110,14 @@ struct ReportSentBar: View {
                     KoltarButton(title: L10n.string("common.retry"), kind: .strong, height: KoltarShape.targetMin, fillsWidth: false) {
                         model.retry()
                     }
-                } else {
+                } else if model.offersUndo {
                     KoltarButton(title: L10n.string("common.undo"), kind: .strong, height: KoltarShape.targetMin, fillsWidth: false) {
                         model.undo()
+                    }
+                    .frame(minWidth: 64)
+                } else {
+                    KoltarButton(title: L10n.string("common.close"), kind: .strong, height: KoltarShape.targetMin, fillsWidth: false) {
+                        model.dismiss()
                     }
                     .frame(minWidth: 64)
                 }

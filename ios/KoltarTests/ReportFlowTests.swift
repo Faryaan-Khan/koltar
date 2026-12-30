@@ -8,6 +8,7 @@ final class FakeReportSender: ReportSubmitting {
     var fails = false
     var receiptState: ReportReceipt.State = .sent
     var editableUntil: Date?
+    var canWithdraw = true
     var refineError: (any Error)?
     private(set) var submitted: [ReportDraft] = []
     private(set) var refined: [(receipt: ReportReceipt, subtype: String?, side: RoadSide?)] = []
@@ -187,6 +188,21 @@ struct ReportFlowTests {
         #expect(model.bar == nil)
         await settle()
         #expect(sender.withdrawn == [ReportReceipt(id: "r1")])
+    }
+
+    @Test("When reports can't be taken back, the bar offers Close, which leaves the report sent")
+    func closeInsteadOfUndo() async {
+        let sender = FakeReportSender()
+        sender.canWithdraw = false
+        let model = ReportFlowModel(sender: sender, window: .seconds(60))
+        model.send(.police, fix: fix(), road: "A1")
+        await settle()
+        #expect(!model.offersUndo)
+        model.undo()
+        #expect(model.bar == nil)
+        await settle()
+        #expect(sender.withdrawn.isEmpty)
+        #expect(sender.submitted.count == 1)
     }
 
     @Test("A failure turns the bar into a retry line that outlives the timer")

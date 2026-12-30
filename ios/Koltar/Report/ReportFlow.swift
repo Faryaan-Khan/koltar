@@ -83,6 +83,9 @@ protocol ReportSubmitting: AnyObject {
     /// Sets the subtype and/or the side; nil keeps the current value. A queued report is
     /// refined once it has gone up.
     func refine(_ receipt: ReportReceipt, subtype: String?, side: RoadSide?) async throws
+    /// Whether `withdraw` really takes a report back. When it cannot, the bar offers Close
+    /// in place of Undo.
+    var canWithdraw: Bool { get }
     func withdraw(_ receipt: ReportReceipt) async throws
 }
 
@@ -244,8 +247,18 @@ final class ReportFlowModel {
         if let receipt { refine(receipt, generation: generation) }
     }
 
+    /// Whether the bar offers Undo; when the sender cannot take a report back, it offers Close.
+    var offersUndo: Bool { sender.canWithdraw }
+
+    /// Closes the bar and leaves the report as sent.
+    func dismiss() {
+        guard bar != nil else { return }
+        close()
+    }
+
     /// Takes the report back and closes the bar.
     func undo() {
+        guard offersUndo else { return dismiss() }
         let taken = receipt
         close()
         if let taken {
@@ -356,6 +369,8 @@ final class PreviewReportSender: ReportSubmitting {
     }
 
     func refine(_: ReportReceipt, subtype _: String?, side _: RoadSide?) async throws {}
+
+    let canWithdraw = true
 
     func withdraw(_: ReportReceipt) async throws {}
 }

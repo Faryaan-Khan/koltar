@@ -117,8 +117,11 @@ final class SharedReportSender: ReportSubmitting {
         }
     }
 
-    /// The backend has no call that takes a report back, so a withdrawn report is only left
-    /// unrefined: it fades after its lifetime, sooner when drivers answer that it is gone.
+    /// The backend has no call that takes a report back yet, so the bar offers Close, not Undo.
+    let canWithdraw = false
+
+    /// With no call to take a report back, a withdrawn report is only left unrefined: it fades
+    /// after its lifetime, sooner when drivers answer that it is gone.
     func withdraw(_ receipt: ReportReceipt) async throws {
         waiting[receipt.id] = nil
     }
