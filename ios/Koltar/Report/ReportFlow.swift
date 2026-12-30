@@ -186,8 +186,8 @@ final class ReportFlowModel {
         var problem: Problem?
         /// When the Undo window started, for the timer drawn on the bar.
         var shownAt: Date
-        /// When the bar closes: the server's edit deadline once it answers, else the window
-        /// counted from `shownAt`.
+        /// When the bar closes: 5 s after `shownAt`, or the server's edit deadline when that is
+        /// sooner.
         var endsAt: Date
 
         func isChosen(_ choice: ReportChoice) -> Bool {
@@ -200,8 +200,9 @@ final class ReportFlowModel {
         }
     }
 
-    /// How long the bar holds while the server has not answered: its 60 s edit window.
-    static let undoWindow: Duration = .seconds(60)
+    /// How long the Undo bar stays on screen (Design's 5 s). The server's edit window is 60 s,
+    /// for queued uploads and later changes from the report's card.
+    static let undoWindow: Duration = .seconds(5)
 
     private(set) var bar: Bar?
     /// Bumped when a report lands, so the Report button and the pin pulse once.
@@ -314,11 +315,9 @@ final class ReportFlowModel {
                 case .merged: bar?.phase = .merged
                 }
                 landedCount += 1
-                if let until = receipt.editableUntil {
-                    // Held to one window from now, so a phone clock behind the server's cannot
-                    // keep the bar up longer than that.
-                    let start = now()
-                    bar?.endsAt = min(max(until, start), start + window.timeInterval)
+                if let until = receipt.editableUntil, let shown = bar?.shownAt {
+                    // Only ever sooner than the on-screen time.
+                    bar?.endsAt = min(max(until, now()), shown + window.timeInterval)
                     restartTimer()
                 }
                 if receipt.state != .merged, bar?.subtypeChoice != nil || bar?.sideChoice != nil {

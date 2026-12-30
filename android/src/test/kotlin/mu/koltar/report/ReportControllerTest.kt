@@ -54,7 +54,7 @@ class ReportControllerTest {
 
     private fun ReportBar.Sent.choice(key: String) = choices.first { it.key == key }
 
-    @Test fun theBarShowsAtOnceAndLeavesWhenTheEditWindowEndsWithNoAnswerDeadline() = runTest {
+    @Test fun theBarShowsAtOnceAndLeavesAfterFiveSeconds() = runTest {
         val sink = FakeSink()
         val controller = ReportController(this, sink, clock = { 42L })
         controller.report(SheetReport.JAM, fix, road = "M1")
@@ -70,20 +70,20 @@ class ReportControllerTest {
         assertEquals(1, sink.held.size, "the report stays sent when the bar times out")
     }
 
-    @Test fun theBarLeavesAtTheServersEditDeadline() = runTest {
-        val sink = FakeSink().apply { editableUntilMs = 20_000L }
+    @Test fun theBarLeavesEarlyWhenTheServersEditDeadlineComesFirst() = runTest {
+        val sink = FakeSink().apply { editableUntilMs = 3_000L }
         val controller = ReportController(this, sink, clock = { testScheduler.currentTime })
         controller.report(SheetReport.JAM, fix, road = "M1")
         runCurrent()
-        assertEquals(20_000L, controller.sent().endsAtMs)
-        advanceTimeBy(20_000L - 1)
+        assertEquals(3_000L, controller.sent().endsAtMs)
+        advanceTimeBy(3_000L - 1)
         assertIs<ReportBar.Sent>(controller.bar.value)
         advanceTimeBy(2)
         assertNull(controller.bar.value)
     }
 
-    @Test fun aDeadlineFurtherThanTheWindowIsHeldToTheWindow() = runTest {
-        val sink = FakeSink().apply { editableUntilMs = 10 * ReportController.UNDO_MS }
+    @Test fun aLaterDeadlineKeepsTheFiveSecondsOnScreen() = runTest {
+        val sink = FakeSink().apply { editableUntilMs = 60_000L }
         val controller = ReportController(this, sink, clock = { testScheduler.currentTime })
         controller.report(SheetReport.POLICE, fix, road = null)
         runCurrent()

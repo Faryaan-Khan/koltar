@@ -245,7 +245,7 @@ struct ReportFlowTests {
         #expect(model.bar == nil)
     }
 
-    @Test("The bar closes at the server's edit deadline, not one window after the send")
+    @Test("The bar closes early when the server's edit deadline comes before the on-screen time")
     func closesAtTheServersDeadline() async throws {
         let sender = FakeReportSender()
         sender.editableUntil = Date.now.addingTimeInterval(0.05)
@@ -258,7 +258,7 @@ struct ReportFlowTests {
         #expect(model.bar == nil)
     }
 
-    @Test("A deadline further away than the window is held to the window")
+    @Test("A later deadline keeps the on-screen time")
     func deadlineHeldToTheWindow() async throws {
         let sender = FakeReportSender()
         sender.editableUntil = Date.now.addingTimeInterval(3_600)

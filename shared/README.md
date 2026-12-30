@@ -254,7 +254,8 @@ Undo takes the report back. A report still waiting in the offline queue is dropp
 `ReportQueue.cancel(clientId)` and never goes. One that has gone is withdrawn with
 `ReportsService.withdraw(result)` (`DELETE /v1/reports/{id}`) until
 `SubmitResult.withdrawUntilMs`: the driver's own report, or, after a merged answer, only this
-driver's confirmation of the other report. The bar counts down to the same time.
+driver's confirmation of the other report. The apps keep the Undo bar on screen for 5 s, or
+until that time when it comes sooner.
 
 ```kotlin
 data class SheetChoice(val type: ReportType, val subtype: ReportSubtype?, val side: ReportSide?)

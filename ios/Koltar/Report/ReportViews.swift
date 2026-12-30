@@ -88,8 +88,7 @@ private struct BadgeTileStyle: ButtonStyle {
 }
 
 /// The bar that shows the moment a report is tapped: what was sent and where, Undo, and the
-/// question whose chips refine it, with the timer shortening under a mask until the edit
-/// window ends.
+/// question whose chips refine it, with the 5 s timer shortening under a mask.
 struct ReportSentBar: View {
     let model: ReportFlowModel
     let bar: ReportFlowModel.Bar
@@ -197,8 +196,7 @@ struct ReportSentBar: View {
         }
     }
 
-    /// Dashed timer that shortens from right to left, linear, until the bar's end: the server's
-    /// edit deadline once it has answered.
+    /// Dashed timer that shortens from right to left, linear, until the bar closes.
     private var timer: some View {
         TimelineView(.animation) { context in
             let total = max(0.001, bar.endsAt.timeIntervalSince(bar.shownAt))

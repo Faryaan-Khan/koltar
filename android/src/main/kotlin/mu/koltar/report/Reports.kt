@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import mu.koltar.model.LatLng
 import mu.koltar.shared.KoltarException
-import mu.koltar.shared.reports.Report
 import mu.koltar.shared.reports.ReportSheet
 import mu.koltar.shared.reports.ReportSide
 import mu.koltar.shared.reports.ReportSubtype
@@ -99,7 +98,8 @@ sealed interface ReportBar {
 
     /**
      * Sent (or [queued] on the phone); a capsule from [choices] may still be tapped until
-     * [endsAtMs], the server's edit deadline once it answers. [error] is the last refine refusal.
+     * [endsAtMs]: 5 s after the tap, or the server's edit deadline when that is sooner. [error] is
+     * the last refine refusal.
      */
     data class Sent(
         override val kind: SheetReport,
@@ -131,9 +131,10 @@ sealed interface ReportBar {
 
 /**
  * Sends a report the moment its badge is tapped, with no subtype, and shows the Undo bar at
- * once, before the sender answers (Doherty threshold). The bar holds until the server's edit
- * deadline from the answer, or [undoMs] after the send while there is no answer; a capsule
- * tapped on it refines the report, keeping what was chosen before; Undo takes it back.
+ * once, before the sender answers (Doherty threshold). The bar stays on screen for [undoMs]
+ * (Design's 5 s), or less when the server's edit deadline comes sooner; a capsule tapped on it
+ * refines the report, keeping what was chosen before; Undo takes it back. The server's 60 s
+ * window itself is longer, for queued uploads and later changes from the report's card.
  *
  * Closures also get "Towards {place}" capsules from [towardsChoices] (the places ahead of and
  * behind the driver); with none, only "Both directions" is offered.
@@ -251,16 +252,11 @@ class ReportController(
         _bar.value = ReportBar.Failed(outgoing.kind, road, mine, error)
     }
 
-    /**
-     * Moves the bar's end to the server's edit deadline. A deadline more than [undoMs] away on
-     * the phone clock is held to [undoMs], so a phone clock that runs behind cannot keep the bar
-     * up longer than the window.
-     */
+    /** Brings the bar's end forward to the server's edit deadline when that comes sooner. */
     private fun deadline(mine: Long, untilMs: Long) {
-        val now = clock()
-        val endsAt = untilMs.coerceIn(now, now + undoMs)
         val current = _bar.value as? ReportBar.Sent ?: return
         if (current.serial != mine) return
+        val endsAt = minOf(current.startedAtMs + undoMs, untilMs.coerceAtLeast(clock()))
         _bar.value = current.copy(endsAtMs = endsAt)
         closeAt(mine, endsAt)
     }
@@ -290,8 +286,8 @@ class ReportController(
     }
 
     companion object {
-        /** How long the bar holds while the server has not answered: its 60 s edit window. */
-        const val UNDO_MS = Report.REFINE_WINDOW_MS
+        /** How long the Undo bar stays on screen (Design's 5 s); the server's window is 60 s. */
+        const val UNDO_MS = 5_000L
         const val UNKNOWN_CODE = "unknown"
     }
 }

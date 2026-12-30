@@ -286,7 +286,7 @@ private fun BadgeTile(kind: SheetReport, onClick: () -> Unit, modifier: Modifier
 /**
  * The Undo bar after a report: thick glass, the badge and the sent line, Undo, the question and
  * the capsules for its subtypes and sides, wrapping onto more rows when French needs the room,
- * and a dashed timer that shortens from right to left until the edit window ends. The report
+ * and a dashed timer that shortens from right to left over the 5 s it stays up. The report
  * has already gone with no subtype; a capsule refines it. A failure turns it into a retry line.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -370,8 +370,8 @@ fun ReportSentBar(
 }
 
 /**
- * The dashed timer under the Undo bar, shortening from right to left until [endsAtMs], the
- * server's edit deadline. When the deadline moves, it carries on from the share of time left.
+ * The dashed timer under the Undo bar, shortening from right to left until [endsAtMs]. When an
+ * earlier server deadline moves the end, it carries on from the share of time left.
  */
 @Composable
 private fun UndoTimer(startedAtMs: Long, endsAtMs: Long) {
