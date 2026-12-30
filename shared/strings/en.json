@@ -527,6 +527,7 @@
   "ui.delete_confirm": "Delete all data",
   "ui.help_using": "Using {app_name}",
   "ui.help_getting_started": "Getting started",
+  "help_start_body": "Search for a place, or tap Home or Work on the map, then pick a route and tap Start. Directions are spoken in the language chosen in Settings.",
   "ui.help_routes_traffic": "Routes and traffic",
   "help_routes_body": "Before you start, you can choose from up to three routes. Every route goes around roads reported as closed or impassable.",
   "ui.help_reports": "Making and answering reports",

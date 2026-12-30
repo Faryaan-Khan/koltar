@@ -529,6 +529,7 @@
     <string name="ui_delete_confirm">Delete all data</string>
     <string name="ui_help_using">Using Koltar</string>
     <string name="ui_help_getting_started">Getting started</string>
+    <string name="help_start_body">Search for a place, or tap Home or Work on the map, then pick a route and tap Start. Directions are spoken in the language chosen in Settings.</string>
     <string name="ui_help_routes_traffic">Routes and traffic</string>
     <string name="help_routes_body">Before you start, you can choose from up to three routes. Every route goes around roads reported as closed or impassable.</string>
     <string name="ui_help_reports">Making and answering reports</string>

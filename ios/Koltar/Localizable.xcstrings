@@ -2215,6 +2215,24 @@
         }
       }
     },
+    "help_start_body" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search for a place, or tap Home or Work on the map, then pick a route and tap Start. Directions are spoken in the language chosen in Settings."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cherchez un lieu, ou touchez Domicile ou Travail sur la carte, puis choisissez un itinéraire et touchez Démarrer. Le guidage vocal suit la langue choisie dans Paramètres."
+          }
+        }
+      }
+    },
     "language_footer" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",

@@ -527,6 +527,7 @@
   "ui.delete_confirm": "Tout supprimer",
   "ui.help_using": "Utiliser {app_name}",
   "ui.help_getting_started": "Premiers pas",
+  "help_start_body": "Cherchez un lieu, ou touchez Domicile ou Travail sur la carte, puis choisissez un itinéraire et touchez Démarrer. Le guidage vocal suit la langue choisie dans Paramètres.",
   "ui.help_routes_traffic": "Itinéraires et trafic",
   "help_routes_body": "Avant de partir, vous pouvez choisir parmi trois itinéraires au plus. Chaque itinéraire contourne les routes signalées comme fermées ou impraticables.",
   "ui.help_reports": "Faire et confirmer des signalements",

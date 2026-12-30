@@ -12,7 +12,9 @@ final class AppModel {
     /// map, not sheets, so the map, its attribution and the route labels stay in view.
     enum Sheet: String, Identifiable {
         case search
+        case savedPlaces
         case settings
+        case help
         case about
         case routeList
         var id: String { rawValue }
@@ -34,6 +36,8 @@ final class AppModel {
     private(set) var search: SearchViewModel?
     /// Set while search is picking the place for Home or Work.
     private(set) var choosingShortcut: SavedPlacesStore.Role?
+    /// Set while search is picking a place to add to the favourites.
+    private(set) var addingFavourite = false
     private(set) var preview: RoutePreviewViewModel?
     private(set) var engine: RouteEngine?
     private(set) var isNavigating = false
@@ -153,7 +157,7 @@ final class AppModel {
 
     // MARK: Search
 
-    func openSearch(choosing role: SavedPlacesStore.Role? = nil) {
+    func openSearch(choosing role: SavedPlacesStore.Role? = nil, addingFavourite: Bool = false) {
         if search == nil {
             search = SearchViewModel(
                 searcher: shared,
@@ -163,12 +167,19 @@ final class AppModel {
             )
         }
         choosingShortcut = role
+        self.addingFavourite = role == nil && addingFavourite
         isMenuOpen = false
         sheet = .search
     }
 
-    /// A place picked in search: saved as Home or Work when search was opened for that,
-    /// otherwise the route preview opens.
+    /// Opens a full-height sheet from the menu.
+    func openFromMenu(_ sheet: Sheet) {
+        isMenuOpen = false
+        self.sheet = sheet
+    }
+
+    /// A place picked in search: saved as Home or Work, or added to the favourites, when search
+    /// was opened for that, otherwise the route preview opens.
     func choose(_ place: PlaceItem) {
         if let role = choosingShortcut {
             saved.set(place, for: role)
@@ -176,6 +187,12 @@ final class AppModel {
             sheet = nil
             shortcutsCheckedAt = nil
             Task { await refreshShortcutTimes() }
+            return
+        }
+        if addingFavourite {
+            saved.addFavourite(place)
+            addingFavourite = false
+            sheet = .savedPlaces
             return
         }
         showRoute(to: place)

@@ -326,6 +326,37 @@ struct SettingsTests {
         #expect(ThemeChoice.dark.colorScheme == .dark)
     }
 
+    @Test("Favourites keep their order across a restart, never twice the same place")
+    func favourites() {
+        let defaults = freshDefaults()
+        let store = SavedPlacesStore(defaults: defaults)
+        let places = ["Caudan", "Trou aux Biches", "Le Morne"].enumerated().map { index, name in
+            PlaceItem(name: name, detail: "", coordinate: Coordinate(latitude: -20.1 - Double(index) / 10, longitude: 57.5))
+        }
+        places.forEach(store.addFavourite)
+        store.addFavourite(places[0])
+        #expect(store.favourites == places)
+        store.moveFavourites(from: IndexSet(integer: 2), to: 0)
+        #expect(SavedPlacesStore(defaults: defaults).favourites.map(\.name) == ["Le Morne", "Caudan", "Trou aux Biches"])
+        store.moveFavourites(from: IndexSet(integer: 0), to: 3)
+        #expect(store.favourites.map(\.name) == ["Caudan", "Trou aux Biches", "Le Morne"])
+        store.removeFavourites(at: IndexSet(integer: 1))
+        #expect(SavedPlacesStore(defaults: defaults).favourites.map(\.name) == ["Caudan", "Le Morne"])
+    }
+
+    @Test("The menu has Saved places, Settings, Help, and About and licences, in that order")
+    func menu() {
+        #expect(MenuPanel.items.map(\.sheet) == [.savedPlaces, .settings, .help, .about])
+        #expect(MenuPanel.items.map(\.titleKey) == ["ui.menu_saved_places", "menu_settings", "ui.menu_help", "menu_about"])
+    }
+
+    @Test("Help explains reports only where Report is offered")
+    func helpTopics() {
+        #expect(HelpScreen.topics(reportsOffered: false).map(\.titleKey) == ["ui.help_getting_started", "ui.help_routes_traffic", "ui.help_no_signal"])
+        #expect(HelpScreen.topics(reportsOffered: true).contains { $0.titleKey == "ui.help_reports" })
+        #expect(HelpScreen.emergencyNumbers.map(\.number) == ["114", "115"])
+    }
+
     @Test("Home and Work are kept on the phone and can be cleared")
     func savedPlaces() {
         let defaults = freshDefaults()
@@ -348,6 +379,9 @@ struct ScreenStringTests {
         "then_instruction", "time_left", "dd_overview", "end", "ov_recentre", "voice_alerts_only",
         "report_title", "report_safety", "sent_jam_here", "q_hazard", "sub_haz_pothole", "ar_child",
         "theme_footer", "solid_controls", "menu_about", "osm_licence", "loc_title", "nogps_body",
+        "ui.cl_q", "cl_towards", "cl_both", "cl_both_sent", "sub_haz_lane", "ui.menu_saved_places", "ui.menu_help",
+        "ui.saved_places_title", "ui.cd_add_place", "ui.saved_footer", "ui.action_delete", "ui.help_using",
+        "help_start_body", "help_routes_body", "ui.help_emergency_footer", "ui.call_samu", "error.edit_window_closed",
     ])
     func keys(key: String) throws {
         #expect(L10n.hasKey(key))

@@ -529,6 +529,7 @@
     <string name="ui_delete_confirm">Tout supprimer</string>
     <string name="ui_help_using">Utiliser Koltar</string>
     <string name="ui_help_getting_started">Premiers pas</string>
+    <string name="help_start_body">Cherchez un lieu, ou touchez Domicile ou Travail sur la carte, puis choisissez un itinéraire et touchez Démarrer. Le guidage vocal suit la langue choisie dans Paramètres.</string>
     <string name="ui_help_routes_traffic">Itinéraires et trafic</string>
     <string name="help_routes_body">Avant de partir, vous pouvez choisir parmi trois itinéraires au plus. Chaque itinéraire contourne les routes signalées comme fermées ou impraticables.</string>
     <string name="ui_help_reports">Faire et confirmer des signalements</string>
