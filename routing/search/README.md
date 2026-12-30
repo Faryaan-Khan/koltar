@@ -10,77 +10,77 @@ Two pieces:
 | Path | What it is |
 |---|---|
 | `Dockerfile` | Photon image with the Mauritius index inside (port 2322) |
-| `build.sh` | Downloads Photon and the index, builds the image, runs sample queries, resolves local names |
+| `build.sh` | Downloads Photon, finds and imports the JSON dump, builds the image, runs sample queries, resolves local names |
 | `local-names.csv` | Everyday names (Caudan, Jumbo Phoenix, Plaisance Airport...) and the OSM object each one means |
-| `mu_search/` | Search merge module, the `resolve` command, the `aliases` export and the Photon dump writer (`photon_dump`) |
+| `mu_search/` | Search merge module, the `resolve` command, the `aliases` export, the Photon dump writer (`photon_dump`) and the dump picker (`photon_export`) |
 | `tests/` | Unit tests (no network), plus `tests/e2e/run.sh` for the build script and image |
-| `ci/search-index.yml` | Weekly rebuild workflow (goes in `.github/workflows/`) |
+| `../../.github/workflows/search-index.yml` | Weekly rebuild workflow |
 
 ## Quick start
 
 ```sh
-cd search
-python3 -m pytest -q             # or: python3 -m unittest discover -s tests -t .
-./build.sh all                   # fetch, image, check
+cd routing/search
+python3 -m pytest -q             # or: python3 -m unittest discover -s tests
+./build.sh all                   # fetch, discover, import, image, check, import with aliases, image, smoke
 docker run --rm -p 2322:2322 mu-photon:local
 curl 'http://localhost:2322/api?q=caudan&lang=fr'
 ```
 
+`build.sh all` needs Java 21, `zstd`, `curl`, Docker and Python 3.11+.
+
 ## Building the index
 
-### Route A: per-country Photon index (default)
+Photon 1.3.0 builds its own index from a Photon JSON dump: the export server no longer offers a ready-made database for a country this small, and Photon 1.x cannot read databases from 0.7 or older.
 
-GraphHopper publishes ready-made Photon indexes per country, rebuilt from OpenStreetMap. Country code `mu` covers the whole Republic of Mauritius; `mu_search` keeps only results on the main island and Rodrigues (Agaléga and St Brandon are outside coverage).
+| Step | What it does |
+|---|---|
+| `fetch` | Downloads `photon-1.3.0.jar` from the Photon release on GitHub into `build/context/` and checks its sha256 (pinned in `build.sh` for 1.3.0; `PHOTON_JAR_SHA256` overrides it). |
+| `discover` | Reads `<PHOTON_EXPORT_BASE>/africa/mauritius/index.html` and `<PHOTON_EXPORT_BASE>/africa/index.html`, prints every link, and writes the chosen dump address to `build/dump-url`. |
+| `import` | Downloads the dump, prints its sha256 (checked when `PHOTON_DUMP_SHA256` is set), streams it through `zstd -dc` into `java -jar photon.jar import -import-file - -country-codes mu -languages en,fr` inside a fresh `build/import/` folder, and moves the new `photon_data/` into `build/context/`. When `data/aliases.json` exists, its places are appended after the dump (`--no-aliases` leaves them out). The dump is deleted afterwards unless `KEEP_DUMP=1`. |
+| `image` | `docker build` from `build/context/` (`photon.jar`, `photon_data/`, `DATA_INFO`). |
+| `check` | Starts the image, runs the sample queries, resolves `local-names.csv` and writes `data/aliases.json`. |
+| `smoke` | Starts the image, runs the sample queries, and looks up one alias place (`jumbo` when the alias list has it, otherwise the first alias, or `SMOKE_ALIAS`) with `osm_tag=koltar`. |
 
-`./build.sh fetch` downloads:
+`all` runs them in this order: fetch, discover, import without aliases, image, check, import with aliases, image, smoke. The second pass uses `smoke`, not `check`, so local names are never resolved against our own alias records. The dump is kept between the two imports and removed after the second.
 
-- `photon.jar` from the Photon release named by `PHOTON_VERSION` (default `0.7.0`),
-- `photon-db-mu-latest.tar.bz2` from `PHOTON_DB_URL` (default under `download1.graphhopper.com/public/extracts/by-country-code/mu/`), checked against the published `.md5` when there is one.
+### How the dump is chosen
 
-The index format follows the Photon version, so the jar and the index must come from the same generation. When bumping `PHOTON_VERSION`, check the Photon README for the matching index location and update `PHOTON_DB_URL` if it moved. Pin the jar with `PHOTON_JAR_SHA256` (`fetch` prints the checksum).
+`discover` (`mu_search/photon_export.py`, run with `python3 -I` on the saved listing pages) picks:
 
-The archive is listed before it is unpacked; anything outside `photon_data/` or any `..` in a path stops the build. Downloads go into a fresh `build/download/` folder, which is removed afterwards.
+1. The Mauritius dump when the Mauritius page lists one, otherwise the Africa dump.
+2. Among those, the dump whose version is the Photon major.minor (`1.3` for 1.3.0), otherwise the newest with the same major version (`1.x`).
 
-The bundled index carries English and French names (`name:en`, `name:fr`) where OSM has them; the image serves only `en` and `fr` (`-languages en,fr`).
+It accepts only links named `photon-dump-<area>-<major>.<minor>-latest.jsonl.zst` that are https, on the export host and under its base path. Relative links are resolved against the page. If nothing fits, it stops and prints the listings. Set `PHOTON_DUMP_URL` to skip discovery (a plain `.jsonl` file also works, which the end-to-end test uses).
 
-### Route B: own import through Nominatim
+An Africa dump is much larger than the Mauritius part kept from it. The workflows print `df -h` before and after the import; `PHOTON_IMPORT_JAVA_OPTS` (for example `-Xmx6g`) sets the import's JVM options.
 
-Use this when the index must be fresher than the published one, or when we add our own data to the import.
+### Alias places inside Photon
 
-1. Download the Mauritius extract from Geofabrik (Africa section, `mauritius-latest.osm.pbf`).
-2. Import it into Nominatim, for example with the `mediagis/nominatim` image (`PBF_PATH` pointing at the file).
-3. Run Photon's import against that database:
-   ```sh
-   java -jar photon.jar -nominatim-import \
-     -host localhost -port 5432 -database nominatim -user nominatim -password '...' \
-     -languages en,fr -country-codes mu
-   ```
-   This writes `photon_data/`. Newer Photon releases move these flags under an `import` command; `java -jar photon.jar -h` lists the right form.
-4. Put `photon.jar` and `photon_data/` in `build/context/` (plus a `DATA_INFO` text file) and continue with `./build.sh image`.
+The app calls Photon directly, so the alias list has to be in Photon's index for a plain `/api?q=jumbo` to find "Jumbo Phoenix". Photon has no call that adds one document to a running index; places go in through an import, which replaces the database. So the second import streams the upstream dump followed by `python3 -m mu_search.photon_dump data/aliases.json` output. Each alias place carries `name`, `name:en`, `name:fr`, the other aliases in `alt_name` (`;`-separated), `osm_key` `koltar`, category `koltar.alias`, `country_code` `mu` and the OSM position as `centroid`. Its `place_id` is `koltar-<id>`, or `koltar_<n>` when the id would break Photon's rule.
 
-Route B needs a PostgreSQL server for the import (roughly 2 to 4 GB RAM and a few GB of disk for a country this size), so it suits a CI runner, not the small server that serves search.
+Through Photon these places come back with `osm_key` `koltar` and `osm_type` `X`; the gateway still merges `local-names.resolved.json` as before.
 
-### Route C: alias places inside Photon (JSON dump import)
+### What was confirmed, and where (read 30 Dec 2026)
 
-The app calls Photon directly, so the alias list has to be in Photon's index for a plain `/api?q=jumbo` to find "Jumbo Phoenix". Photon has no call that adds a single document to a running index; places go in through an import. Route C rebuilds the index from Photon's JSON dump with our alias places appended:
+- Photon 1.3.0 is the latest release (7 Aug 2026); 1.0.0 moved to OpenSearch, needs Java 21 and cannot use 0.7 databases; 1.1.0 changed the dump, which older readers cannot load: Photon releases page, github.com/komoot/photon/releases.
+- The jar is `photon-1.3.0.jar` with sha256 `a89707c0045e4807b2a1180e132e68e108d998709f48b6c94b98a6e281f571a5`: the asset list of the 1.3.0 release page, and `build.gradle` at tag 1.3.0 (shadow jar named `photon-<version>.jar`).
+- `import -import-file -` (standard input), `-country-codes`, `-languages`; `serve -listen-ip -listen-port`; the database is `photon_data` in the working directory unless `-data-dir` is given: `docs/usage.md`, and `cli/` and `config/` sources at tag 1.3.0. Serve also accepts `-languages`, `-data-dir` and `-cors-any`, but the image does not need them (the gateway fronts Photon, so there is no CORS).
+- Dump layout: one `NominatimDumpFile` header first, version `0.1.0`, then `CountryInfo` and `Place` records; `content` of a Place may be an array of places; `centroid` is `[lon, lat]`; name keys follow OSM, and `alt_name` is read: `docs/json-dump-format-0.1.0.md`, and `json/JsonReader.java`, `NominatimDumpHeader.java` and `NominatimPlaceDocument.java` at tag 1.3.0.
+- Appending our records after the dump is valid: the reader takes the header from the first record only and then reads records until the input ends; our lines carry no header (the specification forbids a second one; Photon 1.3 would skip it with a warning). A string `place_id` must match `[0-9a-zA-Z_-]{1,60}` or the import fails; the country filter is applied to our records too, so they must say `mu`: same sources.
+- Export layout `public/<continent>/<country>/index.html`, JSON dumps for the planet, continents and countries, database dumps only for some, example name `photon-dump-europe-0.7-latest.jsonl.zst`: "Photon exports renewed" on nominatim.org (13 Aug 2025). The Photon README shows `photon-db-planet-1.0-latest.tar.bz2` for 1.x.
+
+Not confirmed (the export server cannot be reached from where this was written): the exact 1.x dump names and whether Mauritius has a country dump. The first CI run prints the listings and the chosen file; if it stops, set `PHOTON_DUMP_URL` from the printed links.
+
+### Own import through Nominatim
+
+For data fresher than the weekly export: import the Geofabrik extract (`africa/mauritius-latest.osm.pbf`) into Nominatim (for example the `mediagis/nominatim` image), then run Photon's import against it:
 
 ```sh
-./build.sh fetch && ./build.sh image && ./build.sh check      # resolves names, writes data/aliases.json
-PHOTON_DUMP_URL=<photon-dump-…jsonl.zst covering Mauritius> ./build.sh import
-./build.sh image && ./build.sh check                          # image now holds the alias places
+java -jar photon.jar import -host localhost -port 5432 -database nominatim -user nominatim -password '...' \
+  -languages en,fr -country-codes mu
 ```
 
-`import` writes `data/aliases.json` as Photon `Place` records (`python3 -m mu_search.photon_dump`), streams the upstream dump followed by those records into `java -jar photon.jar -nominatim-import -import-file - -languages en,fr -country-codes mu`, and swaps the new `photon_data/` into `build/context/`. Each alias place carries `name`, `name:en`, `name:fr`, the other aliases in `alt_name` (`;`-separated), category `koltar.alias`, `country_code` `mu` and the OSM position as `centroid`.
-
-What was confirmed, and where:
-
-- JSON dump import with `-import-file` (a file name, or `-` for standard input) and the `-country-codes` and `-languages` filters: Photon usage documentation, `docs/usage.md` in the komoot/photon repository.
-- Photon 0.7 added JSON export and re-import as an experimental feature; the format became stable with a published specification in Photon 1.0: Photon 0.7.0 release notes, and "Photon 1.0.0 released" on nominatim.org (11 Feb 2026). Release 0.7.2 fixed a mismatch between the JSON writer and reader.
-- The piped form `zstd --stdout -d photon-dump-*.jsonl.zst | java -jar photon.jar -nominatim-import -import-file -`, and that upstream publishes `photon-dump-*.jsonl.zst` files for the planet, continents and country extracts on download1.graphhopper.com: "Photon exports renewed" on nominatim.org (13 Aug 2025). The same post says smaller countries no longer get a ready-made database, so `PHOTON_DB_URL` may need to point at a regional file.
-- The record layout (`NominatimDumpFile` header, `Place` objects whose `content` is an array, `centroid` as `[lon, lat]`, OSM name keys, dotted categories): JSON dump format specification 0.1.0, `docs/json-dump-format-0.1.0.md` in the Photon repository.
-- Importing replaces any existing database, so the alias places cannot be added to the ready-made index in place.
-
-Not confirmed: that Photon 0.7's experimental reader accepts records in the 0.1.0 layout (the specification belongs to 1.0), and that an `alt_name` holding several `;`-separated names is searchable word by word. Neither could be run here. Until a build with the real dump shows `/api?q=jumbo` returning the alias place, the merge in `mu_search` stays the way local names reach search results, and Route C stays an opt-in step.
+This writes `photon_data/` in the working directory; put it in `build/context/` with `photon.jar` and a `DATA_INFO` file and continue with `./build.sh image`. It needs a PostgreSQL server (roughly 2 to 4 GB RAM and a few GB of disk), so it suits a CI runner, not the small server that serves search.
 
 ## Running
 
@@ -88,18 +88,19 @@ Not confirmed: that Photon 0.7's experimental reader accepts records in the 0.1.
 docker run -d --name photon -p 2322:2322 mu-photon:local
 ```
 
-- Port 2322, endpoints `/api` and `/reverse` (Photon's own API). Only the gateway should reach it.
+- The image runs `photon.jar serve -listen-ip 0.0.0.0 -listen-port 2322` in `/photon`, where `photon_data/` sits. Endpoints `/api` and `/reverse` (Photon's own API). Only the gateway should reach it.
 - Heap is set by `JAVA_OPTS` (default `-Xms256m -Xmx512m`).
-- Runs as a non-root user; the index sits in `/photon/photon_data` and must stay writable by it.
+- Runs as a non-root user; the index must stay writable by it.
+- `DATA_INFO` in the image records the Photon version, jar checksum, dump address and checksum, and the number of alias places.
 
 ### Memory and disk
 
-Estimates for a country this small; `build.sh` prints the real index size, image size and memory in use so the numbers can be updated after the first CI run.
+Estimates for a country this small; `build.sh` prints the real index size, image size, memory in use and free disk, so the numbers can be updated after the first CI run.
 
-| | Route A | Route B (import only) |
+| | Serving | Import |
 |---|---|---|
-| RAM | 1 GB container (512 MB heap) | 2 to 4 GB during import |
-| Disk | Index well under 1 GB; image about 400 MB plus the index | A few GB during import |
+| RAM | 1 GB container (512 MB heap) | JVM default heap (a quarter of the runner's memory) unless `PHOTON_IMPORT_JAVA_OPTS` says otherwise |
+| Disk | Index well under 1 GB; image about 400 MB plus the index | The downloaded dump (a continent dump can be several GB) plus the index |
 
 ## The gateway side: `mu_search`
 
@@ -153,7 +154,7 @@ Rows that do not resolve are listed in the build log and left out. An unresolved
 
 ### Alias list for the app: `data/aliases.json`
 
-`./build.sh check` then runs `python3 -m mu_search.aliases`, which turns the resolved file into the list the app ships and Photon loads (repository root, `data/aliases.json`; set `ALIASES_OUT` to write elsewhere):
+`./build.sh check` then runs `python3 -m mu_search.aliases`, which turns the resolved file into the list the app ships and Photon loads (`routing/data/aliases.json`; set `ALIASES_OUT` to write elsewhere):
 
 ```json
 [{"id": "ssr-international-airport",
@@ -171,14 +172,14 @@ The file is a build output (git ignores it) and ships with the weekly `search-da
 
 ## Weekly refresh
 
-`ci/search-index.yml` runs every Monday at 01:30 UTC and on demand:
+`.github/workflows/search-index.yml` runs every Monday at 01:30 UTC and on demand:
 
-1. Unit tests and `tests/e2e/run.sh` (also on pull requests touching `search/`).
-2. `build.sh fetch`, `image`, `check` against the latest published index.
+1. Unit tests and `tests/e2e/run.sh` (also on pull requests touching `routing/search/`).
+2. `build.sh fetch`, `discover`, `import --no-aliases`, `image`, `check`, `import`, `image`, `smoke` against the latest Photon export, with Java 21 and `zstd` on the runner.
 3. Pushes `ghcr.io/<owner>/mu-photon:<date>` and `:latest` to GitHub Packages.
 4. Uploads `local-names.resolved.json` and `data/aliases.json` to the `search-data` release and as a workflow artifact; the gateway image and the app pick them up from there.
 
-Set the repository variable `PHOTON_JAR_SHA256` to pin the jar.
+`.github/workflows/routing-data.yml` runs `build.sh all` for the routing server images. The jar checksum is pinned in `build.sh` for 1.3.0; when moving to another Photon release, update `PHOTON_VERSION` in both workflows and the pin.
 
 ## Test plan
 
