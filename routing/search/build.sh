@@ -22,6 +22,7 @@
 #   PHOTON_EXPORT_BASE      Photon export server (default https://download1.graphhopper.com/public)
 #   PHOTON_DUMP_URL         Photon JSON dump (.jsonl.zst, or plain .jsonl); set by hand to skip discover
 #   PHOTON_DUMP_SHA256      expected checksum of that dump (checked when set)
+#   PHOTON_DUMP_CHANNEL     release (default: newest dated release dump) or versioned (<major.minor>-latest)
 #   PHOTON_IMPORT_JAVA_OPTS JVM options for the import (for example -Xmx6g)
 #   KEEP_DUMP               1 keeps the downloaded dump for another import
 #   IMAGE                   image tag (default mu-photon:local)
@@ -113,7 +114,7 @@ discover() {
     --photon-version "$PHOTON_VERSION" --export-base "$PHOTON_EXPORT_BASE" \
     --country "$listing/country.html=$country_url" \
     --continent "$listing/continent.html=$continent_url" \
-    --out "$DUMP_URL_FILE"
+    --prefer "${PHOTON_DUMP_CHANNEL:-release}" --out "$DUMP_URL_FILE"
   rm -rf "$listing"
 }
 
@@ -214,24 +215,39 @@ has_results() {
   python3 -I -c 'import json, sys; sys.exit(0 if json.load(sys.stdin).get("features") else 1)'
 }
 
+# Prints why the check container stopped: its state and the end of its log.
+photon_report() {
+  docker inspect --format 'container state: {{.State.Status}}, exit code {{.State.ExitCode}}, out of memory: {{.State.OOMKilled}}' \
+    "$CONTAINER" 2>/dev/null || echo "container $CONTAINER is gone"
+  echo "-- last 200 log lines of $CONTAINER"
+  docker logs --tail 200 "$CONTAINER" 2>&1 || true
+}
+
 start_photon() {
   log "Starting $IMAGE on port $PORT"
-  docker run -d --rm --name "$CONTAINER" -p "127.0.0.1:$PORT:2322" "$IMAGE" > /dev/null
-  trap 'docker stop "$CONTAINER" > /dev/null 2>&1 || true' EXIT
+  # No --rm: a container that stops must keep its log for photon_report.
+  docker rm -f "$CONTAINER" > /dev/null 2>&1 || true
+  docker run -d --name "$CONTAINER" -p "127.0.0.1:$PORT:2322" "$IMAGE" > /dev/null
+  trap 'docker rm -f "$CONTAINER" > /dev/null 2>&1 || true' EXIT
 
-  local ready=0
+  local ready=0 state
   for _ in $(seq 1 90); do
     if curl -fsS --noproxy 127.0.0.1 "$(base)/api?q=port+louis&limit=1" > /dev/null 2>&1; then
       ready=1
       break
     fi
+    state="$(docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null || echo gone)"
+    if [[ "$state" != running && "$state" != created ]]; then
+      photon_report
+      die "Photon stopped before it answered"
+    fi
     sleep 2
   done
   if [[ "$ready" != 1 ]]; then
-    docker logs "$CONTAINER" | tail -50
+    photon_report
     die "Photon did not answer within 180 s"
   fi
-  docker stats --no-stream --format 'memory in use: {{.MemUsage}}' "$CONTAINER"
+  docker stats --no-stream --format 'memory in use: {{.MemUsage}}' "$CONTAINER" || true
 }
 
 sample_queries() {
