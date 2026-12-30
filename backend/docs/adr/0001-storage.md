@@ -10,7 +10,7 @@ Banjir Alert Kedah stores reports in Firestore and serves its API from a Cloudfl
 
 Keep the Worker and keep Firebase for sign-in, App Check and push (FCM), but store data in Cloudflare D1 (SQLite), bound to the same Worker. D1's free plan allows 100,000 written rows and 5 million read rows a day. All handlers go through the store interface in `src/store/store.js`, so an in-memory store runs the tests and a Firestore store can be added back if needed.
 
-Open probe trips live in memory in one Durable Object class (`TripBufferObject`, 4 shards). Workers KV is not used.
+Open probe trips live in memory in one Durable Object class (`TripBufferObject`, 1 shard). Workers KV is not used.
 
 ## Free-plan limits we rely on
 
@@ -85,4 +85,4 @@ If D1 writes still run short after that, probe batches stay in the trip buffer D
 - No Firestore security rules: the app never writes to the database directly; every write goes through the API, which checks the caller.
 - Queries are plain SQL with indexes on geohash prefix and expiry.
 - A free limit, once reached, stops that service for everyone until 04:00 Mauritius time. Set Cloudflare notifications at 70% of daily Workers requests and D1 rows.
-- A trip buffer shard that gets no request for 10 seconds may hibernate, and its open trips are discarded with it. At low traffic this loses probe points (data, never privacy). Keeping shards awake with a timer would bill duration all day: 4 shards would use about 44,000 GB-s a day against the 13,000 free, 1 shard about 11,000. We accept the loss for now and revisit when speed sharing is turned on.
+- A trip buffer shard that gets no request for about 10 seconds may be evicted, losing the open trips it holds in memory. The buffer runs as one shard, which sets an alarm every 5 s while it holds trips so it stays loaded between a trip's batches, and lets the alarm lapse when empty. Kept awake all day this is about 11,000 GB-s, within the 13,000 GB-s free; four shards would need about 44,000. Only the alarm time is stored, never trip data. If sharing traffic outgrows one shard, revisit with more shards on Workers Paid.

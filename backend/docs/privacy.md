@@ -122,5 +122,5 @@ After its account id is gone, a report can no longer credit or charge its report
 ## Known limits and next steps
 
 - The nearest-road lookup scans every stored road speed. If that becomes slow, add a geohash index on the representative points.
-- Trip keys live in the memory of the process that receives the probes. In production this has to be a single Durable Object (or a fixed set of them, chosen by a hash of the trip id) so that all batches of one trip reach the same place; see `docs/adr/0001-storage.md`. A restart loses open trips, which is acceptable.
+- Trip keys live in the memory of the process that receives the probes. In production this is a single Durable Object, so that all batches of one trip reach the same place; see `docs/adr/0001-storage.md`. While it holds trips it sets an alarm every 5 s so it is not evicted between batches; the alarm time is the only thing it writes to its storage, never a point or a trip id. A restart still loses open trips, which is acceptable.
 - Rounding to 1 m and cutting 300 m do not make a single trip anonymous on their own; the protection comes from combining them with id rotation, the three-trip rule and short retention.
