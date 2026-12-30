@@ -59,6 +59,22 @@ class PhotonDumpTest(unittest.TestCase):
         self.assertEqual(lines[0]["content"]["version"], "0.1.0")
         self.assertEqual([line["type"] for line in lines[1:]], ["Place"] * len(self.entries))
 
+    def test_place_ids_pass_photons_check(self):
+        pattern = re.compile(r"[0-9a-zA-Z_-]{1,60}")
+        for record in photon_dump.records(self.entries):
+            self.assertRegex(record["content"][0]["place_id"], pattern)
+        self.assertEqual(photon_dump.place_id("grand-bay", 3), "koltar-grand-bay")
+        self.assertEqual(photon_dump.place_id("x" * 60, 3), "koltar_3")
+        self.assertEqual(photon_dump.place_id("café", 4), "koltar_4")
+
+    def test_lines_for_appending_carry_no_header(self):
+        # The dump specification allows one header, first in the file; the upstream dump has it.
+        out = Path(tempfile.mkdtemp()) / "aliases.jsonl"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(photon_dump.main([str(FIXTURES / "aliases_expected.json"), str(out)]), 0)
+        types = [json.loads(line)["type"] for line in out.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(types, ["Place"] * len(self.entries))
+
     def test_cli_fails_on_a_bad_entry(self):
         tmp = Path(tempfile.mkdtemp())
         src = tmp / "aliases.json"

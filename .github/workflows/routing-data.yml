@@ -30,7 +30,7 @@ concurrency:
 env:
   PYTHON_VERSION: "3.13"
   VALHALLA_VERSION: "3.9.3"
-  PHOTON_VERSION: "0.7.0"
+  PHOTON_VERSION: "1.3.0"
   PLATFORMS: linux/amd64,linux/arm64
 
 jobs:
@@ -75,8 +75,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    env:
-      PHOTON_JAR_SHA256: ${{ vars.PHOTON_JAR_SHA256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -113,12 +111,21 @@ jobs:
           python -I -c 'import json, sys; json.load(open(sys.argv[1]))' build/valhalla/valhalla.json
           ls -l build/valhalla
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: zstd for the Photon dump
+        run: command -v zstd || { sudo apt-get update && sudo apt-get install -y zstd; }
+
       - name: Search index and Photon image
         working-directory: routing/search
         run: |
-          ./build.sh fetch
-          IMAGE="$IMAGE_PREFIX/mu-photon:$TAG" ./build.sh image
-          IMAGE="$IMAGE_PREFIX/mu-photon:$TAG" PORT=2399 ./build.sh check
+          df -h
+          # fetch, discover, import, image, check, import with aliases, image, smoke
+          IMAGE="$IMAGE_PREFIX/mu-photon:$TAG" PORT=2399 ./build.sh all
+          df -h
 
       - name: Valhalla and gateway images
         run: |
