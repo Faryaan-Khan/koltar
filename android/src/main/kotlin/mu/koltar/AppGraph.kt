@@ -61,7 +61,7 @@ class AppGraph(context: Context) {
     }
     val locationProvider = FusedNavigationLocationProvider(appContext)
 
-    /** Keeps the latest release's map packs on the phone; the map styles read [MapPackRegistry]. */
+    /** Keeps the current tiles release's map packs on the phone; the map styles read [MapPackRegistry]. */
     val mapPacks: MapPackUpdater = MapPackUpdater(
         filesDir = appContext.filesDir,
         fetchManifest = { gateway.tilesManifest(BuildConfig.TILES_MANIFEST_URL) },

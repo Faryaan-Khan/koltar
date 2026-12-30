@@ -14,12 +14,13 @@ import mu.koltar.shared.api.HttpResponse
 import mu.koltar.shared.api.HttpTransport
 
 /**
- * Reads the tiles manifest of the latest map release. The weekly tiles releases are tagged
- * `tiles-YYYY-MM-DD` and carry `manifest.json`, `mauritius.pmtiles` and `rodrigues.pmtiles`.
+ * Reads the tiles manifest of the current map release. Each weekly tiles release is tagged
+ * `tiles-YYYY-MM-DD`, and the rolling release `tiles-current` is replaced with the newest one on
+ * every publish. Each carries `manifest.json`, `mauritius.pmtiles` and `rodrigues.pmtiles`.
  *
- * [manifest] asks for [MapPacks.DEFAULT_MANIFEST_URL], the latest release's manifest. When that
- * has none (the latest release is an app release, not a tiles one), it looks through the recent
- * releases on the GitHub API for the newest `tiles-` release instead.
+ * [manifest] asks for [MapPacks.DEFAULT_MANIFEST_URL], the `tiles-current` manifest. When that
+ * answers 404 (no rolling release yet), it looks through the recent releases on the GitHub API
+ * for the newest dated `tiles-` release instead.
  */
 class MapPacksService(private val transport: HttpTransport) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -42,7 +43,7 @@ class MapPacksService(private val transport: HttpTransport) {
         return parse(second)
     }
 
-    /** The manifest address of the newest published `tiles-` release in a GitHub releases list. */
+    /** The manifest address of the newest published dated `tiles-` release in a GitHub releases list. */
     internal fun newestTilesManifest(body: String): String? {
         val releases = try {
             json.parseToJsonElement(body) as? JsonArray
@@ -53,6 +54,7 @@ class MapPacksService(private val transport: HttpTransport) {
             .mapNotNull { it as? JsonObject }
             .filter { r ->
                 r.text("tag_name")?.startsWith(MapPacks.TILES_TAG_PREFIX) == true &&
+                    r.text("tag_name") != MapPacks.CURRENT_TAG &&
                     r.flag("draft") != true && r.flag("prerelease") != true
             }
             .sortedByDescending { it.text("tag_name") }
@@ -95,16 +97,22 @@ object MapPacks {
     /** The repository's release downloads; only packs from here are fetched. */
     const val RELEASES_DOWNLOAD_PREFIX = "https://github.com/Faryaan-Khan/koltar/releases/download/"
 
-    /** The latest release's manifest. GitHub sends it from its file storage after a redirect. */
-    const val DEFAULT_MANIFEST_URL = "https://github.com/Faryaan-Khan/koltar/releases/latest/download/manifest.json"
+    /** The rolling `tiles-current` release's manifest. GitHub sends it after a redirect. */
+    const val DEFAULT_MANIFEST_URL = "https://github.com/Faryaan-Khan/koltar/releases/download/tiles-current/manifest.json"
 
-    /** Recent releases, read only when the latest release has no manifest. */
+    /** Tag of the rolling release that always holds the newest packs. */
+    const val CURRENT_TAG = "tiles-current"
+
+    /** Recent releases, read only when the rolling release has no manifest. */
     const val RELEASES_API_URL = "https://api.github.com/repos/Faryaan-Khan/koltar/releases?per_page=30"
 
     const val TILES_TAG_PREFIX = "tiles-"
     const val MANIFEST_FILE = "manifest.json"
 
-    /** True for a file of one of this repository's releases, by its exact address prefix. */
+    /**
+     * True for a file of one of this repository's releases, by its exact address prefix: a dated
+     * `tiles-` release, `tiles-current` or any other tag.
+     */
     fun isReleaseUrl(url: String): Boolean {
         if (!url.startsWith(RELEASES_DOWNLOAD_PREFIX)) return false
         val rest = url.removePrefix(RELEASES_DOWNLOAD_PREFIX)

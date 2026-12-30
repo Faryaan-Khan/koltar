@@ -27,7 +27,7 @@ final class AppModel {
     let settings: AppSettings
     let connectivity = Connectivity()
     let glassConditions = GlassConditionsMonitor()
-    /// The latest tiles release's map packs, kept on the phone over Wi-Fi.
+    /// The current tiles release's map packs, kept on the phone over Wi-Fi.
     let mapPacks = MapPackStore()
     /// Nil while no report sender is configured; Report is then not offered.
     let reports: ReportFlowModel?
@@ -86,7 +86,7 @@ final class AppModel {
 
     // MARK: Map packs
 
-    /// Reads the latest tiles release and fetches its packs when they are out of date.
+    /// Reads the current tiles release and fetches its packs when they are out of date.
     func refreshMapPacks() async {
         let shared = shared
         let url = config.tilesManifestURL

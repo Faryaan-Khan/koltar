@@ -17,7 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Keeps the map packs of the latest tiles release on the phone.
+ * Keeps the map packs of the current tiles release (tiles-current) on the phone.
  *
  * [update] reads the release's manifest, saves it in the packs folder so the next start knows
  * the packs before it is online, and fetches each pack whose copy on the phone is missing or

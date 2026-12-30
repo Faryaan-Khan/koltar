@@ -37,12 +37,12 @@ android {
         // names the tiles manifest gives for the packs mu and rod). Glyphs come from the
         // routing gateway (ROUTING_URL/fonts).
         buildConfigField("String", "TILES_URL", "\"${endpoint("koltar.tilesUrl", "https://tiles.koltar.invalid")}\"")
-        // The latest map release's manifest, which lists the packs and their release addresses.
-        // When the latest release is not a tiles one, the app finds the newest tiles release itself.
+        // The rolling tiles-current release's manifest, which lists the packs and their release
+        // addresses. Until that release exists, the app finds the newest dated tiles release itself.
         buildConfigField(
             "String",
             "TILES_MANIFEST_URL",
-            "\"${endpoint("koltar.tilesManifestUrl", "https://github.com/Faryaan-Khan/koltar/releases/latest/download/manifest.json")}\"",
+            "\"${endpoint("koltar.tilesManifestUrl", "https://github.com/Faryaan-Khan/koltar/releases/download/tiles-current/manifest.json")}\"",
         )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

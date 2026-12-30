@@ -34,7 +34,7 @@ class MapPacksServiceTest {
             assets.joinToString(",") { """{"name":"$it","browser_download_url":"https://github.com/Faryaan-Khan/koltar/releases/download/$tag/$it"}""" } +
             "]}"
 
-    @Test fun theLatestReleasesManifestIsRead() = runTest {
+    @Test fun theRollingReleasesManifestIsRead() = runTest {
         http.answer(200, manifest)
         val m = service.manifest()
         assertEquals(MapPacks.DEFAULT_MANIFEST_URL, http.requests.single().url)
@@ -43,7 +43,7 @@ class MapPacksServiceTest {
         assertTrue(m.packs.all { it.isDownloadable && MapPacks.isReleaseUrl(it.url) })
     }
 
-    @Test fun withNoManifestOnTheLatestReleaseTheNewestTilesReleaseIsUsed() = runTest {
+    @Test fun withNoRollingReleaseTheNewestDatedTilesReleaseIsUsed() = runTest {
         http.respond = { req ->
             when {
                 req.url == MapPacks.DEFAULT_MANIFEST_URL -> HttpResponse(404, "Not Found")
@@ -51,6 +51,7 @@ class MapPacksServiceTest {
                     200,
                     releases(
                         release("v0.1.0", assets = listOf("koltar.apk")),
+                        release("tiles-current"),
                         release("tiles-2027-01-12", draft = true),
                         release("tiles-2027-01-05", prerelease = true),
                         release("tiles-2026-12-29"),
@@ -94,6 +95,8 @@ class MapPacksServiceTest {
 
     @Test fun onlyThisRepositorysReleaseFilesCount() {
         assertTrue(MapPacks.isReleaseUrl("https://github.com/Faryaan-Khan/koltar/releases/download/tiles-2026-12-29/mauritius.pmtiles"))
+        assertTrue(MapPacks.isReleaseUrl("https://github.com/Faryaan-Khan/koltar/releases/download/tiles-current/mauritius.pmtiles"))
+        assertTrue(MapPacks.isReleaseUrl(MapPacks.DEFAULT_MANIFEST_URL))
         assertFalse(MapPacks.isReleaseUrl("https://github.com/someone/koltar/releases/download/t/mauritius.pmtiles"))
         assertFalse(MapPacks.isReleaseUrl("https://github.com/Faryaan-Khan/koltar/releases/download/../x/mauritius.pmtiles"))
         assertFalse(MapPacks.isReleaseUrl("https://github.com/Faryaan-Khan/koltar/releases/download/t/a/mauritius.pmtiles"))

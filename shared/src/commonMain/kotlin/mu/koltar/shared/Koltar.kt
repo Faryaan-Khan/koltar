@@ -49,6 +49,6 @@ class Koltar(config: KoltarConfig, transport: HttpTransport, credentials: Driver
     val reports: ReportsService = ReportsService(api)
     val warnings: WarningsService = WarningsService(api)
 
-    /** The tiles manifest of the latest map release. */
+    /** The tiles manifest of the current map release (tiles-current). */
     val mapPacks: MapPacksService = MapPacksService(transport)
 }

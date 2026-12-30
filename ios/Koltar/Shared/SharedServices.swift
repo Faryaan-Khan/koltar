@@ -147,7 +147,7 @@ enum RouteRoads {
 }
 
 extension SharedServices {
-    /// The packs of the tiles manifest at `url`, the latest map release's by default. Only
+    /// The packs of the tiles manifest at `url`, the current map release's by default. Only
     /// packs with a real address in this repository's releases are listed.
     func tilesManifest(url: URL) async throws -> [ReleasePack] {
         let manifest: MapPackManifest

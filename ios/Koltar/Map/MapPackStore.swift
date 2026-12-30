@@ -15,7 +15,7 @@ struct ReleasePack: Codable, Equatable, Sendable {
     var mapPack: MapPack { MapPack(id: id, fileName: fileName, onlineURL: url) }
 }
 
-/// Keeps the map packs of the latest tiles release on the phone.
+/// Keeps the map packs of the current tiles release (tiles-current) on the phone.
 ///
 /// `update` reads the release's manifest, keeps its pack list so the next start knows the packs
 /// before it is online, and fetches each pack whose copy on the phone is missing or not the
