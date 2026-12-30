@@ -47,7 +47,7 @@ Same-type cooldown per account (the app can grey out the button for the same tim
 
 ### Report sheet mapping
 
-The first tap on a report button sends `POST /v1/reports` with the `type` and no `subtype` (and no `side`, which is `my_side`). Each choice on the Undo bar then sends `PATCH /v1/reports/{id}` with the value below; a subtype and a side can go in one request. With no choice in 60 s nothing more is sent.
+The first tap on a report button sends `POST /v1/reports` with the `type` and no `subtype` (and no `side`, which is `my_side`). Each choice on the Undo bar then sends `PATCH /v1/reports/{id}` with the value below; a subtype and a side can go in one request. Undo itself sends `DELETE /v1/reports/{id}` with the id the `POST` answer gave, merged or not. With no choice in 60 s nothing more is sent.
 
 | Choice key | Sheet text | Sent as |
 |---|---|---|
@@ -70,11 +70,13 @@ The first tap on a report button sends `POST /v1/reports` with the `type` and no
 | `sub_haz_lane` | Lane blocked | `hazard`, `subtype: "blocked_lane"` |
 | `cl_to_pl`, `cl_to_cp` | Towards Port Louis, Towards Curepipe (the places ahead of and behind the driver) | `closure`, `side: "my_side"` for the place the driver is heading towards, `side: "other_side"` for the place behind; the app works this out from the driver's direction |
 | `cl_both` | Both directions | `closure`, `side: "both"`; the confirmation line (`cl_both_sent`) matches the server text "Road closed in both directions" / "Route fermée dans les deux sens" |
+| Undo | Undo | `DELETE /v1/reports/{id}`, no body. On a merged answer only Undo applies: the subtype and side chips are not shown |
 
 - Police has one subtype, `visible`, which is also what no subtype behaves as. "My side" and "Other side" are the `side`, never a subtype, so the app leaves `subtype` out (or sends `visible`).
 - For an accident, `minor` and `major` are the subtype and "Other side" is the `side`; the two are independent.
 - `oil` and `roadworks` hazards have no button on the sheet yet; the server takes them.
 - A change of side is refused with `409` `edit_window_closed` once another account has confirmed the report (see `PATCH /v1/reports/{id}`).
+- Undo is refused with `409` `edit_window_closed` once another account has confirmed the driver's own report (see `DELETE /v1/reports/{id}`); the app then keeps the report and closes the bar.
 
 ## Rate limits
 
@@ -82,13 +84,13 @@ An account is the anonymous Firebase user of one install, so "per account" is pe
 
 | Scope | Applies to | Limit | Over the limit |
 |---|---|---|---|
-| Per account | `POST /v1/reports`, `PATCH /v1/reports/{id}`, `POST /v1/reports/{id}/votes` and `POST /v1/devices`, together | 10 at once, then 1 every 6 s (10 a minute; at most 610 in an hour) | `429` `rate_limited` |
+| Per account | `POST /v1/reports`, `PATCH /v1/reports/{id}`, `DELETE /v1/reports/{id}`, `POST /v1/reports/{id}/votes` and `POST /v1/devices`, together | 10 at once, then 1 every 6 s (10 a minute; at most 610 in an hour) | `429` `rate_limited` |
 | Per account, reports | uploads accepted (merged ones included, retries of the same `clientId` not) | 40 per rolling hour of arrival | `429` `rate_limited` |
 | Per account, reports | same `type`, by report time | 1 per 2 min (`jam`, `accident`, `hazard`, `flood`); 1 per 5 min (`police`, `closure`, `traffic_light`, `camera`) | `429` `report_cooldown` |
 | Per account, reports | all types, by report time | 20 in any hour | `429` `report_cooldown` |
 | Per account, votes | | No limit of their own beyond the shared per-account bucket. One vote per account per report: a new vote replaces the earlier one. | |
 | Per IP | open data: `GET` routes and `POST /v1/reports/along-route` | 600 at once, then 10 a second | `429` `rate_limited` |
-| Per IP | driver and admin writes: reports (`POST` and `PATCH`), votes, devices, admin routes | 120 at once, then 2 a second | `429` `rate_limited` |
+| Per IP | driver and admin writes: reports (`POST`, `PATCH` and `DELETE`), votes, devices, admin routes | 120 at once, then 2 a second | `429` `rate_limited` |
 | Per IP | `POST /v1/probes` | 600 at once, then 5 a second | `429` `rate_limited` |
 
 Probes have no account by design (`docs/privacy.md`), so their only limit is per IP, loose because many phones share one address behind mobile carrier NAT. There is no per App Check token limit: every install presents a token for the same Firebase app, and tokens are short-lived, so a limit keyed on the token would either be one bucket for every driver or reset each time the token changes. App Check decides whether a request comes from the genuine app; the per-IP bucket and the Cloudflare rule handle volume.
@@ -217,9 +219,12 @@ Reports made with no signal: the app keeps the report in its queue with the fix 
 
 `side` is for `police`, `accident` and `closure` only: `my_side` (default) or `other_side`, for something the driver sees on the opposite carriageway, and for `closure` also `both`, for a road closed in both directions. Leave it out or send `null` for other types; any other value, `both` on police or an accident, or a `side` on another type, is `400` `invalid_side`. A `both` closure has no direction: it merges with closure reports at the same place from either direction, is listed on routes either way and reads "Road closed in both directions" / "Route fermée dans les deux sens". A `both` report from another driver that merges into a one-way closure turns it into a `both` closure (the response shows the new `side`); a one-way report from the opposite direction stays a separate closure. It closes the same area for routing as a one-way closure, since the closure box covers both carriageways. The server keeps `heading` as the driver's own direction and treats an `other_side` report as applying to `heading` + 180: that is the direction used to merge duplicates (an `other_side` police report merges with a `my_side` one from a driver on that carriageway), to count corroborating reports, and to match the route in `POST /v1/reports/along-route`.
 
-`clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice: a retry with the same `clientId` returns the original answer, even after the report has ended.
+`clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice: a retry with the same `clientId` returns the original answer, even after the report has ended. After a withdraw (`DELETE /v1/reports/{id}`) the retry still creates nothing and is not counted again: it answers as before with `"withdrawn": true`, and for the driver's own report `"status": "removed"`. The app drops it from the queue.
 `until` is accepted only for `closure`: ISO 8601, in the future and at most 7 days ahead (longer works go through admin closures).
-Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending", "receivedAt", "editableUntil" }, "merged": false }`. `receivedAt` is when the server got the report (Mauritius Time) and `editableUntil` is `receivedAt` + 60 s, the end of the `PATCH` window; the app counts the Undo bar from these, not from its own send time, so a report sent late from the offline queue still gets its full window. Only the reporter's own answers (this one and `PATCH`) carry them; `GET` lists never do. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
+Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending", "receivedAt", "editableUntil" }, "merged": false }`. `receivedAt` is when the server got the report (Mauritius Time) and `editableUntil` is `receivedAt` + 60 s, the end of the `PATCH` window; the app counts the Undo bar from these, not from its own send time, so a report sent late from the offline queue still gets its full window. Only the reporter's own answers (this one and `PATCH`) carry them; `GET` lists never do. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report, as anyone sees it. The answer adds this upload's own `receivedAt` and `editableUntil` at the top level, next to `merged` (not inside `report`, whose arrival is the other reporter's); the app keeps the report's `id` for Undo and counts the bar from these:
+```json
+{ "ok": true, "report": { "id": "r_7Gk2...", "...": "..." }, "merged": true, "receivedAt": "2026-12-30T08:01:13+04:00", "editableUntil": "2026-12-30T08:02:13+04:00" }
+```
 
 ### `PATCH /v1/reports/{id}`
 The app sends a report on the first tap and shows an Undo bar where the driver can pick the subtype (and, for police, accidents and closures, the side). This route sets them.
@@ -242,6 +247,33 @@ After a change the report is scored again: its life is worked out for the new su
 Response `200`: `{ "ok": true, "report": { ...as in the POST response }, "changed": true }`.
 
 Errors: `invalid_id`, `invalid_json`, `invalid_subtype` (also for a body with neither `subtype` nor `side`), `invalid_side`, `unauthenticated`, `app_check_failed`, `not_report_owner`, `edit_window_closed`, `report_not_active`, `payload_too_large`, `rate_limited`. The request counts towards the per-account bucket under Rate limits.
+
+### `DELETE /v1/reports/{id}`
+Undo on the report bar: the driver takes back what the last tap sent. No body; the driver headers as on any driver route. The id is the one the `POST` answer gave, so it names the driver's own report, or, after a merged answer, the other report the upload confirmed.
+
+Rules:
+
+- Only an account that sent this report, or whose upload merged into it. For anyone else, and for an id that does not exist, the answer is `404` `not_report_owner`, the same as `PATCH`. A rejected report is `404` too.
+- Within 60 s of arrival: of the report for the driver's own report, of the merged upload for a merged one (`editableUntil` in either answer). After that: `409` `edit_window_closed`. A report that has ended or been removed for another reason is `409` `report_not_active`.
+- A second `DELETE` answers the same `200`, at any time, so a retried request is safe.
+
+The driver's own report:
+
+- It is removed now and marked `endedBy: "withdrawn"`, with `endedAt` and `updatedAt` set. It leaves the map, the route list and `GET /v1/closures.geojson` at once (the closures are rebuilt straight away when it was routable, or when a neighbour it backed stops being routable). Nothing is pushed.
+- It never counts for or against the reporter: not as a report that held up, not as one taken down. Any "gone" vote on it that a "still there" had contradicted is no longer counted as contradicted. The same-type cooldown and the hourly upload count still include it, so withdrawing and sending again does not get round them.
+- Other reports of the same type that it corroborated are scored again.
+- A report that was public gets a CAP Cancel in `GET /v1/cap.xml` and `GET /v1/cap/{id}.xml`, as a removed report does. One that never was (a pending report, or a fixed camera not yet confirmed) gets none.
+- Once another account has confirmed it (a merged upload or a `still_there` vote), it is refused with `409` `edit_window_closed`: those drivers saw it too. The app keeps the report and closes the bar.
+
+A merged upload:
+
+- Only this driver's confirmation goes: the `still_there` vote the upload wrote is deleted, the count drops by one, the "gone" contradictions it made are taken back (unless another account's "still there" still backs them), and the report is scored again. The other driver's report stays; closures are rebuilt at once if its `routable` changes. Nothing is pushed.
+- The end time the confirmation added is taken back when it was the latest one: the report's life is worked out again from `createdAt` and the latest confirmation left. A confirmation from someone else after it keeps its own extension. Reports older than 30 days keep their end time, since older votes are no longer on record. A one-way closure that the upload widened to `both` stays `both`.
+- When the driver had voted on the report after the upload, that later vote stays; the answer is still `200`.
+
+Response `200`: `{ "ok": true, "withdrawn": true }`, the same for both cases and for a repeat.
+
+Errors: `invalid_id`, `unauthenticated`, `app_check_failed`, `not_report_owner`, `edit_window_closed`, `report_not_active`, `rate_limited`. The request counts towards the per-account bucket and the per-IP write bucket under Rate limits.
 
 ### `POST /v1/reports/{id}/votes`
 `{ "vote": "still_there" | "gone", "fix": { ... } }` — the voter must be within 1 km, with the same fix rules as for reports. Response: the updated report, or `{ "ok": true, "removed": true }`. Voting on a report that has expired or been taken down gives `409` `report_not_active`. An unconfirmed fixed camera takes votes from established accounts only: anyone else gets `404` `report_not_found`, as if it did not exist. A `still_there` vote from an established account counts towards its three confirmations; the response then carries `unconfirmed` and `confirmationsMissing` until it is confirmed.
@@ -349,12 +381,12 @@ retry-after: 118
 | `second_factor_required` | 403 | Admin routes: the admin did not sign in with a second factor |
 | `not_found` | 404 | Unknown path; `GET /v1/cap/{id}.xml` for an item that does not exist or is not public |
 | `report_not_found` | 404 | Votes and admin review: no such report. Votes also: the report was rejected, or it is a fixed camera waiting for confirmations and the voter's account is not established |
-| `not_report_owner` | 404 | `PATCH /v1/reports/{id}`: no report with this id made by the caller's account (the same answer whether or not the report exists) |
+| `not_report_owner` | 404 | `PATCH /v1/reports/{id}`: no report with this id made by the caller's account (the same answer whether or not the report exists). `DELETE /v1/reports/{id}`: the same, unless the caller's upload merged into the report |
 | `closure_not_found` | 404 | `DELETE /v1/admin/closures/{id}`: no such closure |
 | `signing_key_not_configured` | 404 | `GET /v1/.well-known/feed-signing-key.json` on a deployment without a signing key |
-| `method_not_allowed` | 405 | A known path with a method it does not serve. The `Allow` header lists the methods that path takes, e.g. `Allow: OPTIONS, PATCH` on `/v1/reports/{id}` |
-| `report_not_active` | 409 | Votes and `PATCH /v1/reports/{id}`: the report has expired or been taken down |
-| `edit_window_closed` | 409 | `PATCH /v1/reports/{id}`: more than 60 s since the report arrived, or a change of a camera's kind or of `side` after another account confirmed it |
+| `method_not_allowed` | 405 | A known path with a method it does not serve. The `Allow` header lists the methods that path takes, e.g. `Allow: DELETE, OPTIONS, PATCH` on `/v1/reports/{id}` |
+| `report_not_active` | 409 | Votes, `PATCH` and `DELETE /v1/reports/{id}`: the report has expired or been taken down |
+| `edit_window_closed` | 409 | `PATCH /v1/reports/{id}`: more than 60 s since the report arrived, or a change of a camera's kind or of `side` after another account confirmed it. `DELETE /v1/reports/{id}`: more than 60 s since the report (or the merged upload) arrived, or the driver's own report has been confirmed by another account |
 | `not_reviewable` | 409 | Admin review: the report has ended, or `publish` on a report that is not pending |
 | `payload_too_large` | 413 | Any route with a body: larger than 32 KB |
 | `report_too_old` | 422 | `POST /v1/reports`: `fix.at` more than 24 h before arrival, or the report's life already over when it arrived; drop it from the queue |
@@ -375,3 +407,4 @@ retry-after: 118
 - Fixed speed cameras stay hidden from the open map, route list, CAP feed and push until three established accounts confirm them (merged reports or `still_there` votes). Established accounts that send their driver token with `GET /v1/reports` see them before that, marked `unconfirmed`. A camera that ends before it is confirmed never appears in the CAP feed.
 - `HEAD` is answered like `GET`.
 - One-tap reports: `subtype` is optional for every type (stored as `null`), and `PATCH /v1/reports/{id}` sets it, or the side, within 60 s of arrival. `police` and `accident` take `side` (`my_side` | `other_side`), and `closure` takes `my_side` | `other_side` | `both`. Every `429` body carries `retryAt`.
+- Undo: `DELETE /v1/reports/{id}` withdraws the driver's own report, or only their confirmation of the report their upload merged into, within 60 s of arrival. The merged `POST` answer adds the upload's own `receivedAt` and `editableUntil`, and a retry of a withdrawn upload answers `"withdrawn": true`.
