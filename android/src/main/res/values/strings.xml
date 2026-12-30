@@ -738,6 +738,5 @@
     <string name="sub_haz_lane">Lane blocked</string>
     <string name="cl_both">Both directions</string>
     <string name="cl_both_sent">Road closed in both directions</string>
-    <string name="cl_towards">Towards %1$s</string>
     <string name="ui_help_getting_started_body">Search for a place, or tap Home or Work, then choose a route and tap Start. You can set Home and Work in Saved places.</string>
 </resources>
