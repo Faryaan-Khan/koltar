@@ -4,7 +4,9 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import javax.inject.Inject
+import javax.xml.parsers.DocumentBuilderFactory
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.w3c.dom.Element
 
 plugins {
     alias(libs.plugins.android.application)
@@ -232,7 +234,7 @@ abstract class ConvertDesignIcons : DefaultTask() {
     }
 
     private fun vector(svg: File): String {
-        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        val factory = DocumentBuilderFactory.newInstance()
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         factory.isExpandEntityReferences = false
         val root = factory.newDocumentBuilder().parse(svg).documentElement
@@ -251,10 +253,10 @@ abstract class ConvertDesignIcons : DefaultTask() {
         return sb.toString()
     }
 
-    private fun children(parent: org.w3c.dom.Element, inherited: Paint, sb: StringBuilder, indent: String, file: String) {
+    private fun children(parent: Element, inherited: Paint, sb: StringBuilder, indent: String, file: String) {
         val nodes = parent.childNodes
         for (i in 0 until nodes.length) {
-            val node = nodes.item(i) as? org.w3c.dom.Element ?: continue
+            val node = nodes.item(i) as? Element ?: continue
             val p = paint(node, inherited)
             when (node.tagName) {
                 "g" -> group(node, p, sb, indent, file)
@@ -273,7 +275,7 @@ abstract class ConvertDesignIcons : DefaultTask() {
         }
     }
 
-    private fun group(node: org.w3c.dom.Element, p: Paint, sb: StringBuilder, indent: String, file: String) {
+    private fun group(node: Element, p: Paint, sb: StringBuilder, indent: String, file: String) {
         val ops = Regex("""(translate|scale)\(([^)]*)\)""").findAll(node.getAttribute("transform")).toList()
         var inner = indent
         for (op in ops) {
@@ -307,7 +309,7 @@ abstract class ConvertDesignIcons : DefaultTask() {
         sb.append("/>\n")
     }
 
-    private fun paint(node: org.w3c.dom.Element, inherited: Paint): Paint {
+    private fun paint(node: Element, inherited: Paint): Paint {
         fun attr(name: String) = node.getAttribute(name).takeIf { it.isNotBlank() }
         var p = inherited
         attr("fill")?.let { p = p.copy(fill = colour(it)) }

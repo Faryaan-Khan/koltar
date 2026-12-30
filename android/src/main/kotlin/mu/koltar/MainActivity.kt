@@ -15,12 +15,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import mu.koltar.data.ThemeChoice
 import mu.koltar.perf.FrameTimeMonitor
 import mu.koltar.permission.LocationStep
 import mu.koltar.permission.PermissionRules
@@ -65,10 +65,16 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             val preferences by viewModel.preferences.collectAsStateWithLifecycle()
-            val dark = when (preferences.theme) {
-                ThemeChoice.AUTO -> isSystemInDarkTheme()
-                ThemeChoice.LIGHT -> false
-                ThemeChoice.DARK -> true
+            // isSystemInDarkTheme reads the configuration, which updates in place (uiMode is in
+            // configChanges), so Automatic switches with the phone's setting without a restart.
+            val dark = preferences.theme.isDark(systemDark = isSystemInDarkTheme())
+            // Status and navigation bar icons follow the theme drawn, not only the phone's setting.
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark },
+                )
+                onDispose {}
             }
             KoltarTheme(dark = dark, reduceMotion = reduceMotion) {
                 val screen by viewModel.screen.collectAsStateWithLifecycle()

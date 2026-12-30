@@ -6,7 +6,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import mu.koltar.model.PlaceItem
 
 /** Theme choice in Map display. Auto follows the phone until sunset times are added. */
-enum class ThemeChoice { AUTO, LIGHT, DARK }
+enum class ThemeChoice {
+    AUTO,
+    LIGHT,
+    DARK,
+    ;
+
+    /** Whether the app is drawn dark: Automatic follows the phone's light or dark setting as it changes. */
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        AUTO -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+}
 
 /** Map view in Map display: 3D tilts the map ahead while driving, Flat keeps it seen from above. */
 enum class MapViewChoice { TILTED, FLAT }

@@ -2,49 +2,50 @@ package mu.koltar.report
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import mu.koltar.model.LatLng
+import mu.koltar.shared.KoltarException
+import mu.koltar.shared.reports.ReportSheet
+import mu.koltar.shared.reports.ReportSide
+import mu.koltar.shared.reports.ReportSubtype
 import mu.koltar.shared.reports.ReportType
+import mu.koltar.shared.reports.SheetChoice
 
 /**
- * A choice on the Undo bar after a one-tap report: a [subtype], or for police and accidents the
- * [side] of the road. Both are optional on the wire (`PATCH /v1/reports/{id}`).
+ * A capsule on the Undo bar after a one-tap report. [key] is the sheet's string key
+ * ([ReportSheet.keysFor], or [TOWARDS_KEY] for a closure chip that names [place]); [choice] is
+ * what `PATCH /v1/reports/{id}` sends for it.
  */
-data class ReportChoice(val subtype: String? = null, val side: String? = null) {
+data class ReportChoice(val key: String, val choice: SheetChoice, val place: String? = null) {
     companion object {
-        const val MY_SIDE = "my_side"
-        const val OTHER_SIDE = "other_side"
+        /** String key of the closure chips that name a place: "Towards {place}". */
+        const val TOWARDS_KEY = "cl_towards"
+
+        /** The fixed capsules for [type], in the sheet's order, from the shared report sheet. */
+        fun fixedFor(type: ReportType): List<ReportChoice> =
+            ReportSheet.keysFor(type).mapNotNull { key -> ReportSheet.choiceFor(key)?.let { ReportChoice(key, it) } }
     }
 }
 
-private fun subtypeChoices(vararg ids: String) = ids.map { ReportChoice(subtype = it) }
-
-private fun sideChoices(vararg ids: String) = ids.map { ReportChoice(side = it) }
-
 /**
- * The seven types in the report sheet, in its order (Hick's law: no more than seven), with the
- * choices the Undo bar offers. Every type goes out on one tap with no subtype.
+ * The seven types in the report sheet, in its order (Hick's law: no more than seven). Every type
+ * goes out on one tap with no subtype; the Undo bar offers [ReportChoice.fixedFor] its type.
  */
-enum class SheetReport(val type: ReportType, val choices: List<ReportChoice>) {
-    JAM(ReportType.JAM, subtypeChoices("moderate", "heavy", "standstill")),
-    POLICE(ReportType.POLICE, sideChoices(ReportChoice.MY_SIDE, ReportChoice.OTHER_SIDE)),
-    ACCIDENT(ReportType.ACCIDENT, subtypeChoices("minor", "major") + sideChoices(ReportChoice.OTHER_SIDE)),
-    HAZARD(ReportType.HAZARD, subtypeChoices("object", "pothole", "stopped_vehicle", "animal")),
-    FLOOD(ReportType.FLOOD, subtypeChoices("passable", "impassable")),
-    CLOSED(ReportType.CLOSURE, emptyList()),
-    SIGNAL(ReportType.TRAFFIC_LIGHT, emptyList()),
-    ;
-
-    /** The subtypes among [choices], as the backend names them. */
-    val subtypes: List<String> get() = choices.mapNotNull { it.subtype }
-
-    /** The sides of the road among [choices]. */
-    val sides: List<String> get() = choices.mapNotNull { it.side }
+enum class SheetReport(val type: ReportType) {
+    JAM(ReportType.JAM),
+    POLICE(ReportType.POLICE),
+    ACCIDENT(ReportType.ACCIDENT),
+    HAZARD(ReportType.HAZARD),
+    FLOOD(ReportType.FLOOD),
+    CLOSED(ReportType.CLOSURE),
+    SIGNAL(ReportType.TRAFFIC_LIGHT),
 }
 
 /** The phone's position when Report was tapped, which goes with the report. */
@@ -52,119 +53,160 @@ data class ReportFix(val position: LatLng, val headingDegrees: Float?, val accur
 
 data class OutgoingReport(val kind: SheetReport, val fix: ReportFix)
 
-/** What the sender gives back, so the report can be refined or taken back. */
-data class ReportReceipt(val id: String)
+/**
+ * What the sender gives back, so the report can be refined or taken back. [queued] is true when
+ * the report is waiting on the phone for signal; it is refined once it reaches the server.
+ */
+data class ReportReceipt(val id: String, val queued: Boolean = false)
+
+/**
+ * A report that cannot go: refused on the phone by the backend's rules or by the server for good.
+ * [code] is the backend error code (string `error.<code>`); [retryAtMs] is when the same report
+ * would be taken, when known.
+ */
+class ReportSendException(val code: String, val retryAtMs: Long? = null) : Exception(code)
+
+/** A reason shown on the Undo bar: the backend error [code] and, for waits, when it ends. */
+data class ReportError(val code: String, val retryAtMs: Long? = null)
 
 /**
  * Where a report goes. A report is sent on the first tap with no subtype; what is chosen on the
- * Undo bar refines it (subtype and side, either may be null), and Undo takes it back. The
- * backend client (shared ReportsService through ReportQueue, then `PATCH /v1/reports/{id}`)
- * implements this; [LocalReportSink] keeps reports on the phone until then.
+ * Undo bar refines it (subtype and side, either may be null), and Undo takes it back.
+ * [SharedReportSink] sends through the shared ReportQueue and ReportsService.
  */
 interface ReportSink {
+    /** Throws [ReportSendException] when the report cannot go. */
     suspend fun send(report: OutgoingReport): ReportReceipt
-    suspend fun refine(receipt: ReportReceipt, subtype: String?, side: String?)
+
+    /** Throws [KoltarException] with a refine code (`edit_window_closed` and others). */
+    suspend fun refine(receipt: ReportReceipt, subtype: ReportSubtype?, side: ReportSide?)
+
     suspend fun undo(receipt: ReportReceipt)
-}
-
-/** A report as [LocalReportSink] holds it. */
-data class SentReport(val report: OutgoingReport, val subtype: String? = null, val side: String? = null)
-
-/** Accepts every report on the phone and sends nothing over the network. */
-class LocalReportSink : ReportSink {
-    private var next = 0
-    private val _sent = linkedMapOf<String, SentReport>()
-
-    /** What has been sent and not taken back, with what was chosen on the Undo bar. */
-    val sent: List<SentReport> get() = _sent.values.toList()
-
-    override suspend fun send(report: OutgoingReport): ReportReceipt {
-        val id = "local-${next++}"
-        _sent[id] = SentReport(report)
-        return ReportReceipt(id)
-    }
-
-    override suspend fun refine(receipt: ReportReceipt, subtype: String?, side: String?) {
-        val current = _sent[receipt.id] ?: return
-        _sent[receipt.id] = current.copy(subtype = subtype, side = side)
-    }
-
-    override suspend fun undo(receipt: ReportReceipt) {
-        _sent.remove(receipt.id)
-    }
 }
 
 /** The Undo bar after a report. */
 sealed interface ReportBar {
     val kind: SheetReport
 
-    /** Sent; a subtype or side may still be chosen until the 5 s timer runs out. */
+    /** Which report the bar is for, so a late answer for an earlier report changes nothing. */
+    val serial: Long
+
+    /**
+     * Sent (or [queued] on the phone); a capsule from [choices] may still be tapped until the
+     * 5 s timer runs out. [error] is the last refine refusal.
+     */
     data class Sent(
         override val kind: SheetReport,
         val road: String?,
-        val subtype: String?,
         val startedAtMs: Long,
-        val side: String? = null,
+        override val serial: Long = 0,
+        val choices: List<ReportChoice> = ReportChoice.fixedFor(kind.type),
+        val subtype: ReportSubtype? = null,
+        val side: ReportSide? = null,
+        val queued: Boolean = false,
+        val error: ReportError? = null,
     ) : ReportBar {
         /** Whether [choice] is the one chosen. */
-        fun isChosen(choice: ReportChoice): Boolean =
-            (choice.subtype != null && choice.subtype == subtype) || (choice.side != null && choice.side == side)
+        fun isChosen(choice: ReportChoice): Boolean {
+            val c = choice.choice
+            return if (c.subtype != null) c.subtype == subtype else c.side != null && c.side == side
+        }
     }
 
-    /** The sender failed; the bar becomes a retry line. */
-    data class Failed(override val kind: SheetReport, val road: String?) : ReportBar
+    /** The report did not go; the bar becomes a retry line, with the reason when there is one. */
+    data class Failed(
+        override val kind: SheetReport,
+        val road: String?,
+        override val serial: Long = 0,
+        val error: ReportError? = null,
+    ) : ReportBar
 }
 
 /**
  * Sends a report the moment its badge is tapped, with no subtype, and shows the Undo bar at
- * once, before the sender answers (Doherty threshold). The bar holds for [undoMs]; a subtype or
- * side tapped on it refines the report, keeping what was chosen before; Undo takes it back.
+ * once, before the sender answers (Doherty threshold). The bar holds for [undoMs]; a capsule
+ * tapped on it refines the report, keeping what was chosen before; Undo takes it back.
+ *
+ * Closures also get "Towards {place}" capsules from [towardsChoices] (the places ahead of and
+ * behind the driver); with none, only "Both directions" is offered.
  */
 class ReportController(
     private val scope: CoroutineScope,
     private val sink: ReportSink,
     private val clock: () -> Long,
     private val undoMs: Long = UNDO_MS,
+    private val towardsChoices: suspend (ReportFix) -> List<ReportChoice> = { emptyList() },
 ) {
     private val _bar = MutableStateFlow<ReportBar?>(null)
     val bar: StateFlow<ReportBar?> = _bar.asStateFlow()
 
-    private var receipt: ReportReceipt? = null
-    private var sending: Job? = null
+    private var serial = 0L
+    /** The send of the report on the bar; its answer is null when the report did not go. */
+    private var sending: Deferred<ReportReceipt?>? = null
+    private var refining: Job? = null
     private var timer: Job? = null
     private var last: OutgoingReport? = null
 
     fun report(kind: SheetReport, fix: ReportFix, road: String?) {
         val outgoing = OutgoingReport(kind, fix)
+        val mine = ++serial
         last = outgoing
-        receipt = null
-        _bar.value = ReportBar.Sent(kind, road, subtype = null, startedAtMs = clock())
-        send(outgoing, road)
+        _bar.value = ReportBar.Sent(kind, road, startedAtMs = clock(), serial = mine)
+        send(outgoing, road, mine)
         timer?.cancel()
         timer = scope.launch {
             delay(undoMs)
             if (_bar.value is ReportBar.Sent) _bar.value = null
         }
+        if (kind.type == ReportType.CLOSURE) {
+            scope.launch {
+                val towards = try {
+                    towardsChoices(fix)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                if (towards.isNotEmpty()) updateSent(mine) { it.copy(choices = towards + it.choices) }
+            }
+        }
     }
 
     fun refine(choice: ReportChoice) {
         val current = _bar.value as? ReportBar.Sent ?: return
-        if (choice !in current.kind.choices) return
-        val next = current.copy(subtype = choice.subtype ?: current.subtype, side = choice.side ?: current.side)
+        if (choice !in current.choices) return
+        val next = current.copy(
+            subtype = choice.choice.subtype ?: current.subtype,
+            side = choice.choice.side ?: current.side,
+            error = null,
+        )
         _bar.value = next
-        scope.launch {
-            sending?.join()
-            receipt?.let { runCatchingSink { sink.refine(it, next.subtype, next.side) } }
+        val previous = refining
+        val pending = sending
+        refining = scope.launch {
+            previous?.join()
+            val r = pending?.await() ?: return@launch
+            try {
+                sink.refine(r, next.subtype, next.side)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val code = (e as? KoltarException)?.code ?: UNKNOWN_CODE
+                updateSent(next.serial) { it.copy(error = ReportError(code)) }
+            }
         }
     }
 
     fun undo() {
         timer?.cancel()
         _bar.value = null
+        val pending = sending ?: return
+        val choosing = refining
+        sending = null
         scope.launch {
-            sending?.join()
-            receipt?.let { runCatchingSink { sink.undo(it) } }
-            receipt = null
+            choosing?.join()
+            val r = pending.await() ?: return@launch
+            quietly { sink.undo(r) }
         }
     }
 
@@ -179,31 +221,46 @@ class ReportController(
         _bar.value = null
     }
 
-    private fun send(outgoing: OutgoingReport, road: String?) {
-        sending = scope.launch {
+    private fun send(outgoing: OutgoingReport, road: String?, mine: Long) {
+        sending = scope.async {
             try {
-                receipt = sink.send(outgoing)
+                sink.send(outgoing).also { r -> if (r.queued) updateSent(mine) { it.copy(queued = true) } }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ReportSendException) {
+                fail(outgoing, road, mine, ReportError(e.code, e.retryAtMs))
+                null
             } catch (e: Exception) {
-                timer?.cancel()
-                _bar.value = ReportBar.Failed(outgoing.kind, road)
+                fail(outgoing, road, mine, null)
+                null
             }
         }
     }
 
-    private suspend fun runCatchingSink(block: suspend () -> Unit) {
+    private fun fail(outgoing: OutgoingReport, road: String?, mine: Long, error: ReportError?) {
+        if (serial != mine) return
+        timer?.cancel()
+        _bar.value = ReportBar.Failed(outgoing.kind, road, mine, error)
+    }
+
+    private fun updateSent(mine: Long, change: (ReportBar.Sent) -> ReportBar.Sent) {
+        val current = _bar.value as? ReportBar.Sent ?: return
+        if (current.serial == mine) _bar.value = change(current)
+    }
+
+    private suspend fun quietly(block: suspend () -> Unit) {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // A refine or undo that fails leaves the report as sent; the server expires it.
+            // An undo that fails leaves the report as sent; the server expires it.
         }
     }
 
     companion object {
         const val UNDO_MS = 5_000L
+        const val UNKNOWN_CODE = "unknown"
     }
 }
 

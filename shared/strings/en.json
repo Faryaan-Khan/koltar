@@ -732,5 +732,7 @@
   "sub_haz_slippery": "Slippery road",
   "sub_haz_lane": "Lane blocked",
   "cl_both": "Both directions",
-  "cl_both_sent": "Road closed in both directions"
+  "cl_both_sent": "Road closed in both directions",
+  "cl_towards": "Towards {place}",
+  "ui.help_getting_started_body": "Search for a place, or tap Home or Work, then choose a route and tap Start. You can set Home and Work in Saved places."
 }

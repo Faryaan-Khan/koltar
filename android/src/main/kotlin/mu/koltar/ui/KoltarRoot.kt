@@ -61,6 +61,7 @@ fun KoltarRoot(
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val reportBar by viewModel.reports.bar.collectAsStateWithLifecycle()
     val destination by viewModel.destinationName.collectAsStateWithLifecycle()
+    val savedPlaces by viewModel.savedPlaces.collectAsStateWithLifecycle()
     val colors = Koltar.colors
     val hazeState = rememberHazeState()
     // Blur only behind the in-app setting or the debug flag until Haze over the map is measured;
@@ -132,8 +133,16 @@ fun KoltarRoot(
                     SettingsPage(
                         page = page,
                         preferences = preferences,
+                        savedPlaces = savedPlaces,
                         onChange = viewModel::updatePreferences,
                         onOpen = { pages.add(it) },
+                        onPickPlace = { role ->
+                            // Search opens over the map to choose the place; it is saved there.
+                            if (screen != Screen.NAVIGATING) {
+                                pages.clear()
+                                viewModel.pickPlaceFor(role)
+                            }
+                        },
                         onBack = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) },
                     )
                 }

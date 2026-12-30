@@ -54,11 +54,13 @@ import mu.koltar.ui.theme.Koltar
 private data class MenuRow(val icon: KoltarIcon, val label: Int, val page: Page)
 
 /**
- * The menu rows in glass-menu-spec.md order. Saved places, Planned drives, Your reports and Help
+ * The four menu rows of v0.1.0, in glass-menu-spec.md order. Planned drives and Your reports
  * join when their pages ship (version-plan.md); a row never leads to an empty page.
  */
 private val MenuRows = listOf(
-    MenuRow(KoltarIcon.Settings, R.string.settings_title, Page.SETTINGS),
+    MenuRow(KoltarIcon.Star, R.string.ui_menu_saved_places, Page.SAVED_PLACES),
+    MenuRow(KoltarIcon.Settings, R.string.menu_settings, Page.SETTINGS),
+    MenuRow(KoltarIcon.Help, R.string.ui_menu_help, Page.HELP),
     MenuRow(KoltarIcon.Info, R.string.menu_about, Page.ABOUT),
 )
 

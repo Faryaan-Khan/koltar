@@ -775,6 +775,24 @@
         }
       }
     },
+    "cl_towards" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Towards %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vers %@"
+          }
+        }
+      }
+    },
     "common.back" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -8799,6 +8817,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Premiers pas"
+          }
+        }
+      }
+    },
+    "ui.help_getting_started_body" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search for a place, or tap Home or Work, then choose a route and tap Start. You can set Home and Work in Saved places."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cherchez un lieu, ou touchez Domicile ou Travail, puis choisissez un itinéraire et touchez Démarrer. Vous pouvez définir Domicile et Travail dans Lieux enregistrés."
           }
         }
       }

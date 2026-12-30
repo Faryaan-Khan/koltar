@@ -13,15 +13,18 @@ import java.time.Duration
 import java.util.Locale
 import mu.koltar.config.Endpoints
 import mu.koltar.data.AppSettings
+import mu.koltar.data.NoDriverCredentials
 import mu.koltar.data.PermissionMemory
 import mu.koltar.data.PrefsSettingsStore
 import mu.koltar.data.SavedPlaces
 import mu.koltar.data.PrefsRecentPlacesStore
+import mu.koltar.data.PrefsReportQueueStore
 import mu.koltar.data.RecentPlaces
 import mu.koltar.data.SharedGateway
-import mu.koltar.report.LocalReportSink
-import mu.koltar.report.ReportSink
+import mu.koltar.report.SharedReportSink
 import mu.koltar.route.KoltarRouteProvider
+import mu.koltar.shared.reports.EpochClock
+import mu.koltar.shared.reports.ReportQueue
 import okhttp3.OkHttpClient
 import uniffi.ferrostar.CourseFiltering
 import uniffi.ferrostar.NavigationControllerConfig
@@ -38,6 +41,8 @@ class AppGraph(context: Context) {
         apiUrl = BuildConfig.API_URL,
         routingUrl = BuildConfig.ROUTING_URL,
         searchUrl = BuildConfig.SEARCH_URL,
+        // Firebase anonymous sign-in and App Check come later; until then driver calls carry no tokens.
+        credentials = NoDriverCredentials,
     )
 
     val recentPlaces = RecentPlaces(PrefsRecentPlacesStore(appContext))
@@ -46,8 +51,11 @@ class AppGraph(context: Context) {
     val appSettings = AppSettings(settingsStore)
     val savedPlaces = SavedPlaces(settingsStore)
 
-    /** Reports stay on the phone until the shared ReportsService is wired in. */
-    val reportSink: ReportSink = LocalReportSink()
+    /** Reports go through the shared offline queue; [MainViewModel] keeps it flushing. */
+    val reportSink: SharedReportSink by lazy {
+        val queue = ReportQueue(PrefsReportQueueStore(appContext), EpochClock { System.currentTimeMillis() })
+        SharedReportSink(gateway.reports, queue, clock = System::currentTimeMillis)
+    }
     val locationProvider = FusedNavigationLocationProvider(appContext)
 
     private val http by lazy {

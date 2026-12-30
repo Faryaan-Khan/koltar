@@ -54,3 +54,12 @@ class AppSettingsTest {
         assertNull(again[PlaceRole.WORK])
     }
 }
+
+class ThemeChoiceTest {
+    @Test fun automaticFollowsThePhoneAndTheOthersDoNot() {
+        assertEquals(true, ThemeChoice.AUTO.isDark(systemDark = true))
+        assertEquals(false, ThemeChoice.AUTO.isDark(systemDark = false))
+        assertEquals(false, ThemeChoice.LIGHT.isDark(systemDark = true))
+        assertEquals(true, ThemeChoice.DARK.isDark(systemDark = false))
+    }
+}
