@@ -133,10 +133,15 @@ struct GlassTests {
     func hold() {
         var hold = GlassLevelHold()
         let start = Date(timeIntervalSinceReferenceDate: 0)
-        #expect(!hold.update(busy: false, at: start))
-        #expect(hold.update(busy: true, at: start))
-        #expect(hold.update(busy: false, at: start.addingTimeInterval(1.9)))
-        #expect(!hold.update(busy: false, at: start.addingTimeInterval(2.1)))
+        // update(...) is mutating, which #expect can't call inside its expression, so read it first.
+        let idle = hold.update(busy: false, at: start)
+        #expect(!idle)
+        let raised = hold.update(busy: true, at: start)
+        #expect(raised)
+        let stillRaised = hold.update(busy: false, at: start.addingTimeInterval(1.9))
+        #expect(stillRaised)
+        let lowered = hold.update(busy: false, at: start.addingTimeInterval(2.1))
+        #expect(!lowered)
     }
 
     @Test("The busy check runs at most every 500 ms and drops controls that left")

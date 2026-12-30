@@ -73,7 +73,7 @@ private struct BlurCrossfade<Value: Hashable>: ViewModifier {
         ZStack {
             content
                 .id(value)
-                .transition(reduceMotion ? .opacity : .blurReplace)
+                .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace))
         }
         .animation(reduceMotion ? KoltarMotion.reduceMotionFade : KoltarMotion.crossfadeBlur, value: value)
     }
