@@ -21,7 +21,8 @@ COPY --chown=photon:photon photon.jar DATA_INFO ./
 COPY --chown=photon:photon photon_data ./photon_data
 
 USER photon
-ENV JAVA_OPTS="-Xms256m -Xmx512m"
+# Photon runs its OpenSearch database inside the same JVM.
+ENV JAVA_OPTS="-Xms1g -Xmx1g"
 EXPOSE 2322
 
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /photon/photon.jar \"$@\"", "photon"]
