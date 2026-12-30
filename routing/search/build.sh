@@ -184,6 +184,9 @@ import_dump() {
 
   rm -rf "$CONTEXT/photon_data"
   mv "$work/photon_data" "$CONTEXT/photon_data"
+  # The import leaves the database's lock files (node.lock, write.lock). Copied into an image
+  # layer, they no longer match on disk and the server refuses to start, so they are removed.
+  find "$CONTEXT/photon_data" -type f -name '*.lock' -print -delete | sed 's/^/removed lock file: /'
   {
     cat "$BUILD_DIR/jar.info" 2> /dev/null || echo "photon_version=$PHOTON_VERSION"
     echo "dump_url=$url"
