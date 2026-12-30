@@ -134,6 +134,10 @@ public class StubPhoton {
         if (headers == 0) fail("empty dump");
         Path data = Path.of("photon_data");
         Files.createDirectories(data.resolve("node_1"));
+        // Like the real database, leave lock files behind; the build must remove them.
+        Files.writeString(data.resolve("node_1").resolve("node.lock"), "");
+        Files.createDirectories(data.resolve("node_1").resolve("indices/0/index"));
+        Files.writeString(data.resolve("node_1").resolve("indices/0/index/write.lock"), "");
         Files.writeString(data.resolve("features.json"),
             "{\"type\": \"FeatureCollection\", \"features\": [\n" + String.join(",\n", out) + "\n]}\n");
         System.out.println("stub photon imported " + places + " places");
