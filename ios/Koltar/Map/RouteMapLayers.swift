@@ -258,13 +258,13 @@ extension MapUserAnnotationStyle {
     /// Koltar's puck: dark body, white edge, yellow heading arrow, no coloured halo.
     static var koltar: MapUserAnnotationStyle {
         MapUserAnnotationStyle(
-            approximateHaloBorderColor: KoltarPalette.white.uiColor(dark: false),
+            approximateHaloBorderColor: KoltarPalette.white.color(dark: false),
             approximateHaloBorderWidth: 2,
-            approximateHaloFillColor: KoltarPalette.koltar900.uiColor(dark: false),
+            approximateHaloFillColor: KoltarPalette.koltar900.color(dark: false),
             approximateHaloOpacity: 0.08,
-            haloFillColor: KoltarPalette.white.uiColor(dark: false),
-            puckArrowFillColor: KoltarPalette.paintYellow.uiColor(dark: false),
-            puckFillColor: KoltarPalette.koltar900.uiColor(dark: false),
+            haloFillColor: KoltarPalette.white.color(dark: false),
+            puckArrowFillColor: KoltarPalette.paintYellow.color(dark: false),
+            puckFillColor: KoltarPalette.koltar900.color(dark: false),
             puckShadowColor: .black,
             puckShadowOpacity: 0.25
         )
