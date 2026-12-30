@@ -101,6 +101,10 @@ every Monday from the latest Geofabrik extract, and on manual runs, and uploads
 them with their manifest as workflow artifacts. A manual run with `publish`
 ticked also creates the release `tiles-<data date>` with both packs and the
 manifest, its URLs pointing at that release's downloads.
+The same run refreshes the rolling release `tiles-current` (created on first use) with the
+same packs and a manifest whose URLs point at `tiles-current`'s own downloads, so the apps
+always read `https://github.com/Faryaan-Khan/koltar/releases/download/tiles-current/manifest.json`.
+Neither tiles release is marked latest, so the app releases stay latest.
 
 The workflow also runs on pull requests that touch `tiles/`: it checks the
 styles, runs Planetiler's schema examples (`planetiler.jar verify`) and builds

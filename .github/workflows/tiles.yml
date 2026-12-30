@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the packs and the manifest as a release (tiles-<data date>)
+        description: Publish the packs and the manifest as a release (tiles-<data date>, and refreshes tiles-current for the apps)
         type: boolean
         default: false
   push:
@@ -189,14 +189,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(python -I -c 'import json; print(json.load(open("build/tiles/manifest.json"))["regions"][0]["version"])')"
+          packs=(build/tiles/mauritius.pmtiles build/tiles/rodrigues.pmtiles)
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download"
+          mkdir -p build/release/dated build/release/current
+          cp build/tiles/manifest.json build/release/dated/manifest.json
+          cp build/tiles/manifest.json build/release/current/manifest.json
+
+          # Dated release, one per data date: never marked latest, so app releases stay latest.
           tag="tiles-${version}"
-          python -I tiles/scripts/make_manifest.py fill-url build/tiles/manifest.json \
-            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
+          python -I tiles/scripts/make_manifest.py fill-url build/release/dated/manifest.json --base-url "${base}/${tag}"
           if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" build/tiles/mauritius.pmtiles build/tiles/rodrigues.pmtiles \
-              build/tiles/manifest.json --clobber
+            gh release upload "$tag" "${packs[@]}" build/release/dated/manifest.json --clobber
+            gh release edit "$tag" --latest=false
           else
-            gh release create "$tag" build/tiles/mauritius.pmtiles build/tiles/rodrigues.pmtiles \
-              build/tiles/manifest.json --title "Map tiles ${version}" \
+            gh release create "$tag" "${packs[@]}" build/release/dated/manifest.json --latest=false \
+              --title "Map tiles ${version}" \
               --notes "Basemap packs built from OpenStreetMap data of ${version}. Map data © OpenStreetMap contributors (ODbL)."
           fi
+
+          # Rolling release the apps read: always the newest packs, with a manifest pointing at its own assets.
+          current="tiles-current"
+          python -I tiles/scripts/make_manifest.py fill-url build/release/current/manifest.json --base-url "${base}/${current}"
+          if ! gh release view "$current" > /dev/null 2>&1; then
+            gh release create "$current" --latest=false --title "Map tiles (current)" \
+              --notes "The newest basemap packs and their manifest; replaced on every tiles publish. Map data © OpenStreetMap contributors (ODbL)."
+          fi
+          gh release upload "$current" "${packs[@]}" build/release/current/manifest.json --clobber
+          gh release edit "$current" --latest=false
+          echo "manifest for the apps: ${base}/${current}/manifest.json"
