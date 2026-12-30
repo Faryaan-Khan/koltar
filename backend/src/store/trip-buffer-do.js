@@ -1,10 +1,17 @@
 // Open probe trips live in Durable Objects, because Worker isolates do not
 // share memory and every batch of one trip has to reach the same buffer.
 //
-// A trip goes to one of N shards (default 4) chosen by a hash of the app's
+// A trip goes to one of N shards (default 1) chosen by a hash of the app's
 // trip id. Each shard is one Durable Object holding a TripBuffer in memory
-// only: nothing is written to Durable Object storage, so open trips are never
-// on disk and are lost when the object is evicted (see docs/privacy.md).
+// only: nothing about a trip is written to Durable Object storage, so open
+// trips are never on disk (see docs/privacy.md).
+//
+// An object that gets no request for about 10 s can be evicted, and its
+// memory with it. While a shard holds trips it sets an alarm every
+// KEEP_AWAKE_MS so it stays loaded between a trip's batches; once it holds
+// none it lets the alarm lapse and may be evicted at no loss. One shard kept
+// awake fits the free plan's daily Durable Object duration; four would not
+// (docs/adr/0001-storage.md). The alarm is the only thing the object stores.
 //
 // Both helpers below expose the same small interface to the API and the cron
 // job:
@@ -12,7 +19,10 @@
 //   closeAll(now)               -> { batches: [{ id, area, points }], purged }
 import { TripBuffer } from '../traffic/trips.js';
 
-export const TRIP_SHARDS = 4;
+export const TRIP_SHARDS = 1;
+
+/** Alarm interval that keeps a shard holding trips loaded (eviction is after ~10 s idle). */
+export const KEEP_AWAKE_MS = 5_000;
 
 const enc = new TextEncoder();
 
@@ -28,9 +38,27 @@ const json = (data, status = 200) =>
 
 /** Durable Object class (binding TRIP_BUFFER in wrangler.toml). */
 export class TripBufferObject {
-  constructor(_state, _env, { buffer } = {}) {
-    // _state.storage is deliberately unused: memory only.
+  constructor(state, _env, { buffer, now = Date.now } = {}) {
+    // Trips stay in memory; storage is used for the keep-awake alarm only.
+    this.storage = state?.storage ?? null;
+    this.now = now;
     this.buffer = buffer ?? new TripBuffer();
+  }
+
+  /** Arms the next keep-awake alarm while trips are held. */
+  async keepAwake() {
+    if (!this.storage?.setAlarm) return false;
+    if ((await this.buffer.count()) === 0) return false;
+    const current = await this.storage.getAlarm?.();
+    if (current == null) await this.storage.setAlarm(this.now() + KEEP_AWAKE_MS);
+    return true;
+  }
+
+  /** Alarm handler: re-arms while trips are held, lets the alarm lapse once empty. */
+  async alarm() {
+    if ((await this.buffer.count()) === 0) return false;
+    await this.storage?.setAlarm?.(this.now() + KEEP_AWAKE_MS);
+    return true;
   }
 
   async fetch(request) {
@@ -45,6 +73,7 @@ export class TripBufferObject {
     if (pathname === '/add') {
       if (typeof body?.trip !== 'string' || !Array.isArray(body.points)) return json({ ok: false, error: 'invalid_points' }, 400);
       const result = await this.buffer.add(body.trip, body.points, { end: body.end === true });
+      await this.keepAwake();
       return json({ ok: true, ...result });
     }
     if (pathname === '/close') {

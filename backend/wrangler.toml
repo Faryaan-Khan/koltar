@@ -20,8 +20,8 @@ database_name = "mauritius-nav"
 database_id = "00000000-0000-0000-0000-000000000000" # from `wrangler d1 create mauritius-nav`
 migrations_dir = "schema"
 
-# Open probe trips, held in memory only, four shards chosen by a hash of the
-# trip id (src/store/trip-buffer-do.js). SQLite-backed classes are the kind
+# Open probe trips, held in memory only, in one shard kept awake by an alarm
+# while it holds trips (src/store/trip-buffer-do.js). SQLite-backed classes are the kind
 # the free plan offers; this class never writes to its storage.
 [durable_objects]
 bindings = [{ name = "TRIP_BUFFER", class_name = "TripBufferObject" }]

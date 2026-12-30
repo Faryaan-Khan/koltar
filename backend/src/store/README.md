@@ -9,7 +9,7 @@ D1 (production, free plan). See `docs/adr/0001-storage.md`.
 | `store.js` | The interface: method list and what each returns |
 | `memory.js` | In-memory store for tests and `npm run dev` |
 | `d1.js` | D1 store; schema in `schema/` (migrations, applied in order) |
-| `trip-buffer-do.js` | Durable Object that holds open probe trips in memory, sharded by a hash of the trip id |
+| `trip-buffer-do.js` | Durable Object that holds open probe trips in memory (one shard, kept awake by an alarm while it holds trips) |
 
 `test/store.contract.test.js` runs one behaviour suite against both stores. The
 D1 run uses `node:sqlite` with the real schema as a stand-in for a D1 binding

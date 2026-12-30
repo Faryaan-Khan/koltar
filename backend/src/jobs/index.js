@@ -34,7 +34,7 @@ export const RETENTION = Object.freeze({
 });
 
 // Cloudflare's free plan allows 50 outgoing requests per invocation. The
-// minute job spends 4 on the trip shards; topic changes get at most this many.
+// minute job spends 1 on the trip shard; topic changes get at most this many.
 export const JOB_TOPIC_OPS = 30;
 
 /** Background work started by the services is awaited before a job returns. */

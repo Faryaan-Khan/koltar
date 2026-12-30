@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TripBufferObject, durableTripBuffers, localTripBuffers, shardOf, TRIP_SHARDS } from '../src/store/trip-buffer-do.js';
+import { TripBufferObject, durableTripBuffers, localTripBuffers, shardOf, TRIP_SHARDS, KEEP_AWAKE_MS } from '../src/store/trip-buffer-do.js';
 import { TripBuffer } from '../src/traffic/trips.js';
 import { drive, NOW, tripId } from './helpers/drive.js';
 
@@ -65,4 +65,48 @@ test('local buffers close idle trips', async () => {
   const { batches } = await buffers.closeAll(clock);
   assert.equal(batches.length, 1);
   assert.equal(batches[0].area, 'mauritius');
+});
+
+// Durable Object storage that only records alarms, like the real alarm API.
+function fakeStorage() {
+  const s = { alarm: null, writes: 0 };
+  return {
+    s,
+    getAlarm: async () => s.alarm,
+    setAlarm: async (at) => { s.alarm = at; s.writes++; },
+  };
+}
+
+test('a shard holding trips keeps itself awake with an alarm and lets it lapse when empty', async () => {
+  let clock = NOW;
+  const storage = fakeStorage();
+  const obj = new TripBufferObject({ storage }, {}, { buffer: new TripBuffer({ now: () => clock }), now: () => clock });
+  const post = (path, body) => obj.fetch(new Request(`https://trip-buffer${path}`, { method: 'POST', body: JSON.stringify(body) }));
+  assert.equal(storage.s.alarm, null);
+
+  const trip = tripId();
+  const pts = drive();
+  await post('/add', { trip, points: pts.slice(0, 40) });
+  assert.equal(storage.s.alarm, NOW + KEEP_AWAKE_MS, 'alarm armed once a trip is held');
+
+  // The alarm keeps firing while the trip is open, so the shard stays loaded
+  // through a 60 s gap between batches.
+  for (let t = 0; t < 60_000; t += KEEP_AWAKE_MS) {
+    clock = storage.s.alarm;
+    assert.equal(await obj.alarm(), true);
+  }
+  await post('/add', { trip, points: pts.slice(40), end: true });
+  const closed = await (await post('/close', { now: clock })).json();
+  assert.equal(closed.batches.length, 1, 'the trip is handed out whole');
+
+  clock = storage.s.alarm;
+  assert.equal(await obj.alarm(), false, 'no trips left: the alarm is not re-armed');
+  const armed = storage.s.alarm;
+  clock += 60_000;
+  assert.equal(storage.s.alarm, armed, 'nothing new is set once empty');
+  assert.ok(!JSON.stringify(storage.s).includes(trip), 'storage holds no trip data');
+});
+
+test('one shard by default', () => {
+  assert.equal(TRIP_SHARDS, 1);
 });

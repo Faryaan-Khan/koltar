@@ -143,6 +143,11 @@ export class TripBuffer {
     await this.map.set(CLOSED + entry.sid, entry);
   }
 
+  /** Number of trips held (open or waiting for hand-out). */
+  async count() {
+    return (await this.#entries()).length;
+  }
+
   async #entries() {
     const all = [];
     for await (const kv of await this.map.entries()) all.push(kv);
