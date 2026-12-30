@@ -11,8 +11,8 @@ enum MapStyleProvider {
         /// Name of the bundled style file.
         var styleName: String {
             switch self {
-            case .light: "day"
-            case .dark: "night"
+            case .light: "light"
+            case .dark: "dark"
             }
         }
     }

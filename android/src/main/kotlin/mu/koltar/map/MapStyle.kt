@@ -80,8 +80,11 @@ sealed interface RoutePlacement {
  * language changes (the camera stays where it is).
  */
 object MapStyle {
-    const val DAY_ASSET = "map/day.json"
-    const val NIGHT_ASSET = "map/night.json"
+    /** Design's light style, design/style/light.json. */
+    const val DAY_ASSET = "map/light.json"
+
+    /** Design's dark style, design/style/dark.json. */
+    const val NIGHT_ASSET = "map/dark.json"
 
     /** Folder under the app's files directory that holds downloaded packs. */
     const val PACKS_DIR = "maps"

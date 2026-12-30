@@ -61,6 +61,11 @@ android {
     }
 
     sourceSets {
+        // The Island app icon (adaptive, vector only) comes from design/logo/android/res, so
+        // no copy is kept here.
+        getByName("main") {
+            res.srcDir("../design/logo/android/res")
+        }
         // The instrumented route parsing tests read the gateway answers that Routing captured
         // (routing/test/fixtures/*.osrm.json) straight from that folder, so no copy is kept here.
         getByName("androidTest") {
@@ -97,14 +102,18 @@ android {
 }
 
 /**
- * Copies the Routing team's map styles (day.json, night.json and the sprite) from
- * routing/tiles/style-draft into a generated assets folder, under map/, so the app always ships the
- * styles in the repository and no copy is kept in android/.
+ * Copies Design's map styles (light.json and dark.json from design/style) and the Routing team's
+ * sprite (routing/tiles/style-draft/sprite) into a generated assets folder, under map/, so the
+ * app always ships the styles in the repository and no copy is kept in android/.
  */
 abstract class CopyMapStyles : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val styleDir: DirectoryProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val spriteDir: DirectoryProperty
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -116,8 +125,12 @@ abstract class CopyMapStyles : DefaultTask() {
     fun copy() {
         files.sync {
             from(styleDir.get().asFile) {
-                include("day.json", "night.json", "sprite/*.json", "sprite/*.png")
+                include("light.json", "dark.json")
                 into("map")
+            }
+            from(spriteDir.get().asFile) {
+                include("*.json", "*.png")
+                into("map/sprite")
             }
             into(outputDir.get().asFile)
         }
@@ -366,7 +379,8 @@ androidComponents {
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
         val copyStyles = tasks.register<CopyMapStyles>("copy${name}MapStyles") {
-            styleDir.set(layout.projectDirectory.dir("../routing/tiles/style-draft"))
+            styleDir.set(layout.projectDirectory.dir("../design/style"))
+            spriteDir.set(layout.projectDirectory.dir("../routing/tiles/style-draft/sprite"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyStyles, CopyMapStyles::outputDir)
 
