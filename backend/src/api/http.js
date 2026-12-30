@@ -1,15 +1,23 @@
 // HTTP plumbing: errors, JSON responses, body reading, CORS and security headers.
+import { muTime } from '../lib/time.js';
 
 export const MAX_BODY_BYTES = 32 * 1024;
 
-/** An error the client sees: { ok: false, error: code, message } with an HTTP status. */
+/** When a block of `retryAfterS` seconds from `now` lifts, rounded up to the second, in Mauritius Time. */
+export const retryAtOf = (now, retryAfterS) => muTime(Math.ceil((now + retryAfterS * 1000) / 1000) * 1000);
+
+/**
+ * An error the client sees: { ok: false, error: code, message } with an HTTP status.
+ * With `retryAfterS` the reply carries a Retry-After header; with `now` as
+ * well, the body also carries `retryAt`, the time the block lifts.
+ */
 export class HttpError extends Error {
-  constructor(status, code, message, { retryAfterS, extra } = {}) {
+  constructor(status, code, message, { retryAfterS, now, extra } = {}) {
     super(message ?? code);
     this.status = status;
     this.code = code;
     this.retryAfterS = retryAfterS;
-    this.extra = extra;
+    this.extra = retryAfterS && Number.isFinite(now) ? { ...extra, retryAt: retryAtOf(now, retryAfterS) } : extra;
   }
 }
 
@@ -34,6 +42,7 @@ export const ERROR_MESSAGES = Object.freeze({
   invalid_subtype: 'Unknown subtype for this report type',
   invalid_location: 'Report position is not valid',
   invalid_heading: 'heading must be from 0 to 360',
+  invalid_side: 'side must be my_side or other_side, and only police and accidents take it',
   invalid_fix: 'GPS fix is missing or not valid',
   invalid_client_id: 'clientId must be 8 to 64 letters, digits, _ or -',
   invalid_until: 'until is only for closures and must be within 7 days',
@@ -44,6 +53,8 @@ export const ERROR_MESSAGES = Object.freeze({
   too_far_from_fix: 'Report is too far from your position',
   report_not_found: 'Report not found',
   report_not_active: 'Report has ended',
+  not_report_owner: 'No report of yours with this id',
+  edit_window_closed: 'This report can no longer be changed',
   invalid_vote: 'vote must be still_there or gone',
   invalid_token: 'token must be an FCM registration token',
   invalid_lang: 'lang must be en or fr',
@@ -92,6 +103,7 @@ export function errorResponse(err) {
   const code = known ? err.code : 'internal_error';
   const body = { ok: false, error: code, message: known ? err.message : ERROR_MESSAGES.internal_error, ...(known ? err.extra : {}) };
   const headers = known && err.retryAfterS ? { 'retry-after': String(err.retryAfterS) } : {};
+  if (known && err.allow) headers.allow = err.allow;
   return json(body, status, headers);
 }
 
@@ -112,7 +124,7 @@ export async function readJson(request, { maxBytes = MAX_BODY_BYTES } = {}) {
 export function corsHeaders(request, allowed) {
   const origin = request.headers.get('origin');
   const headers = {
-    'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+    'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
     'access-control-allow-headers': 'authorization, content-type, x-firebase-appcheck',
     'access-control-expose-headers': 'x-feed-signature, retry-after',
     'access-control-max-age': '86400',

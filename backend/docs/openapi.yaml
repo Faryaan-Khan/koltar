@@ -88,9 +88,11 @@ paths:
                     allOf:
                       - $ref: '#/components/schemas/Report'
                       - type: object
-                        required: [status]
+                        required: [status, receivedAt, editableUntil]
                         properties:
                           status: { type: string, enum: [published, pending] }
+                          receivedAt: { type: string, format: date-time, description: When the server got the report (Mauritius Time). Reporter only. }
+                          editableUntil: { type: string, format: date-time, description: receivedAt + 60 s, end of the PATCH window. Reporter only. }
         '200':
           description: Same type within 150 m in the same direction; counted as a confirmation of that report.
           content:
@@ -141,6 +143,56 @@ paths:
                               properties:
                                 distanceAlongM: { type: integer, minimum: 0 }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /v1/reports/{id}:
+    patch:
+      tags: [driver]
+      operationId: refineReport
+      summary: The reporter sets the subtype or side of a report sent on the first tap, within 60 s of its arrival.
+      description: |
+        Only the account that made the report; any other id answers 404 not_report_owner, whether or not it exists.
+        Several changes are allowed within 60 s of arrival; the same values again answer 200 with changed false at any time.
+        Once another account has confirmed the report, a camera's change between mobile and fixed, or a change of side,
+        is 409 edit_window_closed. The report is re-scored (life, routing); it is pushed again only when the change
+        newly makes it routable or raises its CAP severity.
+      security: [{ firebaseIdToken: [], appCheck: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                subtype: { type: string, description: One of the type's subtypes; cannot be set back to null }
+                side: { type: [string, 'null'], enum: [my_side, other_side, both, null], description: police, accident and closure only (both for closures only); null means my_side }
+      responses:
+        '200':
+          description: The report as the reporter sees it. changed is false when it already had these values.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, report, changed]
+                properties:
+                  ok: { type: boolean, const: true }
+                  changed: { type: boolean }
+                  report:
+                    allOf:
+                      - $ref: '#/components/schemas/Report'
+                      - type: object
+                        required: [status, receivedAt, editableUntil]
+                        properties:
+                          status: { type: string, enum: [published, pending] }
+                          receivedAt: { type: string, format: date-time, description: When the server got the report (Mauritius Time). Reporter only. }
+                          editableUntil: { type: string, format: date-time, description: receivedAt + 60 s, end of the PATCH window. Reporter only. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '429': { $ref: '#/components/responses/TooMany' }
   /v1/reports/{id}/votes:
@@ -540,7 +592,7 @@ components:
       schema: { type: string }
   responses:
     BadRequest:
-      description: Invalid input. Codes per route in docs/api.md, Errors (invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision)
+      description: Invalid input. Codes per route in docs/api.md, Errors (invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_side, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision)
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Unauthorized:
       description: Missing or invalid token (unauthenticated, app_check_failed). No WWW-Authenticate header; the body is the Error object only.
@@ -549,13 +601,13 @@ components:
       description: admin_required or second_factor_required
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     NotFound:
-      description: not_found, report_not_found, closure_not_found or signing_key_not_configured
+      description: not_found, report_not_found, not_report_owner, closure_not_found or signing_key_not_configured
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     MethodNotAllowed:
       description: method_not_allowed
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Conflict:
-      description: report_not_active or not_reviewable
+      description: report_not_active, edit_window_closed or not_reviewable
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     TooLarge:
       description: Body over 32 KB (payload_too_large)
@@ -564,10 +616,21 @@ components:
       description: report_too_old. The report arrived more than 24 h after its fix time or after its life ended; drop it from the queue.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     TooMany:
-      description: rate_limited (retry after Retry-After) or report_cooldown (drop the report; Retry-After is the wait before a new report of that type). The body is the Error object only.
+      description: rate_limited (retry after Retry-After) or report_cooldown (drop the report; Retry-After is the wait before a new report of that type). The body is the Error object plus retryAt.
       headers:
         Retry-After: { schema: { type: integer, minimum: 1 }, description: Whole seconds }
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                required: [retryAt]
+                properties:
+                  retryAt:
+                    $ref: '#/components/schemas/Time'
+                    description: When the block lifts (arrival time plus Retry-After, rounded up to the second), Mauritius Time.
+          example: { ok: false, error: report_cooldown, message: Wait before sending another report of this type, retryAt: '2026-12-30T08:03:58+04:00' }
     ServerError:
       description: internal_error. Details go to the server log only; retry later.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -580,7 +643,7 @@ components:
         error:
           type: string
           description: Stable code; every code is listed here and in docs/api.md, Errors. New codes may be added; treat an unknown code by its HTTP status.
-          examples: [invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, unauthenticated, app_check_failed, admin_required, second_factor_required, not_found, report_not_found, closure_not_found, signing_key_not_configured, method_not_allowed, report_not_active, not_reviewable, payload_too_large, report_too_old, rate_limited, report_cooldown, internal_error]
+          examples: [invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_side, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, unauthenticated, app_check_failed, admin_required, second_factor_required, not_found, report_not_found, not_report_owner, closure_not_found, signing_key_not_configured, method_not_allowed, report_not_active, edit_window_closed, not_reviewable, payload_too_large, report_too_old, rate_limited, report_cooldown, internal_error]
         message: { type: string, description: English, for developers }
     Time: { type: string, format: date-time, example: '2026-12-30T08:15:00+04:00' }
     TimeOrNull: { type: [string, 'null'], format: date-time }
@@ -610,10 +673,16 @@ components:
       required: [type, lat, lng, fix, clientId]
       properties:
         type: { $ref: '#/components/schemas/ReportType' }
-        subtype: { type: string, description: Optional for types with one subtype }
+        subtype:
+          type: [string, 'null']
+          description: Optional for every type; missing or null is stored as null and can be set within 60 s with PATCH /v1/reports/{id}. Values per type in docs/api.md.
         lat: { type: number }
         lng: { type: number }
         heading: { type: [number, 'null'], minimum: 0, maximum: 360 }
+        side:
+          type: [string, 'null']
+          enum: [my_side, other_side, both, null]
+          description: police, accident and closure only (default my_side); other_side applies the report to heading + 180; both (closures only) applies it to both directions. On other types it must be absent or null (invalid_side).
         fix: { $ref: '#/components/schemas/Fix' }
         clientId: { type: string, pattern: '^[A-Za-z0-9_-]{8,64}$' }
         until: { $ref: '#/components/schemas/TimeOrNull', description: Closures only, at most 7 days ahead }
@@ -623,10 +692,14 @@ components:
       properties:
         id: { type: string }
         type: { $ref: '#/components/schemas/ReportType' }
-        subtype: { type: string }
+        subtype: { type: [string, 'null'], description: null until the reporter picks one; text is then the type's label }
         lat: { type: number }
         lng: { type: number }
-        heading: { type: [number, 'null'] }
+        heading: { type: [number, 'null'], description: The reporter's direction of travel }
+        side:
+          type: string
+          enum: [my_side, other_side, both]
+          description: police, accident and closure only. With other_side the report applies to heading + 180; a closure with both applies to both directions.
         createdAt: { $ref: '#/components/schemas/Time' }
         expiresAt: { $ref: '#/components/schemas/Time' }
         until: { $ref: '#/components/schemas/TimeOrNull', description: Closures only }

@@ -32,10 +32,11 @@ test('valid input is normalised', () => {
   assert.equal(r.value.fix.speedKph, 12);
 });
 
-test('single-subtype types fill in a missing subtype; heading 360 becomes 0; null heading allowed', () => {
+test('a missing subtype is stored as null for every type; heading 360 becomes 0; null heading allowed', () => {
   const r = validateReportInput(body({ type: 'police', subtype: undefined, heading: 360 }), NOW);
   assert.equal(r.ok, true);
-  assert.equal(r.value.subtype, 'visible');
+  assert.equal(r.value.subtype, null);
+  assert.equal(validateReportInput(body({ subtype: null }), NOW).value.subtype, null);
   assert.equal(r.value.heading, 0);
   assert.equal(validateReportInput(body({ heading: null }), NOW).value.heading, null);
   assert.equal(validateReportInput(body({ heading: undefined }), NOW).value.heading, null);
@@ -47,7 +48,9 @@ test('validation error codes', () => {
     [body({ type: 'speed_camera' }), 'invalid_type'],
     [body({ type: 'toString' }), 'invalid_type'],
     [body({ subtype: 'light' }), 'invalid_subtype'],
-    [body({ subtype: undefined }), 'invalid_subtype'],
+    [body({ subtype: 'visible' }), 'invalid_subtype'],
+    [body({ subtype: 3 }), 'invalid_subtype'],
+    [body({ subtype: '' }), 'invalid_subtype'],
     [body({ lat: '-20.1' }), 'invalid_location'],
     [body({ lat: 95 }), 'invalid_location'],
     [body({ lng: NaN }), 'invalid_location'],
@@ -100,4 +103,15 @@ test('reportText in English and French', () => {
     en: 'Road closed until 07:30 on 02/01',
     fr: 'Route fermée jusqu’au 02/01 à 07h30',
   });
+});
+
+test('hazard accepts fog, slippery road and blocked lane', async () => {
+  const { validateReportInput, reportText } = await import('../src/reports/types.js');
+  const { body, NOW } = await import('./helpers.js');
+  for (const subtype of ['fog', 'slippery', 'blocked_lane']) {
+    const r = validateReportInput(body({ type: 'hazard', subtype }), NOW);
+    assert.equal(r.ok, true, subtype);
+    const text = reportText({ type: 'hazard', subtype });
+    assert.ok(text.en && text.fr && text.en !== text.fr, subtype);
+  }
 });
