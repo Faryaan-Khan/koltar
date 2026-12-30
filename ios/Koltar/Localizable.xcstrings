@@ -55,6 +55,60 @@
         }
       }
     },
+    "about.privacy" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confidentialité"
+          }
+        }
+      }
+    },
+    "about.report_problem" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report a problem with the app"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signaler un problème avec l’application"
+          }
+        }
+      }
+    },
+    "about.source_code" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code source"
+          }
+        }
+      }
+    },
     "about.version" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -69,6 +123,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version %@"
+          }
+        }
+      }
+    },
+    "about.weather_data" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather warnings come from Mauritius Meteorological Services."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les avis météo proviennent des Mauritius Meteorological Services."
           }
         }
       }
@@ -811,6 +883,42 @@
         }
       }
     },
+    "common.loading" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement…"
+          }
+        }
+      }
+    },
+    "common.ok" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
     "common.retry" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -825,6 +933,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réessayer"
+          }
+        }
+      }
+    },
+    "common.save" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer"
           }
         }
       }
@@ -2197,6 +2323,42 @@
         }
       }
     },
+    "map.compass" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn the map to face north"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orienter la carte vers le nord"
+          }
+        }
+      }
+    },
+    "map.gps_weak" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The GPS signal is weak here."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le signal GPS est faible ici."
+          }
+        }
+      }
+    },
     "map.my_location" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -2215,6 +2377,78 @@
         }
       }
     },
+    "map.offline" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are offline. The map still works, but reports and traffic are not updated."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous êtes hors ligne. La carte reste utilisable, mais les signalements et la circulation ne sont pas mis à jour."
+          }
+        }
+      }
+    },
+    "map.recenter" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-centre on my position"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recentrer sur ma position"
+          }
+        }
+      }
+    },
+    "map.report_marker" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ ago"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, il y a %2$@"
+          }
+        }
+      }
+    },
+    "map.search_hint" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search for a place or address"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher un lieu ou une adresse"
+          }
+        }
+      }
+    },
     "map.waiting_for_location" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -2229,6 +2463,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente de votre position…"
+          }
+        }
+      }
+    },
+    "map.zoom_in" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom in"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom avant"
+          }
+        }
+      }
+    },
+    "map.zoom_out" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom out"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom arrière"
           }
         }
       }
@@ -2269,6 +2539,168 @@
         }
       }
     },
+    "nav.arrival" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrival"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrivée"
+          }
+        }
+      }
+    },
+    "nav.arrived" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have reached your destination."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous êtes à destination."
+          }
+        }
+      }
+    },
+    "nav.arrived_at" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have reached %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous êtes à destination : %@."
+          }
+        }
+      }
+    },
+    "nav.distance_left" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distance left"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distance restante"
+          }
+        }
+      }
+    },
+    "nav.faster_route" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A faster route was found. It saves %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un itinéraire plus rapide a été trouvé. Il vous fait gagner %@."
+          }
+        }
+      }
+    },
+    "nav.gps_lost" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GPS signal lost. Keep driving with care."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signal GPS perdu. Continuez à rouler prudemment."
+          }
+        }
+      }
+    },
+    "nav.in_distance" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans %@"
+          }
+        }
+      }
+    },
+    "nav.overview" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Route overview"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vue d’ensemble"
+          }
+        }
+      }
+    },
+    "nav.rerouted_closure" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your route changed to avoid a closed or flooded road."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre itinéraire a été modifié pour éviter une route fermée ou inondée."
+          }
+        }
+      }
+    },
     "nav.rerouting" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -2283,6 +2715,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recherche d’un nouvel itinéraire…"
+          }
+        }
+      }
+    },
+    "nav.roundabout" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At the roundabout, take the %@ exit"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au rond-point, prenez la %@ sortie"
           }
         }
       }
@@ -2305,6 +2755,96 @@
         }
       }
     },
+    "nav.speed_limit" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed limit"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limitation de vitesse"
+          }
+        }
+      }
+    },
+    "nav.stop" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop navigation"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le guidage"
+          }
+        }
+      }
+    },
+    "nav.stop_confirm" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do you want to stop navigation?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voulez-vous arrêter le guidage ?"
+          }
+        }
+      }
+    },
+    "nav.then" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Then"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puis"
+          }
+        }
+      }
+    },
+    "nav.time_left" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time left"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps restant"
+          }
+        }
+      }
+    },
     "nav.unnamed_road" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -2319,6 +2859,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Route sans nom"
+          }
+        }
+      }
+    },
+    "nav.voice_mute" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute voice guidance"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couper le guidage vocal"
+          }
+        }
+      }
+    },
+    "nav.voice_unmute" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn voice guidance on"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer le guidage vocal"
           }
         }
       }
@@ -2395,6 +2971,60 @@
         }
       }
     },
+    "notification.channel_navigation" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navigation"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navigation"
+          }
+        }
+      }
+    },
+    "notification.channel_warnings" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather warnings"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avis météo"
+          }
+        }
+      }
+    },
+    "notification.navigating_to" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guiding you to %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guidage vers %@"
+          }
+        }
+      }
+    },
     "offline_body" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -2463,6 +3093,114 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sur nos serveurs"
+          }
+        }
+      }
+    },
+    "ordinal.1" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "first"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "première"
+          }
+        }
+      }
+    },
+    "ordinal.2" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "second"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "deuxième"
+          }
+        }
+      }
+    },
+    "ordinal.3" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "third"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "troisième"
+          }
+        }
+      }
+    },
+    "ordinal.4" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fourth"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quatrième"
+          }
+        }
+      }
+    },
+    "ordinal.5" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fifth"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cinquième"
+          }
+        }
+      }
+    },
+    "ordinal.6" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sixth"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sixième"
           }
         }
       }
@@ -2625,6 +3363,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus tard"
+          }
+        }
+      }
+    },
+    "permission.notifications_body" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications to receive cyclone and heavy rain warnings."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez les notifications pour recevoir les avis de cyclone et de fortes pluies."
           }
         }
       }
@@ -3979,6 +4735,24 @@
         }
       }
     },
+    "route.alternative" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alternative route"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autre itinéraire"
+          }
+        }
+      }
+    },
     "route.arrival" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -3993,6 +4767,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrivée à %@"
+          }
+        }
+      }
+    },
+    "route.avoid_motorways" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avoid motorways"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Éviter les autoroutes"
+          }
+        }
+      }
+    },
+    "route.avoids_closures" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This route avoids reported closures and flooded roads."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet itinéraire évite les routes fermées et inondées signalées."
           }
         }
       }
@@ -4029,6 +4839,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Calcul du meilleur itinéraire…"
+          }
+        }
+      }
+    },
+    "route.closure_ahead" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A road on your route was reported closed or flooded."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une route de votre itinéraire a été signalée fermée ou inondée."
+          }
+        }
+      }
+    },
+    "route.closures_unavailable" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reported closures could not be loaded, so this route may cross a closed road."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fermetures signalées n’ont pas pu être chargées : cet itinéraire peut passer par une route fermée."
           }
         }
       }
@@ -4123,6 +4969,24 @@
         }
       }
     },
+    "route.find_new_route" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a new route"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver un autre itinéraire"
+          }
+        }
+      }
+    },
     "route.no_road_link" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -4159,6 +5023,24 @@
         }
       }
     },
+    "route.options" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Route options"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options d’itinéraire"
+          }
+        }
+      }
+    },
     "route.outside_coverage" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -4177,6 +5059,60 @@
         }
       }
     },
+    "route.reports_on_route" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reports on this route: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signalements sur cet itinéraire : %@"
+          }
+        }
+      }
+    },
+    "route.same_time" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About the same time"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durée similaire"
+          }
+        }
+      }
+    },
+    "route.slower_by" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slower by %@ min"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus lent de %@ min"
+          }
+        }
+      }
+    },
     "route.start" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -4191,6 +5127,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Démarrer"
+          }
+        }
+      }
+    },
+    "route.title" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Route"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itinéraire"
           }
         }
       }
@@ -4429,6 +5383,60 @@
         }
       }
     },
+    "search.clear_recent" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear recent places"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer les lieux récents"
+          }
+        }
+      }
+    },
+    "search.clear_recent_confirm" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove all recent places from this phone?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer tous les lieux récents de ce téléphone ?"
+          }
+        }
+      }
+    },
+    "search.distance_away" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ away"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À %@"
+          }
+        }
+      }
+    },
     "search.home" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -4447,6 +5455,24 @@
         }
       }
     },
+    "search.no_recent" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Places you search for will appear here."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les lieux que vous recherchez apparaîtront ici."
+          }
+        }
+      }
+    },
     "search.no_results" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -4461,6 +5487,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun lieu trouvé pour « %@ »."
+          }
+        }
+      }
+    },
+    "search.recent" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent places"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lieux récents"
+          }
+        }
+      }
+    },
+    "search.remove_recent" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from recent places"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer des lieux récents"
           }
         }
       }
@@ -4515,6 +5577,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Définir l’adresse du travail"
+          }
+        }
+      }
+    },
+    "search.title" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche"
           }
         }
       }
@@ -4915,6 +5995,24 @@
         }
       }
     },
+    "settings.appearance_auto" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique"
+          }
+        }
+      }
+    },
     "settings.appearance_dark" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -5005,6 +6103,24 @@
         }
       }
     },
+    "settings.language_system" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phone language"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langue du téléphone"
+          }
+        }
+      }
+    },
     "settings.title" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -5037,6 +6153,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guidage vocal"
+          }
+        }
+      }
+    },
+    "settings.voice_alerts_only" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alerts only"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertes uniquement"
+          }
+        }
+      }
+    },
+    "settings.voice_off" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivé"
+          }
+        }
+      }
+    },
+    "settings.voice_on" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activé"
           }
         }
       }
@@ -5923,6 +7093,24 @@
         }
       }
     },
+    "ui.alert_reported_one" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reported %1$@ min ago, confirmed by %2$@ driver"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signalé il y a %1$@ min, confirmé par %2$@ automobiliste"
+          }
+        }
+      }
+    },
     "ui.alert_while_driving" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -6607,6 +7795,42 @@
         }
       }
     },
+    "ui.cd_end_drive" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End the drive"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le trajet"
+          }
+        }
+      }
+    },
+    "ui.cd_frame_stats" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame times"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps d’image"
+          }
+        }
+      }
+    },
     "ui.cd_lanes" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -7089,6 +8313,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ signalements sur votre trajet"
+          }
+        }
+      }
+    },
+    "ui.dd_reports_one" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ report on your route"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ signalement sur votre trajet"
           }
         }
       }
@@ -9577,6 +10819,42 @@
         }
       }
     },
+    "ui.route_reports_one" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ report on this route"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ signalement sur ce trajet"
+          }
+        }
+      }
+    },
+    "ui.route_reports_other" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ reports on this route"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ signalements sur ce trajet"
+          }
+        }
+      }
+    },
     "ui.routes" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -9987,6 +11265,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvert par %1$@ personnes il y a %2$@ min"
+          }
+        }
+      }
+    },
+    "ui.sh_status_one" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened by %1$@ person, %2$@ min ago"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvert par %1$@ personne il y a %2$@ min"
           }
         }
       }
@@ -11125,6 +12421,24 @@
         }
       }
     },
+    "unit.speed_kmh" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ km/h"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ km/h"
+          }
+        }
+      }
+    },
     "voice" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -11589,6 +12903,114 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voix activée"
+          }
+        }
+      }
+    },
+    "vote.already" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You already answered for this report."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous avez déjà répondu pour ce signalement."
+          }
+        }
+      }
+    },
+    "vote.gone" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus là"
+          }
+        }
+      }
+    },
+    "vote.question" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is it still there?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Est-ce toujours là ?"
+          }
+        }
+      }
+    },
+    "vote.queued_offline" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are offline. Your answer will be sent when the connection comes back."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous êtes hors ligne. Votre réponse sera envoyée dès le retour de la connexion."
+          }
+        }
+      }
+    },
+    "vote.still_there" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still there"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toujours là"
+          }
+        }
+      }
+    },
+    "vote.thanks" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks, your answer was recorded."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merci, votre réponse a été enregistrée."
           }
         }
       }

@@ -53,6 +53,14 @@ android {
         }
     }
 
+    sourceSets {
+        // The instrumented route parsing tests read the gateway answers that Routing captured
+        // (routing/test/fixtures/*.osrm.json) straight from that folder, so no copy is kept here.
+        getByName("androidTest") {
+            assets.srcDir("../routing/test/fixtures")
+        }
+    }
+
     compileOptions {
         // Ferrostar's libraries use java.time APIs that need desugaring below API 26.
         isCoreLibraryDesugaringEnabled = true
