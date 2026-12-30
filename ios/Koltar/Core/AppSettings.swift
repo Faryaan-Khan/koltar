@@ -40,7 +40,7 @@ enum SoundMode: String, Sendable, CaseIterable, Identifiable {
     var speaksTurns: Bool { self == .voiceOn }
 }
 
-/// Light, dark, or following sunset where the phone is.
+/// Light, dark, or following the phone's own light or dark setting.
 enum ThemeChoice: String, Sendable, CaseIterable, Identifiable {
     case auto
     case light

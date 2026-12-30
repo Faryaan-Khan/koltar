@@ -6,7 +6,6 @@ struct RootView: View {
     @Bindable var model: AppModel
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var autoDark = false
 
     var body: some View {
         ZStack {
@@ -42,7 +41,6 @@ struct RootView: View {
             model.connectivity.start()
             await model.refreshClosures()
         }
-        .task(id: model.settings.theme) { await followSunset() }
     }
 
     private var glassEnvironment: GlassEnvironment {
@@ -54,22 +52,19 @@ struct RootView: View {
         )
     }
 
+    /// Light and Dark force the scheme; Auto leaves it to the phone's own light or dark setting.
     private var colorScheme: ColorScheme? {
-        switch model.settings.theme {
+        model.settings.theme.colorScheme
+    }
+}
+
+extension ThemeChoice {
+    /// The scheme the app forces, or nil for Auto so the phone's setting applies.
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .auto: nil
         case .light: .light
         case .dark: .dark
-        case .auto: autoDark ? .dark : .light
-        }
-    }
-
-    /// Auto: dark from sunset to sunrise where the phone is (Port Louis until a fix is known),
-    /// checked every minute.
-    private func followSunset() async {
-        guard model.settings.theme == .auto else { return }
-        while !Task.isCancelled {
-            let here = model.currentCoordinate ?? Coordinate.portLouis
-            autoDark = SolarTimes.isDark(at: .now, at: here, timeZone: .autoupdatingCurrent)
-            try? await Task.sleep(for: .seconds(60))
         }
     }
 }

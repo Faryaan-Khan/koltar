@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import KoltarApp
 
@@ -161,6 +162,13 @@ struct SettingsTests {
         #expect(second.sound == .alertsOnly)
         #expect(second.solidControls)
         #expect(second.languageOverride == .fr)
+    }
+
+    @Test("Auto leaves the scheme to the phone; Light and Dark force it")
+    func themeFollowsPhone() {
+        #expect(ThemeChoice.auto.colorScheme == nil)
+        #expect(ThemeChoice.light.colorScheme == .light)
+        #expect(ThemeChoice.dark.colorScheme == .dark)
     }
 
     @Test("Home and Work are kept on the phone and can be cleared")
