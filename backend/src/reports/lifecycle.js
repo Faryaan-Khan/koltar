@@ -15,7 +15,7 @@
 import { haversineM, headingDiff, areaOf } from '../lib/geo.js';
 import { encode, AREA_PRECISION, MAP_PRECISION } from '../lib/geohash.js';
 import { muTime } from '../lib/time.js';
-import { REPORT_TYPES, MAX_LIFE_FACTOR, reportText, validateFix, lifeOf, confirmationsToShow, sameKind } from './types.js';
+import { REPORT_TYPES, MAX_LIFE_FACTOR, reportText, validateFix, lifeOf, confirmationsToShow, sameKind, effectiveHeading, hasSide, isSideOf } from './types.js';
 import { MIN_TRUST_TO_PUBLISH, MAX_VOTE_FROM_FIX_M, checkFixAt } from './abuse.js';
 
 export const DUPLICATE_RADIUS_M = 150; // about one geohash-7 cell; one incident, not two
@@ -41,6 +41,7 @@ export function newReport(value, { id, uid, now, at = now, reporterTrust, report
     lat: value.lat,
     lng: value.lng,
     heading: value.heading ?? null,
+    side: value.side ?? null,
     gh5: encode(value.lat, value.lng, AREA_PRECISION),
     gh7: encode(value.lat, value.lng, MAP_PRECISION),
     area: areaOf(value),
@@ -98,7 +99,9 @@ export function wasShown(report) {
 /**
  * An active report of the same type (and subtype, for cameras) within 150 m
  * and the same direction of travel. Headings are compared only for one-sided types and only when both
- * are known. Returns the closest match or null.
+ * are known, as effective headings: a police report on the other carriageway
+ * matches one made by a driver going the other way, and a closure in both
+ * directions (no effective heading) matches a one-way closure either way. Returns the closest match or null.
  *
  * `at` is the new report's time. A report from the offline queue matches a
  * report still active now that it could have seen: one that had not ended by
@@ -115,13 +118,50 @@ export function findDuplicate(value, candidates, now, at = now) {
     if (c.expiresAt <= at || c.createdAt - at > life) continue;
     const m = haversineM(value, c);
     if (m > DUPLICATE_RADIUS_M || m >= bestM) continue;
-    if (def?.directional && value.heading != null && c.heading != null) {
-      if (headingDiff(value.heading, c.heading) >= DUPLICATE_HEADING_DEG) continue;
+    const h1 = effectiveHeading(value);
+    const h2 = effectiveHeading(c);
+    if (def?.directional && h1 != null && h2 != null) {
+      if (headingDiff(h1, h2) >= DUPLICATE_HEADING_DEG) continue;
     }
     best = c;
     bestM = m;
   }
   return best;
+}
+
+/**
+ * The report once `value`, from another account, has merged into it: a
+ * one-way closure becomes a both-way one when the merged report says both
+ * directions are closed. That widens it and keeps the direction its
+ * confirmations were for. A one-way report never narrows a both-way closure,
+ * and one-way closures in opposite directions do not merge (findDuplicate),
+ * so each direction keeps its own report and its own confirmations.
+ */
+export function widenSide(report, value) {
+  if (value.side !== 'both' || report.side === 'both' || !isSideOf(report.type, 'both')) return report;
+  return { ...report, side: 'both' };
+}
+
+/**
+ * The report with a new subtype and side (PATCH /v1/reports/{id}). The life
+ * is worked out again for the new subtype, from the report time and the last
+ * confirmation as if it had had that subtype from the start: a camera
+ * refined to `fixed` lives 30 days, a jam keeps 30 minutes. A closure with
+ * `until` keeps it. A report that was public and is now held back for
+ * confirmations (a camera refined to `fixed`) keeps `shownAt`, so that its
+ * end is still announced in the CAP feed. Run score.assess and
+ * applyAssessment afterwards.
+ */
+export function refine(report, { subtype, side }, now) {
+  const next = { ...report, subtype, side };
+  if (!next.until) {
+    const life = lifeOf(next);
+    const base = next.createdAt + life;
+    const seen = next.lastConfirmedAt == null ? base : Math.min(next.lastConfirmedAt + life, next.createdAt + MAX_LIFE_FACTOR * life);
+    next.expiresAt = Math.max(base, seen);
+  }
+  if (next.shownAt == null && isPublic(report, now) && !isPublic(next, now)) next.shownAt = now;
+  return next;
 }
 
 /** End time after a confirmation at `now`: one more lifetime, capped at 3 lifetimes from creation. */
@@ -209,10 +249,15 @@ export function unconfirmedView(report) {
 
 /**
  * JSON shape of GET /v1/reports: no account id, client id or trust.
- * `until` is added for closures; `status` with { withStatus: true } for the
+ * `side` is added for the types that take one (police, accident, closure):
+ * `heading` stays the reporter's direction of travel, with `other_side` the
+ * report applies to heading + 180, and a closure with `both` applies to both. `until` is added for closures; `status` with { withStatus: true } for the
  * reporter's own POST response, together with `awaitingConfirmations` for
  * types that are shown only once confirmed (fixed cameras).
  */
+/** How long after arrival the reporter may refine a report with PATCH. */
+export const EDIT_WINDOW_MS = 60_000;
+
 export function publicView(report, { withStatus = false } = {}) {
   const out = {
     id: report.id,
@@ -221,6 +266,7 @@ export function publicView(report, { withStatus = false } = {}) {
     lat: report.lat,
     lng: report.lng,
     heading: report.heading ?? null,
+    ...(hasSide(report.type) ? { side: report.side ?? 'my_side' } : {}),
     createdAt: muTime(report.createdAt),
     expiresAt: muTime(report.expiresAt),
     confidence: report.confidence,
@@ -231,6 +277,10 @@ export function publicView(report, { withStatus = false } = {}) {
   if (report.type === 'closure') out.until = report.until ? muTime(report.until) : null;
   if (withStatus) {
     out.status = report.status;
+    // The reporter's own view carries the server's arrival time, so the app
+    // counts the refine window from it rather than from its own send time.
+    out.receivedAt = report.receivedAt == null ? null : muTime(report.receivedAt);
+    out.editableUntil = report.receivedAt == null ? null : muTime(report.receivedAt + EDIT_WINDOW_MS);
     if (confirmationsToShow(report) > 0) out.awaitingConfirmations = confirmationsMissing(report);
   }
   return out;

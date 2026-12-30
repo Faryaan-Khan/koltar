@@ -8,7 +8,7 @@ import { b64url } from '../alerts/sign.js';
 import { createAuth } from './auth.js';
 import { HttpError, SECURITY_HEADERS, corsHeaders, errorResponse, fail, json, withHeaders } from './http.js';
 import { clientIp, createLimits } from './ratelimit.js';
-import { alongRoute, createReport, listReports, voteReport } from './reports.js';
+import { alongRoute, createReport, listReports, refineReport, voteReport } from './reports.js';
 import { getCapFeed, getCapItem, getClosures, getSigningKey, getWarnings } from './feeds.js';
 import { postProbes, postSegmentSpeeds, takeProbes } from './traffic.js';
 import { registerDevice } from './devices.js';
@@ -25,6 +25,7 @@ export const ROUTES = Object.freeze([
   ['GET', /^\/v1\/reports$/, listReports, 'ipRead'],
   ['POST', /^\/v1\/reports\/along-route$/, alongRoute, 'ipRead'],
   ['POST', /^\/v1\/reports$/, createReport, 'ipWrite'],
+  ['PATCH', /^\/v1\/reports\/(?<id>[^/]+)$/, refineReport, 'ipWrite'],
   ['POST', /^\/v1\/reports\/(?<id>[^/]+)\/votes$/, voteReport, 'ipWrite'],
   ['GET', /^\/v1\/warnings$/, getWarnings, 'ipRead'],
   ['GET', /^\/v1\/closures\.geojson$/, getClosures, 'ipRead'],
@@ -44,11 +45,12 @@ export const ROUTES = Object.freeze([
 export const newId = (prefix) => `${prefix}_${b64url(crypto.getRandomValues(new Uint8Array(12)))}`;
 
 function match(method, pathname) {
-  let pathMatched = false;
+  const allowed = new Set();
   for (const [m, re, handler, limit] of ROUTES) {
     const hit = re.exec(pathname);
     if (!hit) continue;
-    pathMatched = true;
+    allowed.add(m);
+    if (m === 'GET') allowed.add('HEAD');
     if (m !== method) continue;
     const params = {};
     for (const [k, v] of Object.entries(hit.groups ?? {})) {
@@ -60,7 +62,11 @@ function match(method, pathname) {
     }
     return { handler, limit, params };
   }
-  throw fail(pathMatched ? 405 : 404, pathMatched ? 'method_not_allowed' : 'not_found');
+  if (!allowed.size) throw fail(404, 'not_found');
+  allowed.add('OPTIONS');
+  const err = fail(405, 'method_not_allowed');
+  err.allow = [...allowed].sort().join(', ');
+  throw err;
 }
 
 /**

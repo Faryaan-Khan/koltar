@@ -1,27 +1,36 @@
-// Report routes: map list, along-route list, create, vote.
+// Report routes: map list, along-route list, create, refine, vote.
 import { AREAS } from '../lib/geo.js';
 import { encode, withNeighbours, AREA_PRECISION } from '../lib/geohash.js';
-import { REPORT_TYPES, MAX_LIFE_FACTOR, validateReportInput } from '../reports/types.js';
+import { REPORT_TYPES, MAX_LIFE_FACTOR, effectiveHeading, hasSide, sameKind, validateRefinement, validateReportInput } from '../reports/types.js';
 import { accountTrust, checkFix, cooldownOk, noteReport, reportTimeOf, uploadOk } from '../reports/abuse.js';
 import {
   applyVote,
   confirmationsMissing,
   findDuplicate,
+  isActive,
+  widenSide,
   isPublic,
   isUnconfirmed,
   newReport,
   publicView,
+  refine,
   unconfirmedView,
   voteAllowed,
 } from '../reports/lifecycle.js';
 import { ESTABLISHED_TRUST } from '../reports/score.js';
 import { decodePolyline6, reportsAlongRoute, MAX_BUFFER_M } from '../alerts/route.js';
+import { reportSeverity } from '../alerts/cap.js';
 import { muTime } from '../lib/time.js';
 import { fail, json, readJson } from './http.js';
+import { closuresGeoJson } from './feeds.js';
 import { accountCache, contradictGoneVotes, loadAccount, reassess, reassessNeighbours, pushReport } from './service.js';
 
 export const MAX_BBOX_DEG = 0.5;
 export const MAX_ROUTE_POINTS = 20_000;
+// The reporter may refine a new report's subtype or side from the app's Undo
+// bar for this long after it arrived (receivedAt, not the fix time).
+export { EDIT_WINDOW_MS } from '../reports/lifecycle.js';
+import { EDIT_WINDOW_MS } from '../reports/lifecycle.js';
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const maxLifeMs = Math.max(...Object.values(REPORT_TYPES).map((d) => d.lifeMs)) * MAX_LIFE_FACTOR;
 
@@ -128,9 +137,9 @@ export async function createReport(req, c) {
 
   const account = await loadAccount(store, user.uid, now);
   const upload = uploadOk(account, now);
-  if (!upload.ok) throw fail(429, 'rate_limited', { retryAfterS: upload.retryAfterS });
+  if (!upload.ok) throw fail(429, 'rate_limited', { retryAfterS: upload.retryAfterS, now });
   const cool = cooldownOk(account, value.type, at, now);
-  if (!cool.ok) throw fail(429, 'report_cooldown', { retryAfterS: cool.retryAfterS });
+  if (!cool.ok) throw fail(429, 'report_cooldown', { retryAfterS: cool.retryAfterS, now });
 
   const gh5 = encode(value.lat, value.lng, AREA_PRECISION);
   const candidates = await store.reportsInCells(withNeighbours(gh5), { since: now - maxLifeMs });
@@ -142,20 +151,22 @@ export async function createReport(req, c) {
     const older = prev != null && prev.at > at;
     let voted = dup;
     if (user.uid !== dup.uid && !older) {
-      voted = applyVote(dup, { uid: user.uid, kind: 'still_there', previousKind: prev?.kind ?? null }, at);
+      voted = widenSide(applyVote(dup, { uid: user.uid, kind: 'still_there', previousKind: prev?.kind ?? null }, at), value);
       await store.putVote({ reportId: dup.id, uid: user.uid, kind: 'still_there', at, contradicted: false });
       await contradictGoneVotes(c, dup, user.uid, at);
       if (prev?.kind === 'gone') await bumpGone(store, user.uid, now, -1);
     }
     await store.putAccount(noteReport(account, value.type, at, now));
     const { report } = await reassess(c, voted, now, { account: accountCache(store, now) });
+    // A closure widened to both directions now backs closures the other way.
+    if (report.side !== dup.side) await reassessNeighbours(c, report, now, { account: accountCache(store, now) });
     await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: true, at: now });
     return json({ ok: true, report: publicView(report), merged: true }, 200);
   }
 
   const trust = accountTrust(account, now);
   let report = newReport(value, { id: c.newId('r'), uid: user.uid, now, at, reporterTrust: trust, reporterPublished: account.published ?? 0 });
-  report = { ...report, routable: false, publishedAt: report.status === 'published' ? now : null, endedAt: null, settledAt: null };
+  report = { ...report, routable: false, receivedAt: now, publishedAt: report.status === 'published' ? now : null, endedAt: null, settledAt: null };
   await store.putReport(report);
   await store.putAccount(noteReport(account, value.type, at, now));
   await store.putIdempotency({ uid: user.uid, clientId: value.clientId, reportId: report.id, merged: false, at: now });
@@ -166,6 +177,59 @@ export async function createReport(req, c) {
   await reassessNeighbours(c, report, now, { account: accountCache(store, now) });
 
   return json({ ok: true, report: publicView(report, { withStatus: true }), merged: false }, 201);
+}
+
+const SEVERITY_RANK = Object.freeze({ Minor: 0, Moderate: 1, Severe: 2, Extreme: 3 });
+const severityOf = (report) => SEVERITY_RANK[reportSeverity(report).severity] ?? 0;
+// The reporter's own view, as in the POST response: status, and for a fixed
+// camera the confirmations it still awaits.
+const ownView = (report) => publicView(report, { withStatus: true });
+
+/**
+ * PATCH /v1/reports/{id}: the reporter picks the subtype (or the side) of a
+ * report sent on the first tap. Rules (docs/api.md):
+ * - only the account that made it; any other id answers 404 not_report_owner,
+ *   whether or not the report exists, so ids cannot be probed;
+ * - within EDIT_WINDOW_MS of arrival; several changes are allowed inside it;
+ * - the same values again answer 200 with changed: false, even after the window;
+ * - once another account has confirmed the report, a change that would make it
+ *   a different thing (a camera's kind) or turn its direction (side) is refused:
+ *   those confirmations were for what it was;
+ * - the report is re-scored; closures are rebuilt when `routable` changes; it
+ *   is pushed again only when the change newly makes it routable or raises its
+ *   CAP severity.
+ */
+export async function refineReport(req, c) {
+  const user = await c.auth.driver(req);
+  c.limits.check('account', `u:${user.uid}`, c.now);
+  const id = c.params.id;
+  if (!ID_RE.test(id)) throw fail(400, 'invalid_id');
+  const body = await readJson(req);
+  const { store, now } = c;
+
+  const report = await store.getReport(id);
+  if (!report || report.uid == null || report.uid !== user.uid || report.status === 'rejected') throw fail(404, 'not_report_owner');
+  const v = validateRefinement(report, body);
+  if (!v.ok) throw fail(400, v.error);
+  const { subtype, side } = v.value;
+  const currentSide = report.side ?? (hasSide(report.type) ? 'my_side' : null);
+  if (subtype === (report.subtype ?? null) && side === currentSide) {
+    return json({ ok: true, report: ownView(report), changed: false });
+  }
+  if (report.receivedAt == null || now - report.receivedAt > EDIT_WINDOW_MS) throw fail(409, 'edit_window_closed');
+  if (!isActive(report, now)) throw fail(409, 'report_not_active');
+
+  let next = refine(report, { subtype, side }, now);
+  const turned = !sameKind(report, next) || effectiveHeading(report) !== effectiveHeading(next);
+  if (turned && (report.confirmations ?? 0) > 0) throw fail(409, 'edit_window_closed');
+
+  const result = await reassess(c, next, now);
+  next = result.report;
+  if (Boolean(next.routable) !== Boolean(report.routable)) await closuresGeoJson(c, { force: true });
+  const newlyRoutable = next.routable && !report.routable;
+  if (!result.published && (newlyRoutable || severityOf(next) > severityOf(report))) pushReport(c, next, now);
+  await reassessNeighbours(c, next, now, { account: accountCache(store, now) });
+  return json({ ok: true, report: ownView(next), changed: true });
 }
 
 async function bumpGone(store, uid, now, by) {

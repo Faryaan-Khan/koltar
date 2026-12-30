@@ -2,7 +2,7 @@
 
 Base URL: `https://<worker host>/v1`. JSON in and out (UTF-8). Times are ISO 8601 with offset; the server writes Mauritius Time (`+04:00`). Coordinates are WGS 84 `{ "lat": -20.16, "lng": 57.50 }`.
 
-Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 405, 409, 413, 422, 429 or 500 (`Retry-After` header on 429). Error codes are stable; the app translates them, the server never sends French text for errors. Every code is listed under Errors below.
+Errors: `{ "ok": false, "error": "<code>", "message": "<English text>" }` with HTTP 400, 401, 403, 404, 405, 409, 413, 422, 429 or 500 (`Retry-After` header and `retryAt` in the body on 429). Error codes are stable; the app translates them, the server never sends French text for errors. Every code is listed under Errors below.
 
 Languages: every user-facing text the server produces is sent in both languages as `{ "en": "...", "fr": "..." }`. The app picks one.
 
@@ -23,7 +23,7 @@ Languages: every user-facing text the server produces is sent in both languages 
 | `jam` | `moderate`, `heavy`, `standstill` | 30 min |
 | `police` | `visible` | 60 min |
 | `accident` | `minor`, `major` | 90 min |
-| `hazard` | `object`, `pothole`, `stopped_vehicle`, `animal`, `oil`, `roadworks` | 2 h |
+| `hazard` | `object`, `pothole`, `stopped_vehicle`, `animal`, `oil`, `roadworks`, `fog`, `slippery`, `blocked_lane` | 2 h |
 | `flood` | `passable`, `impassable` | 3 h |
 | `closure` | `closed` (optional `until`) | 6 h, or `until` |
 | `traffic_light` | `not_working` | 12 h |
@@ -32,9 +32,49 @@ Languages: every user-facing text the server produces is sent in both languages 
 
 A "still there" vote pushes the end time out by the type's life again (capped at 3 × the life); "gone" votes end it early.
 
-`subtype` may be left out for types with a single subtype (`police`, `closure`, `traffic_light`); `jam`, `accident`, `hazard`, `flood` and `camera` need it. A fixed camera and a mobile speed check are different things: they never merge into each other.
+`subtype` is optional for every type. The app sends a report on the first tap and the driver may pick the subtype afterwards (`PATCH /v1/reports/{id}`, within 60 s), so a missing or `null` subtype is stored and shown as `null`, with the type's own label as `text` (`jam`: "Traffic jam" / "Embouteillage", `police`: "Police"). Until a subtype is set, the report behaves as follows:
 
-Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account in any hour, all types. Both are measured on report times (`fix.at`). Over either limit the server answers `429` `report_cooldown` with `Retry-After` in seconds. The full list is under Rate limits.
+| `type` | No subtype behaves as |
+|---|---|
+| `jam`, `accident`, `hazard` | the type: its life above, no subtype-specific rule |
+| `flood` | a warning only, life 3 h. It never reroutes anyone: only `impassable` goes into `GET /v1/closures.geojson` |
+| `police`, `closure`, `traffic_light` | their single subtype (`visible`, `closed`, `not_working`): a closure with no subtype still closes the road for routing once it passes the routing gate |
+| `camera` | `mobile`: 2 h, shown at once, merges with mobile checks. Only `fixed` has the 30-day life and the 3-confirmation gate |
+
+A fixed camera and a mobile speed check are different things: they never merge into each other.
+
+Same-type cooldown per account (the app can grey out the button for the same time): 5 min for `police`, `camera`, `closure` and `traffic_light`, 2 min for the others; 20 reports per account in any hour, all types. Both are measured on report times (`fix.at`). Over either limit the server answers `429` `report_cooldown` with `Retry-After` in seconds and `retryAt` in the body. The full list is under Rate limits.
+
+### Report sheet mapping
+
+The first tap on a report button sends `POST /v1/reports` with the `type` and no `subtype` (and no `side`, which is `my_side`). Each choice on the Undo bar then sends `PATCH /v1/reports/{id}` with the value below; a subtype and a side can go in one request. With no choice in 60 s nothing more is sent.
+
+| Choice key | Sheet text | Sent as |
+|---|---|---|
+| `sub_jam_moderate` | Moderate | `jam`, `subtype: "moderate"` |
+| `sub_jam_heavy` | Heavy | `jam`, `subtype: "heavy"` |
+| `sub_jam_standstill` | Standstill | `jam`, `subtype: "standstill"` |
+| `sub_police_mine` | My side | `police`, `side: "my_side"` |
+| `sub_police_other` | Other side | `police`, `side: "other_side"` |
+| `sub_acc_minor` | Minor | `accident`, `subtype: "minor"` |
+| `sub_acc_major` | Major | `accident`, `subtype: "major"` |
+| `sub_acc_other` | Other side | `accident`, `side: "other_side"` |
+| `sub_flood_water` | Water on road | `flood`, `subtype: "passable"` |
+| `sub_flood_impassable` | Road impassable | `flood`, `subtype: "impassable"` |
+| `sub_haz_object` | Object | `hazard`, `subtype: "object"` |
+| `sub_haz_pothole` | Pothole | `hazard`, `subtype: "pothole"` |
+| `sub_haz_vehicle` | Vehicle stopped | `hazard`, `subtype: "stopped_vehicle"` |
+| `sub_haz_animal` | Animal | `hazard`, `subtype: "animal"` |
+| `sub_haz_fog` | Fog | `hazard`, `subtype: "fog"` |
+| `sub_haz_slippery` | Slippery road | `hazard`, `subtype: "slippery"` |
+| `sub_haz_lane` | Lane blocked | `hazard`, `subtype: "blocked_lane"` |
+| `cl_to_pl`, `cl_to_cp` | Towards Port Louis, Towards Curepipe (the places ahead of and behind the driver) | `closure`, `side: "my_side"` for the place the driver is heading towards, `side: "other_side"` for the place behind; the app works this out from the driver's direction |
+| `cl_both` | Both directions | `closure`, `side: "both"`; the confirmation line (`cl_both_sent`) matches the server text "Road closed in both directions" / "Route fermée dans les deux sens" |
+
+- Police has one subtype, `visible`, which is also what no subtype behaves as. "My side" and "Other side" are the `side`, never a subtype, so the app leaves `subtype` out (or sends `visible`).
+- For an accident, `minor` and `major` are the subtype and "Other side" is the `side`; the two are independent.
+- `oil` and `roadworks` hazards have no button on the sheet yet; the server takes them.
+- A change of side is refused with `409` `edit_window_closed` once another account has confirmed the report (see `PATCH /v1/reports/{id}`).
 
 ## Rate limits
 
@@ -42,22 +82,22 @@ An account is the anonymous Firebase user of one install, so "per account" is pe
 
 | Scope | Applies to | Limit | Over the limit |
 |---|---|---|---|
-| Per account | `POST /v1/reports`, `POST /v1/reports/{id}/votes` and `POST /v1/devices`, together | 10 at once, then 1 every 6 s (10 a minute; at most 610 in an hour) | `429` `rate_limited` |
+| Per account | `POST /v1/reports`, `PATCH /v1/reports/{id}`, `POST /v1/reports/{id}/votes` and `POST /v1/devices`, together | 10 at once, then 1 every 6 s (10 a minute; at most 610 in an hour) | `429` `rate_limited` |
 | Per account, reports | uploads accepted (merged ones included, retries of the same `clientId` not) | 40 per rolling hour of arrival | `429` `rate_limited` |
 | Per account, reports | same `type`, by report time | 1 per 2 min (`jam`, `accident`, `hazard`, `flood`); 1 per 5 min (`police`, `closure`, `traffic_light`, `camera`) | `429` `report_cooldown` |
 | Per account, reports | all types, by report time | 20 in any hour | `429` `report_cooldown` |
 | Per account, votes | | No limit of their own beyond the shared per-account bucket. One vote per account per report: a new vote replaces the earlier one. | |
 | Per IP | open data: `GET` routes and `POST /v1/reports/along-route` | 600 at once, then 10 a second | `429` `rate_limited` |
-| Per IP | driver and admin writes: reports, votes, devices, admin routes | 120 at once, then 2 a second | `429` `rate_limited` |
+| Per IP | driver and admin writes: reports (`POST` and `PATCH`), votes, devices, admin routes | 120 at once, then 2 a second | `429` `rate_limited` |
 | Per IP | `POST /v1/probes` | 600 at once, then 5 a second | `429` `rate_limited` |
 
 Probes have no account by design (`docs/privacy.md`), so their only limit is per IP, loose because many phones share one address behind mobile carrier NAT. There is no per App Check token limit: every install presents a token for the same Firebase app, and tokens are short-lived, so a limit keyed on the token would either be one bucket for every driver or reset each time the token changes. App Check decides whether a request comes from the genuine app; the per-IP bucket and the Cloudflare rule handle volume.
 
 What the app should do:
 
-- Read `Retry-After` (seconds) on every `429`.
+- Read `Retry-After` (seconds) on every `429`; the body's `retryAt` is the same moment as a Mauritius Time clock time.
 - `rate_limited`: keep the request (a queued report stays queued) and send it again after `Retry-After`.
-- `report_cooldown`: drop the report; its time is fixed, so it will not be accepted later. Use `Retry-After` to grey out that report button.
+- `report_cooldown`: drop the report; its time is fixed, so it will not be accepted later. Use `Retry-After` (or `retryAt`) to grey out that report button.
 - Keep its own limits the same as the server's, so drivers rarely see a refusal: at most 1 report of the same type per 2 min (5 min for `police`, `closure`, `traffic_light`, `camera`), at most 20 reports an hour, and when emptying the offline queue no more than 10 requests at once and then one every 6 s.
 
 ## Open data
@@ -88,6 +128,7 @@ Published, unexpired reports in the box (max box 0.5° × 0.5°). Cached 15 s.
 }
 ```
 `heading` is the direction of travel of the reporter (degrees, 0 = north), so the app can show only reports on the driver's side of a dual carriageway. It is `null` when unknown.
+`police`, `accident` and `closure` reports also carry `side`: `my_side` (the reporter's own carriageway, the default) or `other_side`, and for closures `both`. With `other_side` the report applies to traffic going the other way, so the direction it applies to is `heading` + 180 (mod 360); compare that, not `heading`, with the driver's direction. A `both` closure applies to every direction: show it whatever the driver's heading. Other types have no `side` field.
 Closures also carry `"until"`: the end time the reporter gave, or `null` when none was given (the report then ends with its life).
 Fixed cameras appear here only once confirmed by three established accounts. Until then the open list never includes them; their reporter sees them in the `POST` response.
 
@@ -133,7 +174,7 @@ These `kind` and `level` values are stable: they keep their meaning and are neve
 ### `GET /v1/closures.geojson`
 GeoJSON FeatureCollection of areas routing must avoid, for Valhalla `exclude_polygons`. Cached 30 s.
 - Sources: admin closures in force, and published `closure` and `flood`/`impassable` reports that passed the routing gate (well corroborated or backed by independent evidence; a lone report never reroutes anyone).
-- Each report is a box 40 m either side of its point. Boxes that touch or overlap are merged into one box, repeatedly, until none touch. Admin closures keep their drawn shape.
+- Each report is a box 60 m either side of its point (`REPORT_BOX_M`), wide enough for both carriageways, so a closure's `side` does not change it. Boxes that touch or overlap are merged into one box, repeatedly, until none touch. Admin closures keep their drawn shape.
 - At most 50 features, worst first: admin closures, then closures, then impassable floods; then higher confidence; then newest.
 - Polygon coordinates are `[lng, lat]`, 6 decimals, closed counter-clockwise rings.
 ```json
@@ -162,6 +203,7 @@ Atom feed of published road incidents and official warnings, each a CAP 1.2 docu
   "subtype": "heavy",
   "lat": -20.2391, "lng": 57.4967,
   "heading": 182,
+  "side": null,
   "fix": { "lat": -20.2390, "lng": 57.4969, "accuracyM": 8, "speedKph": 12, "at": "2026-12-30T08:01:10+04:00" },
   "clientId": "6f1c...",
   "until": null
@@ -171,15 +213,41 @@ Atom feed of published road incidents and official warnings, each a CAP 1.2 docu
 
 Reports made with no signal: the app keeps the report in its queue with the fix it had when the button was pressed and sends it unchanged when signal returns. The server accepts it while `fix.at` is at most 24 h before arrival and the report's life has not ended (`fix.at` + the type's life, or `until` for a closure that has one); otherwise it answers `422` `report_too_old` and the app drops it. `fix.at` more than 30 s in the future is `400` `stale_fix`. A late report that matches a report still on the map counts as a confirmation of it as seen at `fix.at`; one with under 5 min of life left is published but not pushed.
 
+`subtype` may be left out or `null` (see Report types); it can be set within 60 s with `PATCH /v1/reports/{id}`.
+
+`side` is for `police`, `accident` and `closure` only: `my_side` (default) or `other_side`, for something the driver sees on the opposite carriageway, and for `closure` also `both`, for a road closed in both directions. Leave it out or send `null` for other types; any other value, `both` on police or an accident, or a `side` on another type, is `400` `invalid_side`. A `both` closure has no direction: it merges with closure reports at the same place from either direction, is listed on routes either way and reads "Road closed in both directions" / "Route fermée dans les deux sens". A `both` report from another driver that merges into a one-way closure turns it into a `both` closure (the response shows the new `side`); a one-way report from the opposite direction stays a separate closure. It closes the same area for routing as a one-way closure, since the closure box covers both carriageways. The server keeps `heading` as the driver's own direction and treats an `other_side` report as applying to `heading` + 180: that is the direction used to merge duplicates (an `other_side` police report merges with a `my_side` one from a driver on that carriageway), to count corroborating reports, and to match the route in `POST /v1/reports/along-route`.
+
 `clientId` is a random id the app makes per report so a retried upload from the offline queue is not counted twice: a retry with the same `clientId` returns the original answer, even after the report has ended.
 `until` is accepted only for `closure`: ISO 8601, in the future and at most 7 days ahead (longer works go through admin closures).
-Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending" }, "merged": false }`. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
+Response `201`: `{ "ok": true, "report": { ...as in GET, plus "status": "published" | "pending", "receivedAt", "editableUntil" }, "merged": false }`. `receivedAt` is when the server got the report (Mauritius Time) and `editableUntil` is `receivedAt` + 60 s, the end of the `PATCH` window; the app counts the Undo bar from these, not from its own send time, so a report sent late from the offline queue still gets its full window. Only the reporter's own answers (this one and `PATCH`) carry them; `GET` lists never do. A fixed camera's report also has `"awaitingConfirmations"`: how many more confirmations it needs before others see it (0 once shown). When a report of the same type already exists within 150 m in the same direction, the new one is counted as a confirmation of it: `200` with `"merged": true` and that report.
+
+### `PATCH /v1/reports/{id}`
+The app sends a report on the first tap and shows an Undo bar where the driver can pick the subtype (and, for police, accidents and closures, the side). This route sets them.
+```json
+{ "subtype": "standstill" }
+```
+Body: `subtype`, `side`, or both; a field left out keeps its current value. `subtype` must be one of the type's subtypes (a chosen subtype cannot be set back to `null`); `side` follows the rules of `POST /v1/reports`, and `null` means `my_side`.
+
+Rules:
+
+- Only the account that made the report. For any other id, whether the report exists or not, the answer is `404` `not_report_owner`, so report ids cannot be probed. A report that merged into another one (`"merged": true` on `POST`) belongs to the other reporter, so it cannot be refined; the app drops the choice.
+- Within 60 s of the report's arrival at the server (not of `fix.at`, so a report sent from the offline queue can still be refined when it goes up). After that: `409` `edit_window_closed`.
+- Several changes are allowed inside the 60 s (a driver who taps the wrong chip picks again); the window does not restart.
+- Sending the values the report already has answers `200` with `"changed": false` and changes nothing, even after the 60 s, so a retried request is safe.
+- Once another account has confirmed the report (a merged duplicate or a `still_there` vote), a change that makes it a different thing is refused with `409` `edit_window_closed`: a camera changing between `mobile` (or no subtype) and `fixed`, or any change of `side`. Their confirmations were for what it was. A change of degree, such as `heavy` to `standstill` or `minor` to `major`, is still allowed and keeps the confirmations.
+- A report that has ended or been removed is `409` `report_not_active`.
+
+After a change the report is scored again: its life is worked out for the new subtype from `createdAt` (a camera set to `fixed` lives 30 days and is then held back until three established accounts confirm it; one set to `mobile` lives 2 h), and so is `routable` (a flood set to `impassable` can feed routing once it passes the routing gate). `GET /v1/closures.geojson` is rebuilt at once when that changes. The report is pushed again only when the change newly makes it routable or raises its CAP severity (an accident set to `major`, a flood to `impassable`); any other change shows up on the next map and route refresh, with the same id.
+
+Response `200`: `{ "ok": true, "report": { ...as in the POST response }, "changed": true }`.
+
+Errors: `invalid_id`, `invalid_json`, `invalid_subtype` (also for a body with neither `subtype` nor `side`), `invalid_side`, `unauthenticated`, `app_check_failed`, `not_report_owner`, `edit_window_closed`, `report_not_active`, `payload_too_large`, `rate_limited`. The request counts towards the per-account bucket under Rate limits.
 
 ### `POST /v1/reports/{id}/votes`
 `{ "vote": "still_there" | "gone", "fix": { ... } }` — the voter must be within 1 km, with the same fix rules as for reports. Response: the updated report, or `{ "ok": true, "removed": true }`. Voting on a report that has expired or been taken down gives `409` `report_not_active`. An unconfirmed fixed camera takes votes from established accounts only: anyone else gets `404` `report_not_found`, as if it did not exist. A `still_there` vote from an established account counts towards its three confirmations; the response then carries `unconfirmed` and `confirmationsMissing` until it is confirmed.
 
 ### Report error codes
-Every code a report or vote can get, with its status, is in the Errors table below (the rows for `POST /v1/reports` and `POST /v1/reports/{id}/votes`).
+Every code a report or vote can get, with its status, is in the Errors table below (the rows for `POST /v1/reports`, `PATCH /v1/reports/{id}` and `POST /v1/reports/{id}/votes`).
 
 ### `POST /v1/devices`
 `{ "token": "<FCM token>", "lang": "en" | "fr", "cells": ["mk2e8f"] }` — the app subscribes to push for the geohash-6 cells around home and the current route (max 30 cells). No location history is kept; the token and cells are replaced on each call and dropped after 30 days without a call.
@@ -228,16 +296,16 @@ cache-control: no-store
 ```
 With `"error": "app_check_failed"` and `"message": "App Check token missing or invalid"` when the App Check token is the problem. The ID token is checked first, so a request missing both gets `unauthenticated`. On `unauthenticated` the app refreshes the Firebase ID token (or signs in again) and retries once; on `app_check_failed` it gets a new App Check token and retries once.
 
-A `429` carries `Retry-After` in whole seconds (at least 1), and the body has no other field. A same-type cooldown looks like this:
+A `429` carries `Retry-After` in whole seconds (at least 1), and the body adds `retryAt`: the time the block lifts, ISO 8601 in Mauritius Time (`+04:00`), the arrival time plus `Retry-After`, rounded up to the second. It has no other field. A same-type cooldown looks like this:
 ```http
 HTTP/1.1 429 Too Many Requests
 content-type: application/json; charset=utf-8
 cache-control: no-store
 retry-after: 118
 
-{ "ok": false, "error": "report_cooldown", "message": "Wait before sending another report of this type" }
+{ "ok": false, "error": "report_cooldown", "message": "Wait before sending another report of this type", "retryAt": "2026-12-30T08:03:58+04:00" }
 ```
-`rate_limited` has the same shape with `"message": "Too many requests, try again later"`. `Retry-After` is exposed to the web map through CORS (`access-control-expose-headers`).
+`rate_limited` has the same shape with `"message": "Too many requests, try again later"`. `Retry-After` is exposed to the web map through CORS (`access-control-expose-headers`). The app can show `retryAt` as a clock time on a greyed-out button without working it out from `Retry-After`; when the phone clock is off, `Retry-After` is the one to count down from.
 
 | Code | HTTP | When |
 |---|---|---|
@@ -246,9 +314,10 @@ retry-after: 118
 | `invalid_polyline` | 400 | `POST /v1/reports/along-route`: `polyline6` missing or not decodable, or fewer than 2 or more than 20,000 points |
 | `invalid_buffer` | 400 | `POST /v1/reports/along-route`: `bufferM` not a number from 0 to 500 |
 | `invalid_type` | 400 | `POST /v1/reports`: body is not an object, or `type` is not one of the report types |
-| `invalid_subtype` | 400 | `POST /v1/reports`: `subtype` missing (for types with more than one) or not one of the type's |
+| `invalid_subtype` | 400 | `POST /v1/reports`: `subtype` given and not one of the type's (it may be left out or `null`). `PATCH /v1/reports/{id}`: `subtype` `null` or not one of the type's, or a body with neither `subtype` nor `side` |
 | `invalid_location` | 400 | `POST /v1/reports`: `lat`/`lng` missing or not a valid point |
 | `invalid_heading` | 400 | `POST /v1/reports`: `heading` not a number from 0 to 360 |
+| `invalid_side` | 400 | `POST /v1/reports` and `PATCH /v1/reports/{id}`: `side` given on a type other than `police`, `accident` or `closure`, or not `my_side` or `other_side` (or `both`, for `closure`) |
 | `invalid_fix` | 400 | `POST /v1/reports` and votes: `fix` missing or malformed (`lat`, `lng`, `accuracyM`, `at` required) |
 | `invalid_client_id` | 400 | `POST /v1/reports`: `clientId` not 8–64 characters of `A–Z a–z 0–9 _ -` |
 | `invalid_until` | 400 | `POST /v1/reports`: `until` on a type other than `closure`, not a time, in the past or more than 7 days ahead. `POST /v1/admin/closures`: `until` missing, in the past or more than 90 days ahead |
@@ -280,10 +349,12 @@ retry-after: 118
 | `second_factor_required` | 403 | Admin routes: the admin did not sign in with a second factor |
 | `not_found` | 404 | Unknown path; `GET /v1/cap/{id}.xml` for an item that does not exist or is not public |
 | `report_not_found` | 404 | Votes and admin review: no such report. Votes also: the report was rejected, or it is a fixed camera waiting for confirmations and the voter's account is not established |
+| `not_report_owner` | 404 | `PATCH /v1/reports/{id}`: no report with this id made by the caller's account (the same answer whether or not the report exists) |
 | `closure_not_found` | 404 | `DELETE /v1/admin/closures/{id}`: no such closure |
 | `signing_key_not_configured` | 404 | `GET /v1/.well-known/feed-signing-key.json` on a deployment without a signing key |
-| `method_not_allowed` | 405 | A known path with a method it does not serve |
-| `report_not_active` | 409 | Votes: the report has expired or been taken down |
+| `method_not_allowed` | 405 | A known path with a method it does not serve. The `Allow` header lists the methods that path takes, e.g. `Allow: OPTIONS, PATCH` on `/v1/reports/{id}` |
+| `report_not_active` | 409 | Votes and `PATCH /v1/reports/{id}`: the report has expired or been taken down |
+| `edit_window_closed` | 409 | `PATCH /v1/reports/{id}`: more than 60 s since the report arrived, or a change of a camera's kind or of `side` after another account confirmed it |
 | `not_reviewable` | 409 | Admin review: the report has ended, or `publish` on a report that is not pending |
 | `payload_too_large` | 413 | Any route with a body: larger than 32 KB |
 | `report_too_old` | 422 | `POST /v1/reports`: `fix.at` more than 24 h before arrival, or the report's life already over when it arrived; drop it from the queue |
@@ -303,3 +374,4 @@ retry-after: 118
 - Status codes: `405 method_not_allowed`, `500 internal_error`; a per-type report cooldown is `429 report_cooldown`, other limits `429 rate_limited`, both with `Retry-After`.
 - Fixed speed cameras stay hidden from the open map, route list, CAP feed and push until three established accounts confirm them (merged reports or `still_there` votes). Established accounts that send their driver token with `GET /v1/reports` see them before that, marked `unconfirmed`. A camera that ends before it is confirmed never appears in the CAP feed.
 - `HEAD` is answered like `GET`.
+- One-tap reports: `subtype` is optional for every type (stored as `null`), and `PATCH /v1/reports/{id}` sets it, or the side, within 60 s of arrival. `police` and `accident` take `side` (`my_side` | `other_side`), and `closure` takes `my_side` | `other_side` | `both`. Every `429` body carries `retryAt`.
