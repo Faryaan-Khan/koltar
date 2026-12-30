@@ -247,9 +247,9 @@ object MapStyles {
         val text = raw.getOrPut(asset) {
             context.assets.open(asset).bufferedReader().use { it.readText() }
         }
-        val packs = File(context.filesDir, MapStyle.PACKS_DIR)
+        val packsDir = File(context.filesDir, MapStyle.PACKS_DIR)
         val sources = MapSources(
-            localPack = { pack -> File(packs, pack.fileName).takeIf { it.isFile }?.absolutePath },
+            localPack = { pack -> File(packsDir, pack.fileName).takeIf { it.isFile }?.absolutePath },
             tilesBaseUrl = BuildConfig.TILES_URL,
             routingUrl = BuildConfig.ROUTING_URL,
             packs = packs,
