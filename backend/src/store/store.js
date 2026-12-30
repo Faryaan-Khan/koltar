@@ -19,13 +19,18 @@
  *                                           before `before`; returns count (docs/privacy.md)
  *
  * Idempotency (offline queue retries; one record per account and clientId)
- *   getIdempotency(uid, clientId)           { uid, clientId, reportId, merged, at } or null
+ *   getIdempotency(uid, clientId)           { uid, clientId, reportId, merged, at, voteAt, withdrawnAt }
+ *                                           or null; `at` is the arrival, `voteAt` the time of the
+ *                                           still_there vote a merged upload wrote (null if none),
+ *                                           `withdrawnAt` when the upload was withdrawn (null if not)
+ *   idempotencyForReport(uid, reportId)     this account's records for the report, oldest arrival first
  *   putIdempotency(record)
  *   purgeIdempotency(before)                returns count
  *
  * Votes (one per account per report; a later vote replaces the earlier one)
  *   putVote({ reportId, uid, kind, at, contradicted? })   kind: 'still_there' | 'gone'
  *   votesFor(reportId)                      [{ reportId, uid, kind, at, contradicted }]
+ *   deleteVote(reportId, uid)               true when there was one
  *   purgeVotes(before)                      deletes votes cast before `before`; returns them
  *
  * Accounts (reputation only, no personal data)
@@ -78,10 +83,12 @@ export const STORE_METHODS = Object.freeze([
   'endedReports',
   'stripReportAccounts',
   'getIdempotency',
+  'idempotencyForReport',
   'putIdempotency',
   'purgeIdempotency',
   'putVote',
   'votesFor',
+  'deleteVote',
   'purgeVotes',
   'getAccount',
   'putAccount',

@@ -16,6 +16,16 @@ function chunks(list, size = MAX_BIND) {
   return out;
 }
 
+const idempotencyRow = (row) => ({
+  uid: row.uid,
+  clientId: row.client_id,
+  reportId: row.report_id,
+  merged: row.merged === 1,
+  at: row.at,
+  voteAt: row.vote_at ?? null,
+  withdrawnAt: row.withdrawn_at ?? null,
+});
+
 const marks = (n) => Array.from({ length: n }, () => '?').join(', ');
 
 export class D1Store {
@@ -149,14 +159,20 @@ export class D1Store {
 
   async getIdempotency(uid, clientId) {
     const row = await this.#first('SELECT * FROM idempotency WHERE uid = ? AND client_id = ?', uid, clientId);
-    return row ? { uid: row.uid, clientId: row.client_id, reportId: row.report_id, merged: row.merged === 1, at: row.at } : null;
+    return row ? idempotencyRow(row) : null;
+  }
+
+  async idempotencyForReport(uid, reportId) {
+    const rows = await this.#all('SELECT * FROM idempotency WHERE uid = ? AND report_id = ? ORDER BY at ASC', uid, reportId);
+    return rows.map(idempotencyRow);
   }
 
   async putIdempotency(rec) {
     await this.#run(
-      `INSERT INTO idempotency (uid, client_id, report_id, merged, at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (uid, client_id) DO UPDATE SET report_id = excluded.report_id, merged = excluded.merged, at = excluded.at`,
-      rec.uid, rec.clientId, rec.reportId, bool(rec.merged), rec.at,
+      `INSERT INTO idempotency (uid, client_id, report_id, merged, at, vote_at, withdrawn_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (uid, client_id) DO UPDATE SET report_id = excluded.report_id, merged = excluded.merged, at = excluded.at,
+         vote_at = excluded.vote_at, withdrawn_at = excluded.withdrawn_at`,
+      rec.uid, rec.clientId, rec.reportId, bool(rec.merged), rec.at, rec.voteAt, rec.withdrawnAt,
     );
   }
 
@@ -178,6 +194,11 @@ export class D1Store {
   async votesFor(reportId) {
     const rows = await this.#all('SELECT * FROM votes WHERE report_id = ? ORDER BY at ASC', reportId);
     return rows.map((r) => ({ reportId: r.report_id, uid: r.uid, kind: r.kind, at: r.at, contradicted: r.contradicted === 1 }));
+  }
+
+  async deleteVote(reportId, uid) {
+    const res = await this.#run('DELETE FROM votes WHERE report_id = ? AND uid = ?', reportId, uid);
+    return (res.meta?.changes ?? 0) > 0;
   }
 
   async purgeVotes(before) {

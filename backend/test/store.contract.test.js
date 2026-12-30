@@ -121,11 +121,26 @@ for (const [name, make] of stores) {
       await fresh();
       await s.putIdempotency({ uid: 'u_a', clientId: 'c_1', reportId: 'r_1', merged: false, at: NOW });
       await s.putIdempotency({ uid: 'u_a', clientId: 'c_2', reportId: 'r_2', merged: true, at: NOW - 2 * D });
-      assert.deepEqual(await s.getIdempotency('u_a', 'c_1'), { uid: 'u_a', clientId: 'c_1', reportId: 'r_1', merged: false, at: NOW });
+      assert.deepEqual(await s.getIdempotency('u_a', 'c_1'), { uid: 'u_a', clientId: 'c_1', reportId: 'r_1', merged: false, at: NOW, voteAt: null, withdrawnAt: null });
       assert.equal((await s.getIdempotency('u_a', 'c_2')).merged, true);
       assert.equal(await s.getIdempotency('u_b', 'c_1'), null);
       assert.equal(await s.purgeIdempotency(NOW - D), 1);
       assert.equal(await s.getIdempotency('u_a', 'c_2'), null);
+    });
+
+    test('idempotency records: by report, with the merge vote and withdrawal', async () => {
+      await fresh();
+      await s.putIdempotency({ uid: 'u_a', clientId: 'c_2', reportId: 'r_9', merged: true, at: NOW, voteAt: NOW - 5000 });
+      await s.putIdempotency({ uid: 'u_a', clientId: 'c_1', reportId: 'r_9', merged: true, at: NOW - M, voteAt: null });
+      await s.putIdempotency({ uid: 'u_a', clientId: 'c_3', reportId: 'r_8', merged: false, at: NOW });
+      await s.putIdempotency({ uid: 'u_b', clientId: 'c_1', reportId: 'r_9', merged: true, at: NOW });
+      const mine = await s.idempotencyForReport('u_a', 'r_9');
+      assert.deepEqual(mine.map((r) => r.clientId), ['c_1', 'c_2'], 'oldest arrival first');
+      assert.equal(mine[1].voteAt, NOW - 5000);
+      assert.equal(mine[0].withdrawnAt, null);
+      await s.putIdempotency({ ...mine[1], withdrawnAt: NOW + 1000 });
+      assert.equal((await s.getIdempotency('u_a', 'c_2')).withdrawnAt, NOW + 1000);
+      assert.deepEqual(await s.idempotencyForReport('u_c', 'r_9'), []);
     });
 
     test('votes: one per account, replaced', async () => {
@@ -138,6 +153,16 @@ for (const [name, make] of stores) {
       assert.deepEqual(votes.find((v) => v.uid === 'u_b'), { reportId: 'r_1', uid: 'u_b', kind: 'still_there', at: NOW + 2, contradicted: true });
       assert.equal(votes.find((v) => v.uid === 'u_c').contradicted, false);
       assert.deepEqual(await s.votesFor('r_2'), []);
+    });
+
+    test('votes: delete one account\'s vote', async () => {
+      await fresh();
+      await s.putVote({ reportId: 'r_1', uid: 'u_b', kind: 'still_there', at: NOW });
+      await s.putVote({ reportId: 'r_1', uid: 'u_c', kind: 'gone', at: NOW + 1 });
+      assert.equal(await s.deleteVote('r_1', 'u_b'), true);
+      assert.equal(await s.deleteVote('r_1', 'u_b'), false);
+      assert.equal(await s.deleteVote('r_2', 'u_b'), false);
+      assert.deepEqual((await s.votesFor('r_1')).map((v) => v.uid), ['u_c']);
     });
 
     test('votes: purge returns and deletes votes cast before the cutoff', async () => {

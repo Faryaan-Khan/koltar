@@ -94,8 +94,15 @@ export class MemoryStore {
     return copy(this.#idem.get(`${uid}\n${clientId}`) ?? null);
   }
 
+  async idempotencyForReport(uid, reportId) {
+    return [...this.#idem.values()]
+      .filter((r) => r.uid === uid && r.reportId === reportId)
+      .sort((a, b) => a.at - b.at)
+      .map(copy);
+  }
+
   async putIdempotency(record) {
-    this.#idem.set(`${record.uid}\n${record.clientId}`, copy(record));
+    this.#idem.set(`${record.uid}\n${record.clientId}`, copy({ voteAt: null, withdrawnAt: null, ...record }));
   }
 
   async purgeIdempotency(before) {
@@ -113,6 +120,13 @@ export class MemoryStore {
 
   async votesFor(reportId) {
     return [...(this.#votes.get(reportId)?.values() ?? [])].sort((a, b) => a.at - b.at).map(copy);
+  }
+
+  async deleteVote(reportId, uid) {
+    const byUid = this.#votes.get(reportId);
+    const had = byUid?.delete(uid) ?? false;
+    if (byUid && !byUid.size) this.#votes.delete(reportId);
+    return had;
   }
 
   async purgeVotes(before) {
