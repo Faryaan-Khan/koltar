@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="https://cap-sources.s3.amazonaws.com/mu-mms-en/alert-style.xsl" ?>
+<cap:alert xmlns:cap="urn:oasis:names:tc:emergency:cap:1.2">
+  <cap:identifier>urn:oid:2.49.0.1.480.0.2026.12.14.8.11.17</cap:identifier>
+  <cap:sender>mmometeo@gmail.com</cap:sender>
+  <cap:sent>2026-12-14T12:11:17+04:00</cap:sent>
+  <cap:status>Actual</cap:status>
+  <cap:msgType>Alert</cap:msgType>
+  <cap:scope>Public</cap:scope>
+  <cap:info>
+    <cap:language>en</cap:language>
+    <cap:category>Met</cap:category>
+    <cap:event>cyclone, hurricane, typhoon</cap:event>
+    <cap:responseType>Prepare</cap:responseType>
+    <cap:urgency>Expected</cap:urgency>
+    <cap:severity>Moderate</cap:severity>
+    <cap:certainty>Possible</cap:certainty>
+    <cap:eventCode>
+      <cap:valueName>OET:v1.2</cap:valueName>
+      <cap:value>OET-051</cap:value>
+    </cap:eventCode>
+    <cap:onset>2026-12-14T06:00:00+04:00</cap:onset>
+    <cap:expires>2026-12-15T12:00:00+04:00</cap:expires>
+    <cap:senderName>Mauritius Meteorological Services</cap:senderName>
+    <cap:headline>Cyclone Warning Class 1 in force at Rodrigues</cap:headline>
+    <cap:description>Intense Tropical Cyclone BERTRAND is a potential threat to Rodrigues. 
+Heavy swells are impacting the sea state around the island. 
+Wind will gradually increase with gusts reaching 100 km/h by tomorrow.</cap:description>
+    <cap:instruction>It is strictly advised not to venture at sea and to avoid beaches.
+All boats should be secured ashore. 
+Make sure your emergency kit is ready.
+Monitor cyclone bulletins on Radio/TV.
+Prepare to secure windows and doors with shutters or shields.</cap:instruction>
+    <cap:web>http://metservice.intnet.mu/warning-bulletin-heavy-swell-warning.php</cap:web>
+    <cap:contact>+230 6515104</cap:contact>
+    <cap:resource>
+      <cap:resourceDesc>Image file</cap:resourceDesc>
+      <cap:mimeType>image/jpeg</cap:mimeType>
+      <cap:uri>http://metservice.intnet.mu/warning-bulletin-heavy-swell-warning.php</cap:uri>
+    </cap:resource>
+    <cap:area>
+      <cap:areaDesc>Rodrigues</cap:areaDesc>
+      <cap:circle>-19.7202,63.3925 26</cap:circle>
+    </cap:area>
+  </cap:info>
+</cap:alert>
+

@@ -1,0 +1,727 @@
+openapi: 3.1.0
+info:
+  title: Mauritius navigation backend API
+  version: 0.3.0
+  description: |
+    Driver reports, official warnings, closures for routing, live traffic intake and the signed CAP feed.
+    Times are ISO 8601 in Mauritius Time (+04:00). Every user-facing text is `{ en, fr }`.
+    Errors are `{ ok: false, error: <stable code>, message: <English> }`; the app shows its own text per code.
+    Every code, with its status, is in the Errors table of docs/api.md. Any route can also answer
+    405 method_not_allowed (wrong method on a known path) or 500 internal_error.
+    Prose contract: docs/api.md.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: https://api.example.org
+    description: Production (placeholder host)
+  - url: http://localhost:8787
+    description: npm run dev
+tags:
+  - name: open-data
+  - name: driver
+  - name: traffic
+  - name: internal
+  - name: admin
+paths:
+  /v1/health:
+    get:
+      tags: [open-data]
+      operationId: health
+      responses:
+        '200':
+          description: Up
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, version]
+                properties:
+                  ok: { type: boolean, const: true }
+                  version: { type: string, example: 0.3.0 }
+  /v1/reports:
+    get:
+      tags: [open-data]
+      operationId: listReports
+      summary: Published, unexpired reports in a box (max 0.5 x 0.5 degrees). Cached 15 s.
+      description: |
+        Open data, no token needed. With the driver headers (ID token and App Check, both checked), an established
+        account also gets fixed cameras still waiting for confirmations, marked `unconfirmed: true` with
+        `confirmationsMissing`; that answer is `cache-control: private, no-store`.
+      security: [{}, { firebaseIdToken: [], appCheck: [] }]
+      parameters:
+        - name: bbox
+          in: query
+          required: true
+          description: west,south,east,north
+          schema: { type: string, example: '57.40,-20.30,57.60,-20.10' }
+      responses:
+        '200':
+          description: Reports
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReportList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooMany' }
+    post:
+      tags: [driver]
+      operationId: createReport
+      security: [{ firebaseIdToken: [], appCheck: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReportInput' }
+      responses:
+        '201':
+          description: New report. A retried upload with the same clientId returns the original answer.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, report, merged]
+                properties:
+                  ok: { type: boolean, const: true }
+                  merged: { type: boolean, const: false }
+                  report:
+                    allOf:
+                      - $ref: '#/components/schemas/Report'
+                      - type: object
+                        required: [status]
+                        properties:
+                          status: { type: string, enum: [published, pending] }
+        '200':
+          description: Same type within 150 m in the same direction; counted as a confirmation of that report.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, report, merged]
+                properties:
+                  ok: { type: boolean, const: true }
+                  merged: { type: boolean, const: true }
+                  report: { $ref: '#/components/schemas/Report' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/TooOld' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /v1/reports/along-route:
+    post:
+      tags: [open-data]
+      operationId: reportsAlongRoute
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [polyline6]
+              properties:
+                polyline6: { type: string, description: Encoded route, precision 6 }
+                bufferM: { type: number, minimum: 0, maximum: 500, default: 60 }
+      responses:
+        '200':
+          description: Reports on the route, ordered by distanceAlongM
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ReportList'
+                  - type: object
+                    properties:
+                      reports:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: '#/components/schemas/Report'
+                            - type: object
+                              required: [distanceAlongM]
+                              properties:
+                                distanceAlongM: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /v1/reports/{id}/votes:
+    post:
+      tags: [driver]
+      operationId: voteReport
+      security: [{ firebaseIdToken: [], appCheck: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vote, fix]
+              properties:
+                vote: { type: string, enum: [still_there, gone] }
+                fix: { $ref: '#/components/schemas/Fix' }
+      responses:
+        '200':
+          description: The updated report, or removed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [ok, report]
+                    properties:
+                      ok: { type: boolean, const: true }
+                      report: { $ref: '#/components/schemas/Report' }
+                  - type: object
+                    required: [ok, removed]
+                    properties:
+                      ok: { type: boolean, const: true }
+                      removed: { type: boolean, const: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /v1/warnings:
+    get:
+      tags: [open-data]
+      operationId: listWarnings
+      summary: Official MMS warnings. Cached 60 s.
+      description: |
+        When the last read of the MMS sources failed, or none ran in the last 20 minutes, `source` is null,
+        `status` is `warnings_unavailable` and `warnings` holds the last warnings known to be in force.
+        The app then shows "warnings unavailable", never "no warnings".
+      responses:
+        '200':
+          description: Warnings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [generatedAt, source, status, warnings]
+                properties:
+                  generatedAt: { $ref: '#/components/schemas/Time' }
+                  source: { type: [string, 'null'], enum: [mms-cap, mms-html, null] }
+                  status: { type: string, enum: [ok, warnings_unavailable] }
+                  fetchedAt: { $ref: '#/components/schemas/TimeOrNull' }
+                  lastSuccessAt: { $ref: '#/components/schemas/TimeOrNull' }
+                  warnings: { type: array, items: { $ref: '#/components/schemas/Warning' } }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /v1/closures.geojson:
+    get:
+      tags: [open-data]
+      operationId: closures
+      summary: Areas routing must avoid (Valhalla exclude_polygons). At most 50, worst first. Cached 30 s.
+      responses:
+        '200':
+          description: GeoJSON FeatureCollection of Polygons
+          content:
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/Closures' }
+  /v1/cap.xml:
+    get:
+      tags: [open-data]
+      operationId: capFeed
+      summary: Atom index of CAP 1.2 documents (road reports and official warnings). Cached 30 s.
+      responses:
+        '200':
+          description: Atom feed
+          headers:
+            x-feed-signature: { $ref: '#/components/headers/FeedSignature' }
+          content:
+            application/atom+xml:
+              schema: { type: string }
+  /v1/cap/{id}.xml:
+    get:
+      tags: [open-data]
+      operationId: capItem
+      summary: One CAP 1.2 document with en-MU and fr-MU info blocks; ended items are msgType Cancel. Cached 60 s.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,128}$' } }
+      responses:
+        '200':
+          description: CAP document
+          headers:
+            x-feed-signature: { $ref: '#/components/headers/FeedSignature' }
+          content:
+            application/cap+xml:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/.well-known/feed-signing-key.json:
+    get:
+      tags: [open-data]
+      operationId: feedSigningKey
+      responses:
+        '200':
+          description: Public Ed25519 JWK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kty, crv, x, kid, use, alg]
+                properties:
+                  kty: { const: OKP }
+                  crv: { const: Ed25519 }
+                  x: { type: string }
+                  kid: { type: string }
+                  use: { const: sig }
+                  alg: { const: EdDSA }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/devices:
+    post:
+      tags: [driver]
+      operationId: registerDevice
+      security: [{ firebaseIdToken: [], appCheck: [] }]
+      description: Replaces the device's push topics. Dropped after 30 days without a call. No account id or location history is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, lang, cells]
+              properties:
+                token: { type: string, description: FCM registration token }
+                lang: { type: string, enum: [en, fr] }
+                cells: { type: array, maxItems: 30, items: { type: string, pattern: '^[0-9b-hjkmnp-z]{6}$' } }
+      responses:
+        '200':
+          description: Registered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, topics, inSync]
+                properties:
+                  ok: { type: boolean, const: true }
+                  topics: { type: array, items: { type: string } }
+                  inSync: { type: boolean, description: false when some topic changes finish in the next minute }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /v1/probes:
+    post:
+      tags: [traffic]
+      operationId: postProbes
+      security: [{ appCheck: [] }]
+      description: Only while speed sharing is on. Never carries an account token; the server does not read one here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [trip, points]
+              properties:
+                trip: { type: string, pattern: '^[A-Za-z0-9_-]{16,64}$' }
+                end: { type: boolean }
+                points:
+                  type: array
+                  minItems: 1
+                  maxItems: 120
+                  items: { $ref: '#/components/schemas/ProbePoint' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, kept, dropped]
+                properties:
+                  ok: { type: boolean, const: true }
+                  kept: { type: integer }
+                  dropped: { type: object, additionalProperties: { type: integer } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooMany' }
+  /v1/internal/probes:
+    get:
+      tags: [internal]
+      operationId: takeProbes
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 500 } }
+      responses:
+        '200':
+          description: Trimmed batches, deleted once taken. `trip` is a new opaque id per batch.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batches]
+                properties:
+                  batches:
+                    type: array
+                    items:
+                      type: object
+                      required: [trip, points]
+                      properties:
+                        trip: { type: string }
+                        points: { type: array, items: { $ref: '#/components/schemas/ProbePoint' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/internal/segment-speeds:
+    post:
+      tags: [internal]
+      operationId: postSegmentSpeeds
+      security: [{ internalToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [at, speeds]
+              properties:
+                at: { $ref: '#/components/schemas/Time' }
+                speeds:
+                  type: array
+                  maxItems: 5000
+                  items:
+                    type: object
+                    required: [wayId, dir, kph, freeFlowKph, samples, distinctTrips]
+                    properties:
+                      wayId: { type: integer, minimum: 1 }
+                      dir: { type: string, enum: [fwd, bwd] }
+                      kph: { type: number, minimum: 0, maximum: 180 }
+                      freeFlowKph: { type: number, exclusiveMinimum: 0, maximum: 180 }
+                      samples: { type: integer, minimum: 0 }
+                      distinctTrips: { type: integer, minimum: 0, description: Fewer than 3 is refused }
+                      at:
+                        type: object
+                        description: A point on this way and direction, used to match jam reports
+                        required: [lat, lng, bearing]
+                        properties:
+                          lat: { type: number }
+                          lng: { type: number }
+                          bearing: { type: number, minimum: 0, exclusiveMaximum: 360 }
+      responses:
+        '200':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, stored, skipped, rescored]
+                properties:
+                  ok: { type: boolean, const: true }
+                  stored: { type: integer }
+                  skipped:
+                    type: object
+                    properties:
+                      invalid: { type: integer }
+                      k_anonymity: { type: integer }
+                  rescored: { type: integer, description: Jam reports scored again }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+  /v1/admin/queue:
+    get:
+      tags: [admin]
+      operationId: adminQueue
+      security: [{ adminIdToken: [] }]
+      responses:
+        '200':
+          description: Pending reports, highest confidence first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, reports]
+                properties:
+                  ok: { type: boolean, const: true }
+                  generatedAt: { $ref: '#/components/schemas/Time' }
+                  reports: { type: array, items: { $ref: '#/components/schemas/AdminReport' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/admin/reports/{id}/review:
+    post:
+      tags: [admin]
+      operationId: reviewReport
+      security: [{ adminIdToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [publish, reject], description: publish needs a pending report; reject takes down a pending or published one }
+      responses:
+        '200':
+          description: Reviewed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  report: { $ref: '#/components/schemas/AdminReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/admin/closures:
+    post:
+      tags: [admin]
+      operationId: createClosure
+      security: [{ adminIdToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [polygon, until]
+              properties:
+                polygon: { $ref: '#/components/schemas/Polygon' }
+                until: { $ref: '#/components/schemas/Time' }
+                reason: { $ref: '#/components/schemas/Text' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  closure: { $ref: '#/components/schemas/AdminClosure' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/admin/closures/{id}:
+    delete:
+      tags: [admin]
+      operationId: deleteClosure
+      security: [{ adminIdToken: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  deleted: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    firebaseIdToken:
+      type: http
+      scheme: bearer
+      bearerFormat: Firebase ID token (anonymous sign-in is enough)
+    adminIdToken:
+      type: http
+      scheme: bearer
+      bearerFormat: Firebase ID token with the admin claim, signed in with a second factor
+    appCheck:
+      type: apiKey
+      in: header
+      name: X-Firebase-AppCheck
+      description: Firebase App Check token (Play Integrity on Android, App Attest on iOS)
+    internalToken:
+      type: http
+      scheme: bearer
+      bearerFormat: Shared secret INTERNAL_TOKEN
+  headers:
+    FeedSignature:
+      description: 'ed25519;kid=<key id>;sig=<base64url Ed25519 signature over the exact body>'
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid input. Codes per route in docs/api.md, Errors (invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Missing or invalid token (unauthenticated, app_check_failed). No WWW-Authenticate header; the body is the Error object only.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: admin_required or second_factor_required
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: not_found, report_not_found, closure_not_found or signing_key_not_configured
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    MethodNotAllowed:
+      description: method_not_allowed
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: report_not_active or not_reviewable
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooLarge:
+      description: Body over 32 KB (payload_too_large)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooOld:
+      description: report_too_old. The report arrived more than 24 h after its fix time or after its life ended; drop it from the queue.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooMany:
+      description: rate_limited (retry after Retry-After) or report_cooldown (drop the report; Retry-After is the wait before a new report of that type). The body is the Error object only.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 }, description: Whole seconds }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ServerError:
+      description: internal_error. Details go to the server log only; retry later.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      required: [ok, error, message]
+      properties:
+        ok: { type: boolean, const: false }
+        error:
+          type: string
+          description: Stable code; every code is listed here and in docs/api.md, Errors. New codes may be added; treat an unknown code by its HTTP status.
+          examples: [invalid_json, invalid_bbox, invalid_polyline, invalid_buffer, invalid_type, invalid_subtype, invalid_location, invalid_heading, invalid_fix, invalid_client_id, invalid_until, out_of_area, too_far_from_fix, stale_fix, poor_accuracy, invalid_vote, invalid_id, invalid_token, invalid_lang, cells_not_array, too_many_cells, invalid_cell, cell_outside_service_area, invalid_trip, too_many_points, invalid_points, invalid_limit, invalid_speeds, too_many_speeds, invalid_at, invalid_polygon, invalid_reason, invalid_decision, unauthenticated, app_check_failed, admin_required, second_factor_required, not_found, report_not_found, closure_not_found, signing_key_not_configured, method_not_allowed, report_not_active, not_reviewable, payload_too_large, report_too_old, rate_limited, report_cooldown, internal_error]
+        message: { type: string, description: English, for developers }
+    Time: { type: string, format: date-time, example: '2026-12-30T08:15:00+04:00' }
+    TimeOrNull: { type: [string, 'null'], format: date-time }
+    Text:
+      type: object
+      required: [en, fr]
+      properties:
+        en: { type: string }
+        fr: { type: string }
+    Fix:
+      type: object
+      required: [lat, lng, accuracyM, at]
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+        accuracyM: { type: number, minimum: 0 }
+        speedKph: { type: [number, 'null'], minimum: 0 }
+        at:
+          $ref: '#/components/schemas/Time'
+          description: When the fix was taken. For a report this is the report time, kept when the report waits in the offline queue; at most 30 s in the future. A vote's fix must be under 2 min old.
+    ReportType:
+      type: string
+      enum: [jam, police, accident, hazard, flood, closure, traffic_light, camera]
+      description: Subtypes per type in docs/api.md. `camera` (fixed, mobile) is added with the reports update.
+    ReportInput:
+      type: object
+      required: [type, lat, lng, fix, clientId]
+      properties:
+        type: { $ref: '#/components/schemas/ReportType' }
+        subtype: { type: string, description: Optional for types with one subtype }
+        lat: { type: number }
+        lng: { type: number }
+        heading: { type: [number, 'null'], minimum: 0, maximum: 360 }
+        fix: { $ref: '#/components/schemas/Fix' }
+        clientId: { type: string, pattern: '^[A-Za-z0-9_-]{8,64}$' }
+        until: { $ref: '#/components/schemas/TimeOrNull', description: Closures only, at most 7 days ahead }
+    Report:
+      type: object
+      required: [id, type, subtype, lat, lng, heading, createdAt, expiresAt, confidence, confirmations, lastConfirmedAt, text]
+      properties:
+        id: { type: string }
+        type: { $ref: '#/components/schemas/ReportType' }
+        subtype: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        heading: { type: [number, 'null'] }
+        createdAt: { $ref: '#/components/schemas/Time' }
+        expiresAt: { $ref: '#/components/schemas/Time' }
+        until: { $ref: '#/components/schemas/TimeOrNull', description: Closures only }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        confirmations: { type: integer, minimum: 0 }
+        lastConfirmedAt: { $ref: '#/components/schemas/TimeOrNull' }
+        text: { $ref: '#/components/schemas/Text' }
+        unconfirmed:
+          type: boolean
+          const: true
+          description: Only on fixed cameras still waiting for confirmations, sent to established accounts. Show marked; never voice in navigation.
+        confirmationsMissing: { type: integer, minimum: 1, description: With unconfirmed }
+    AdminReport:
+      allOf:
+        - $ref: '#/components/schemas/Report'
+        - type: object
+          properties:
+            status: { type: string, enum: [published, pending, removed, rejected] }
+            goneVotes: { type: integer }
+            reporterTrust: { type: number }
+            flags: { type: array, items: { type: string } }
+    ReportList:
+      type: object
+      required: [generatedAt, reports]
+      properties:
+        generatedAt: { $ref: '#/components/schemas/Time' }
+        reports: { type: array, items: { $ref: '#/components/schemas/Report' } }
+    Warning:
+      type: object
+      required: [id, kind, level, area, issuedAt, expiresAt, severity, drivingImpact, headline, advice]
+      properties:
+        id: { type: string, example: w_cyclone_mauritius_alvin }
+        kind: { type: string, enum: [cyclone, rain], description: Stable; new kinds may be added. Clients ignore warnings of a kind they do not know. }
+        level: { type: string, enum: [class_1, class_2, class_3, class_4, termination, heavy, torrential], description: Stable; new levels may be added. Clients ignore a level they do not know and still show the warning text. }
+        area: { type: string, enum: [mauritius, rodrigues] }
+        system: { type: [string, 'null'] }
+        issuedAt: { $ref: '#/components/schemas/TimeOrNull' }
+        expiresAt: { $ref: '#/components/schemas/TimeOrNull' }
+        severity: { type: string, enum: [Minor, Moderate, Severe, Extreme] }
+        drivingImpact: { type: string, enum: [none, caution, avoid, stay_home] }
+        headline: { $ref: '#/components/schemas/Text' }
+        advice: { $ref: '#/components/schemas/Text' }
+        sourceUrl: { type: [string, 'null'] }
+    ProbePoint:
+      type: object
+      required: [lat, lng, t]
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+        t: { type: integer, description: Unix seconds }
+        speedKph: { type: [number, 'null'] }
+        heading: { type: [number, 'null'] }
+        accuracyM: { type: [number, 'null'] }
+    Polygon:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { const: Polygon }
+        coordinates:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: array
+            minItems: 4
+            maxItems: 200
+            items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+    AdminClosure:
+      type: object
+      properties:
+        id: { type: string }
+        polygon: { $ref: '#/components/schemas/Polygon' }
+        until: { $ref: '#/components/schemas/Time' }
+        reason: { oneOf: [{ $ref: '#/components/schemas/Text' }, { type: 'null' }] }
+        createdAt: { $ref: '#/components/schemas/Time' }
+    Closures:
+      type: object
+      required: [type, features]
+      properties:
+        type: { const: FeatureCollection }
+        generatedAt: { $ref: '#/components/schemas/Time' }
+        features:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [type, geometry, properties]
+            properties:
+              type: { const: Feature }
+              geometry: { $ref: '#/components/schemas/Polygon' }
+              properties:
+                type: object
+                required: [id, type, until]
+                properties:
+                  id: { type: string }
+                  type: { type: string, enum: [admin, closure, flood] }
+                  until: { $ref: '#/components/schemas/TimeOrNull' }
+                  count: { type: integer, description: Present when several reports were merged into one area }
