@@ -84,4 +84,7 @@ assert index.count('"osm_key": "koltar"') == len(entries), "alias places missing
 assert not (context.parent / "dump").exists(), "the dump was not removed after the last import"
 print(f"e2e ok: index holds {len(entries)} alias places and no other country")
 PY
+# The smoke step's container is started with --rm and may still be on its way out, so remove
+# any container left on the image before the image itself.
+docker ps -aq --filter "ancestor=$IMAGE" | xargs -r docker rm -f > /dev/null
 docker image rm "$IMAGE" > /dev/null
