@@ -101,7 +101,10 @@ class ReportsService internal constructor(
         return api.decode(answer) { el ->
             val dto = ApiClient.json.decodeFromJsonElement(SubmitResponseDto.serializer(), el)
             val r = dto.report.toReport() ?: throw IllegalArgumentException("unknown report type ${dto.report.type}")
-            SubmitResult(if (dto.merged) r.copy(receivedAtMs = null) else r.copy(receivedAtMs = r.receivedAtMs ?: sentAtMs), dto.merged)
+            SubmitResult(
+                if (dto.merged) r.copy(receivedAtMs = null, editableUntilMs = null) else r.copy(receivedAtMs = r.receivedAtMs ?: sentAtMs),
+                dto.merged,
+            )
         }
     }
 

@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "about.description" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koltar is a road navigation app for Mauritius and Rodrigues, with reports shared by drivers."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koltar est une application de navigation routière pour Maurice et Rodrigues, avec des signalements partagés par les conducteurs."
+          }
+        }
+      }
+    },
     "about.licences" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -2269,6 +2287,24 @@
         }
       }
     },
+    "nav.roundabout_named" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At %1$@ roundabout, take the %2$@ exit"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au rond-point de %1$@, prenez la %2$@ sortie"
+          }
+        }
+      }
+    },
     "nav.unnamed_road" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -3925,6 +3961,24 @@
         }
       }
     },
+    "route.alternates" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alternate routes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itinéraires alternatifs"
+          }
+        }
+      }
+    },
     "route.arrival" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",
@@ -4029,6 +4083,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’itinéraire n’a pas pu être chargé. Vérifiez votre connexion et réessayez."
+          }
+        }
+      }
+    },
+    "route.faster_by" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster by %@ min"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus rapide de %@ min"
           }
         }
       }

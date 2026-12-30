@@ -656,4 +656,8 @@
     <string name="cl_both">Dans les deux sens</string>
     <string name="cl_both_sent">Route fermée dans les deux sens</string>
     <string name="ui_help_getting_started_body">Cherchez un lieu, ou touchez Domicile ou Travail, puis choisissez un itinéraire et touchez Démarrer. Vous pouvez définir Domicile et Travail dans Lieux enregistrés.</string>
+    <string name="route_alternates">Itinéraires alternatifs</string>
+    <string name="route_faster_by">Plus rapide de %1$s min</string>
+    <string name="nav_roundabout_named">Au rond-point de %1$s, prenez la %2$s sortie</string>
+    <string name="about_description">Koltar est une application de navigation routière pour Maurice et Rodrigues, avec des signalements partagés par les conducteurs.</string>
 </resources>

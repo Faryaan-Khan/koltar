@@ -53,6 +53,8 @@ data class Report(
      * can be changed with `ReportsService.refine` until [refinableUntilMs].
      */
     val receivedAtMs: Long? = null,
+    /** The server's end of the refine window, when it sent one; preferred over [receivedAtMs] + 60 s. */
+    val editableUntilMs: Long? = null,
 ) {
     init {
         require(type.accepts(subtype)) { "subtype ${subtype?.wireId} is not a ${type.wireId} subtype" }
@@ -83,7 +85,7 @@ data class Report(
         }
 
     /** Last moment a refinement is accepted, or null when it is not known (not the reporter's own answer). */
-    val refinableUntilMs: Long? get() = receivedAtMs?.let { it + REFINE_WINDOW_MS }
+    val refinableUntilMs: Long? get() = editableUntilMs ?: receivedAtMs?.let { it + REFINE_WINDOW_MS }
 
     /** True while the subtype and side may still be changed, judged with the phone clock. */
     fun isRefinable(nowMs: Long): Boolean = refinableUntilMs?.let { nowMs <= it } ?: false
