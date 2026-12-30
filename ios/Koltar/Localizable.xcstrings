@@ -775,6 +775,24 @@
         }
       }
     },
+    "cl_towards" : {
+      "comment" : "Generated from shared/strings. Do not edit here.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Towards %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vers %@"
+          }
+        }
+      }
+    },
     "common.back" : {
       "comment" : "Generated from shared/strings. Do not edit here.",
       "extractionState" : "manual",

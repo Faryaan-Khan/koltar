@@ -21,8 +21,11 @@ import mu.koltar.data.PlaceRole
 import mu.koltar.model.ClosureZone
 import mu.koltar.model.LatLng
 import mu.koltar.model.PlaceItem
+import mu.koltar.report.ClosurePlaceFinder
+import mu.koltar.report.ClosureTowards
 import mu.koltar.report.ReportController
 import mu.koltar.report.ReportFix
+import mu.koltar.report.TowardsPlace
 import mu.koltar.report.SheetReport
 import mu.koltar.route.RoutePreviewController
 import mu.koltar.route.RoutePreviewState
@@ -76,8 +79,18 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
     private var shortcutsJob: Job? = null
     private var shortcutsCheckedAt: Long = 0L
 
+    /** Names the places ahead of and behind the driver for a closure's "Towards" capsules. */
+    private val closurePlaces = ClosurePlaceFinder(nameAt = { point ->
+        graph.gateway.reverse(point, languageTag)?.let { TowardsPlace(ClosureTowards.placeName(it.name, it.detail), it.position) }
+    })
+
     /** Reports: sent on the first tap, refined or taken back on the Undo bar. */
-    val reports = ReportController(viewModelScope, graph.reportSink, clock = System::currentTimeMillis)
+    val reports = ReportController(
+        scope = viewModelScope,
+        sink = graph.reportSink,
+        clock = System::currentTimeMillis,
+        towardsChoices = { fix -> closurePlaces.choices(fix, currentRouteLine()) },
+    )
 
     private val _destinationName = MutableStateFlow<String?>(null)
 
@@ -115,6 +128,8 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
 
     init {
         refreshClosures()
+        // Reports made with no signal go out as soon as they can.
+        graph.reportSink.start(viewModelScope)
         viewModelScope.launch {
             locationGranted
                 .flatMapLatest { granted ->
@@ -201,6 +216,10 @@ class MainViewModel(private val graph: AppGraph) : ViewModel() {
         reports.report(kind, fix, road)
         return true
     }
+
+    /** The line of the route being previewed or driven, for naming the places along it. */
+    private fun currentRouteLine(): List<LatLng>? =
+        (preview.state.value as? RoutePreviewState.Ready)?.selectedRoute?.geometry
 
     /** Drive times to Home and Work, at most every 5 minutes unless a place just changed. */
     fun refreshShortcutTimes(force: Boolean = false) {

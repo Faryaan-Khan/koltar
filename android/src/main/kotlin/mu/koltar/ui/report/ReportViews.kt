@@ -1,5 +1,7 @@
 package mu.koltar.ui.report
 
+import android.text.format.DateFormat
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,14 +53,17 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.util.Date
 import kotlinx.coroutines.delay
 import mu.koltar.R
 import mu.koltar.report.ReportBar
 import mu.koltar.report.ReportChoice
 import mu.koltar.report.ReportController
+import mu.koltar.report.ReportError
 import mu.koltar.report.RoadForm
 import mu.koltar.report.RoadNames
 import mu.koltar.report.SheetReport
+import mu.koltar.shared.reports.ReportSide
 import mu.koltar.ui.components.ButtonKind
 import mu.koltar.ui.components.CapsuleButton
 import mu.koltar.ui.components.ReportBadge
@@ -108,39 +114,90 @@ private val SheetReport.question: Int?
         SheetReport.ACCIDENT -> R.string.q_accident
         SheetReport.HAZARD -> R.string.q_hazard
         SheetReport.FLOOD -> R.string.q_flood
-        SheetReport.CLOSED, SheetReport.SIGNAL -> null
+        SheetReport.CLOSED -> R.string.ui_cl_q
+        SheetReport.SIGNAL -> null
     }
 
-/** The capsule text for a choice on the Undo bar, or null for one this version has no text for. */
-private fun choiceLabel(kind: SheetReport, choice: ReportChoice): Int? {
-    choice.side?.let { side ->
-        return when (kind to side) {
-            SheetReport.POLICE to ReportChoice.MY_SIDE -> R.string.sub_police_mine
-            SheetReport.POLICE to ReportChoice.OTHER_SIDE -> R.string.sub_police_other
-            SheetReport.ACCIDENT to ReportChoice.OTHER_SIDE -> R.string.sub_acc_other
-            else -> null
-        }
+/**
+ * The capsule text for a sheet key from the shared report sheet (`sub_jam_heavy` is
+ * `R.string.sub_jam_heavy`), or null for a key this version has no text for.
+ */
+@StringRes
+private fun choiceLabel(key: String): Int? = when (key) {
+    "sub_jam_moderate" -> R.string.sub_jam_moderate
+    "sub_jam_heavy" -> R.string.sub_jam_heavy
+    "sub_jam_standstill" -> R.string.sub_jam_standstill
+    "sub_police_mine" -> R.string.sub_police_mine
+    "sub_police_other" -> R.string.sub_police_other
+    "sub_acc_minor" -> R.string.sub_acc_minor
+    "sub_acc_major" -> R.string.sub_acc_major
+    "sub_acc_other" -> R.string.sub_acc_other
+    "sub_flood_water" -> R.string.sub_flood_water
+    "sub_flood_impassable" -> R.string.sub_flood_impassable
+    "sub_haz_object" -> R.string.sub_haz_object
+    "sub_haz_pothole" -> R.string.sub_haz_pothole
+    "sub_haz_vehicle" -> R.string.sub_haz_vehicle
+    "sub_haz_animal" -> R.string.sub_haz_animal
+    "sub_haz_fog" -> R.string.sub_haz_fog
+    "sub_haz_slippery" -> R.string.sub_haz_slippery
+    "sub_haz_lane" -> R.string.sub_haz_lane
+    "cl_both" -> R.string.cl_both
+    ReportChoice.TOWARDS_KEY -> R.string.cl_towards
+    else -> null
+}
+
+@Composable
+private fun choiceText(choice: ReportChoice): String? {
+    val label = choiceLabel(choice.key) ?: return null
+    return if (choice.key == ReportChoice.TOWARDS_KEY) {
+        choice.place?.let { stringResource(label, it) }
+    } else {
+        stringResource(label)
     }
-    return when (kind to choice.subtype) {
-        SheetReport.JAM to "moderate" -> R.string.sub_jam_moderate
-        SheetReport.JAM to "heavy" -> R.string.sub_jam_heavy
-        SheetReport.JAM to "standstill" -> R.string.sub_jam_standstill
-        SheetReport.ACCIDENT to "minor" -> R.string.sub_acc_minor
-        SheetReport.ACCIDENT to "major" -> R.string.sub_acc_major
-        SheetReport.HAZARD to "object" -> R.string.sub_haz_object
-        SheetReport.HAZARD to "pothole" -> R.string.report_hazard_pothole
-        SheetReport.HAZARD to "stopped_vehicle" -> R.string.sub_haz_vehicle
-        SheetReport.HAZARD to "animal" -> R.string.sub_haz_animal
-        SheetReport.FLOOD to "passable" -> R.string.sub_flood_water
-        SheetReport.FLOOD to "impassable" -> R.string.sub_flood_impassable
-        else -> null
-    }
+}
+
+/**
+ * The text for a report or refine refusal: `error.<code>` for the codes a report can get, with
+ * the time for a same-type wait, and the general line for any other code.
+ */
+@StringRes
+private fun reportErrorText(code: String): Int = when (code) {
+    "edit_window_closed" -> R.string.error_edit_window_closed
+    "not_report_owner" -> R.string.error_not_report_owner
+    "report_not_active" -> R.string.error_report_not_active
+    "invalid_side" -> R.string.error_invalid_side
+    "invalid_subtype" -> R.string.error_invalid_subtype
+    "rate_limited" -> R.string.error_rate_limited
+    "report_cooldown" -> R.string.error_report_cooldown
+    "out_of_area" -> R.string.error_out_of_area
+    "stale_fix" -> R.string.error_stale_fix
+    "poor_accuracy" -> R.string.error_poor_accuracy
+    "too_far_from_fix" -> R.string.error_too_far_from_fix
+    "invalid_fix" -> R.string.error_invalid_fix
+    "invalid_type" -> R.string.error_invalid_type
+    "report_too_old" -> R.string.error_report_too_old
+    "network" -> R.string.error_network
+    "timeout" -> R.string.error_timeout
+    "server" -> R.string.error_server
+    "unauthenticated" -> R.string.error_unauthenticated
+    "app_check_failed" -> R.string.error_app_check_failed
+    else -> R.string.error_unknown
+}
+
+@Composable
+private fun errorLine(error: ReportError): String {
+    val id = reportErrorText(error.code)
+    if (id != R.string.error_report_cooldown) return stringResource(id)
+    val at = error.retryAtMs ?: return stringResource(R.string.ui_report_not_sent)
+    val clock = DateFormat.getTimeFormat(LocalContext.current).format(Date(at))
+    return stringResource(id, clock)
 }
 
 /** "Traffic jam reported on M1." in the right form for the road, or "here" with no road name. */
 @Composable
-private fun sentLine(kind: SheetReport, road: String?): String {
+private fun sentLine(kind: SheetReport, road: String?, side: ReportSide?): String {
     if (kind == SheetReport.SIGNAL) return stringResource(R.string.sent_signal)
+    if (kind == SheetReport.CLOSED && side == ReportSide.BOTH) return stringResource(R.string.cl_both_sent)
     val form = RoadNames.form(road)
     val id = when (kind) {
         SheetReport.JAM -> listOf(R.string.sent_jam, R.string.sent_jam_named, R.string.sent_jam_here)
@@ -265,24 +322,29 @@ fun ReportSentBar(
                     ReportBadge(current.kind.badge, size = 32.dp)
                     when (current) {
                         is ReportBar.Sent -> {
-                            Text(sentLine(current.kind, current.road), style = type.headline, color = colors.ink, modifier = Modifier.weight(1f))
+                            Text(sentLine(current.kind, current.road, current.side), style = type.headline, color = colors.ink, modifier = Modifier.weight(1f))
                             CapsuleButton(stringResource(R.string.common_undo), onClick = onUndo, kind = ButtonKind.Strong, minHeight = DesignShape.TargetMin)
                         }
                         is ReportBar.Failed -> {
-                            Text(stringResource(R.string.ui_report_not_sent), style = type.headline, color = colors.ink, modifier = Modifier.weight(1f))
+                            val line = current.error?.let { errorLine(it) } ?: stringResource(R.string.ui_report_not_sent)
+                            Text(line, style = type.headline, color = colors.ink, modifier = Modifier.weight(1f))
                             CapsuleButton(stringResource(R.string.common_retry), onClick = onRetry, kind = ButtonKind.Strong, minHeight = DesignShape.TargetMin)
                         }
                     }
                 }
                 if (current is ReportBar.Sent) {
-                    current.kind.question?.let { question ->
+                    if (current.queued) {
+                        Text(stringResource(R.string.report_queued), style = type.secondary, color = colors.ink)
+                    }
+                    val labelled = current.choices.mapNotNull { choice -> choiceText(choice)?.let { choice to it } }
+                    val question = current.kind.question
+                    if (question != null && labelled.isNotEmpty()) {
                         Text(stringResource(question), style = type.body, color = colors.ink)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val labelled = current.kind.choices.mapNotNull { choice -> choiceLabel(current.kind, choice)?.let { choice to it } }
                             labelled.forEach { (choice, label) ->
                                 var pulse by remember(choice) { mutableIntStateOf(0) }
                                 CapsuleButton(
-                                    text = stringResource(label),
+                                    text = label,
                                     onClick = {
                                         onRefine(choice)
                                         pulse++
@@ -294,6 +356,12 @@ fun ReportSentBar(
                                 )
                             }
                         }
+                        if (current.kind == SheetReport.CLOSED) {
+                            Text(stringResource(R.string.ui_cl_note), style = type.secondary, color = colors.ink2)
+                        }
+                    }
+                    current.error?.let { error ->
+                        Text(errorLine(error), style = type.secondary, color = colors.ink)
                     }
                     UndoTimer(startedAtMs = current.startedAtMs)
                 }

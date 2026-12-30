@@ -732,5 +732,6 @@
   "sub_haz_slippery": "Slippery road",
   "sub_haz_lane": "Lane blocked",
   "cl_both": "Both directions",
-  "cl_both_sent": "Road closed in both directions"
+  "cl_both_sent": "Road closed in both directions",
+  "cl_towards": "Towards {place}"
 }

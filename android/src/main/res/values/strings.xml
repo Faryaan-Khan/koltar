@@ -735,4 +735,5 @@
     <string name="sub_haz_lane">Lane blocked</string>
     <string name="cl_both">Both directions</string>
     <string name="cl_both_sent">Road closed in both directions</string>
+    <string name="cl_towards">Towards %1$s</string>
 </resources>

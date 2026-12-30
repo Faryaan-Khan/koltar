@@ -735,4 +735,5 @@
     <string name="sub_haz_lane">Voie bloquée</string>
     <string name="cl_both">Dans les deux sens</string>
     <string name="cl_both_sent">Route fermée dans les deux sens</string>
+    <string name="cl_towards">Vers %1$s</string>
 </resources>

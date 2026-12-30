@@ -732,5 +732,6 @@
   "sub_haz_slippery": "Chaussée glissante",
   "sub_haz_lane": "Voie bloquée",
   "cl_both": "Dans les deux sens",
-  "cl_both_sent": "Route fermée dans les deux sens"
+  "cl_both_sent": "Route fermée dans les deux sens",
+  "cl_towards": "Vers {place}"
 }
