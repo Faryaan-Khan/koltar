@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import mu.koltar.shared.i18n.AppLanguage
 
 class MapStyleTest {
-    // A cut-down style in the shape of the bundled day.json and night.json: one vector source, base.
+    // A cut-down style in the shape of the bundled light.json and dark.json: one vector source, base.
     private val style = """
         {
           "version": 8,
@@ -172,9 +172,9 @@ class MapStyleTest {
     }
 
     @Test
-    fun `the bundled draft styles prepare for both islands`() {
-        for (name in listOf("day.json", "night.json")) {
-            val file = File("../routing/tiles/style-draft/$name")
+    fun `the bundled styles prepare for both islands`() {
+        for (name in listOf("light.json", "dark.json")) {
+            val file = File("../design/style/$name")
             if (!file.isFile) continue
             val raw = Json.parseToJsonElement(file.readText()).jsonObject
             val prepared = prepare(json = file.readText())

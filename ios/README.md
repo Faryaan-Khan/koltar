@@ -4,7 +4,8 @@ SwiftUI app for iOS 26 and later, with Liquid Glass controls over a full-screen 
 Routing and turn-by-turn guidance come from [Ferrostar](https://github.com/stadiamaps/ferrostar)
 0.61.0 against Koltar's routing gateway (Valhalla); search, closures, route options, route
 error reasons and reports come from the shared Kotlin module (`../shared`) as the `KoltarShared`
-XCFramework. The map styles and sprite come from the routing workspace (`../routing/tiles/style-draft`).
+XCFramework. The map styles come from Design (`../design/style`) and the sprite from the routing
+workspace (`../routing/tiles/style-draft/sprite`).
 
 ## Build
 
@@ -126,7 +127,7 @@ everything on the phone instead, to try the sheet and the Undo bar.
 
 ## Map tiles and style
 
-The app bundles `day.json` (light) and `night.json` (dark) and the `sprite` folder from
+The app bundles `light.json` and `dark.json` from `../design/style` and the `sprite` folder from
 `../routing/tiles/style-draft`; `project.yml` references them in place, so a change there reaches
 the app with the next build. Before MapLibre loads a style, `MapStyleProvider` rewrites it:
 
